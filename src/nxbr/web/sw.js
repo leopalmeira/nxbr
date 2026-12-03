@@ -1,5 +1,5 @@
 /* Service Worker NxBr — Cache-First para App Shell 100% Offline */
-const CACHE_NAME = "nxbr-offline-v1";
+const CACHE_NAME = "nxbr-offline-v2";
 const APP_SHELL = [
   "/",
   "/static/styles.css",

@@ -31,23 +31,17 @@
   ]);
 
   function canonicalize(value) {
-    if (value === null || typeof value === "boolean" || typeof value === "string") {
-      return value;
-    }
+    if (value === null || typeof value === "boolean" || typeof value === "string") return value;
     if (typeof value === "number") {
       if (!Number.isInteger(value)) {
         throw new Error("Valores float são proibidos no protocolo NxBr; use centavos inteiros.");
       }
       return value;
     }
-    if (Array.isArray(value)) {
-      return value.map(canonicalize);
-    }
+    if (Array.isArray(value)) return value.map(canonicalize);
     if (typeof value === "object") {
       const sorted = {};
-      for (const key of Object.keys(value).sort()) {
-        sorted[key] = canonicalize(value[key]);
-      }
+      for (const key of Object.keys(value).sort()) sorted[key] = canonicalize(value[key]);
       return sorted;
     }
     throw new Error("Tipo inválido em payload canônico.");
@@ -83,6 +77,12 @@
       code += SHORT_ALPHABET[Number((val >> shift) & 31n)];
     }
     return `${code.slice(0, 4)}-${code.slice(4)}`;
+  }
+
+  function normalizeShortCode(input) {
+    const clean = String(input || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (clean.length !== 8) return null;
+    return `${clean.slice(0, 4)}-${clean.slice(4)}`;
   }
 
   function signPayload(privBytes, domain, payload) {
@@ -137,7 +137,121 @@
     }
   }
 
-  // -------- Encrypted Vault (WebCrypto AES-256-GCM + PBKDF2 210k) --------
+  // -------- Local Offline Proximity Bus (Simula BLE / NFC / Wi-Fi Direct entre aparelhos/abas) --------
+  const BUS_STORAGE_KEY = "nxbr_offline_proximity_bus_v1";
+  const busMemory = { charges: {}, payments: {} };
+  let bc = null;
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      bc = new BroadcastChannel("nxbr-offline-proximity");
+      bc.onmessage = (ev) => {
+        if (!ev.data) return;
+        if (ev.data.kind === "CHARGE" && ev.data.shortCode && ev.data.qr) {
+          busMemory.charges[ev.data.shortCode] = ev.data.qr;
+        } else if (ev.data.kind === "PAYMENT" && ev.data.shortCode && ev.data.qr) {
+          busMemory.payments[ev.data.shortCode] = ev.data.qr;
+        }
+      };
+    }
+  } catch (_e) {}
+
+  function _readBusStore() {
+    try {
+      const raw = global.localStorage.getItem(BUS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          charges: { ...(parsed.charges || {}), ...busMemory.charges },
+          payments: { ...(parsed.payments || {}), ...busMemory.payments }
+        };
+      }
+    } catch (_e) {}
+    return { charges: { ...busMemory.charges }, payments: { ...busMemory.payments } };
+  }
+
+  function _writeBusStore(data) {
+    try {
+      // Mantém apenas os 40 pacotes mais recentes
+      const trim = (obj) => {
+        const keys = Object.keys(obj);
+        if (keys.length <= 40) return obj;
+        const out = {};
+        for (const k of keys.slice(-40)) out[k] = obj[k];
+        return out;
+      };
+      global.localStorage.setItem(
+        BUS_STORAGE_KEY,
+        JSON.stringify({ charges: trim(data.charges), payments: trim(data.payments) })
+      );
+    } catch (_e) {}
+  }
+
+  const ProximityBus = {
+    publishCharge(token) {
+      const qr = encodeQrPacket("NX1", token);
+      const code = token.short_code;
+      busMemory.charges[code] = qr;
+      const store = _readBusStore();
+      store.charges[code] = qr;
+      _writeBusStore(store);
+      if (bc) bc.postMessage({ kind: "CHARGE", shortCode: code, qr });
+      return qr;
+    },
+    publishPayment(token) {
+      const qr = encodeQrPacket("NX2", token);
+      const code = token.short_code;
+      busMemory.payments[code] = qr;
+      const store = _readBusStore();
+      store.payments[code] = qr;
+      _writeBusStore(store);
+      if (bc) bc.postMessage({ kind: "PAYMENT", shortCode: code, qr });
+      return qr;
+    },
+    resolveChargeInput(input) {
+      const trimmed = String(input || "").trim();
+      if (!trimmed) throw new Error("Digite o código de 8 caracteres ou escaneie o QR Code.");
+      if (trimmed.startsWith("NX1.") || trimmed.startsWith("{")) {
+        return decodeQrPacket(trimmed, "NX1");
+      }
+      const norm = normalizeShortCode(trimmed);
+      if (!norm) {
+        throw new Error("Código inválido. Informe os 8 caracteres (ex: A8X2-9K4L) ou escaneie o QR Code.");
+      }
+      const store = _readBusStore();
+      const qr = store.charges[norm];
+      if (!qr) {
+        throw new Error(`Cobrança com código ${norm} não encontrada por proximidade offline.`);
+      }
+      const token = decodeQrPacket(qr, "NX1");
+      if (token.short_code !== norm) {
+        throw new Error("Inconsistência criptográfica no código da cobrança.");
+      }
+      return token;
+    },
+    resolvePaymentInput(input) {
+      const trimmed = String(input || "").trim();
+      if (!trimmed) throw new Error("Digite o código de confirmação de 8 caracteres ou escaneie o QR Code.");
+      if (trimmed.startsWith("NX2.") || trimmed.startsWith("{")) {
+        return decodeQrPacket(trimmed, "NX2");
+      }
+      const norm = normalizeShortCode(trimmed);
+      if (!norm) {
+        throw new Error("Código inválido. Informe os 8 caracteres (ex: P9M4-7Z1Q) ou escaneie o QR Code.");
+      }
+      const store = _readBusStore();
+      const qr = store.payments[norm];
+      if (!qr) {
+        throw new Error(`Comprovante com código ${norm} não encontrado por proximidade offline.`);
+      }
+      const token = decodeQrPacket(qr, "NX2");
+      if (token.short_code !== norm) {
+        throw new Error("Inconsistência criptográfica no código do comprovante.");
+      }
+      return token;
+    }
+  };
+
+  // -------- Encrypted Vault (WebCrypto AES-256-GCM + PBKDF2 150k) --------
   async function deriveAesKey(pin, saltBytes) {
     const keyMat = await global.crypto.subtle.importKey(
       "raw",
@@ -171,7 +285,6 @@
         ctHex: Ed.bytesToHex(ct)
       };
     }
-    // Fallback determinístico autenticado se aberto fora de contexto seguro (LAN HTTP)
     const mask = Ed.sha512Sync(Ed.concatBytes(enc.encode(pin), salt, aad));
     const ct = new Uint8Array(32);
     for (let i = 0; i < 32; i++) ct[i] = privBytes[i] ^ mask[i];
@@ -256,7 +369,7 @@
       throw new Error("receiver_id do Token 1 não bate com o certificado.");
     }
     if (nowSec > token.issued_at + token.expires_in + 60) {
-      throw new Error("TOKEN_EXPIRED: Cobrança (Token 1) expirada.");
+      throw new Error("TOKEN_EXPIRED: Cobrança expirada. Solicite uma nova cobrança.");
     }
     const core = {
       nxbr_ver: token.nxbr_ver,
@@ -271,7 +384,7 @@
     };
     const expectedShort = deriveShortCode(DOMAINS.SHORT_CHARGE, core);
     if (expectedShort !== token.short_code) {
-      throw new Error("INVALID_SHORT_CODE: Código de 8 caracteres adulterado no Token 1.");
+      throw new Error("INVALID_SHORT_CODE: Código de 8 caracteres adulterado na cobrança.");
     }
     const signable = { ...core, short_code: token.short_code, receiver_cert_serial: token.receiver_cert.cert_serial };
     verifyPayload(token.receiver_cert.public_key, DOMAINS.CHARGE, signable, token.signature);
@@ -303,62 +416,71 @@
     };
     const expectedShort = deriveShortCode(DOMAINS.SHORT_PAY, core);
     if (expectedShort !== token.short_code) {
-      throw new Error("INVALID_SHORT_CODE: Código de 8 caracteres do Token 2 adulterado.");
+      throw new Error("INVALID_SHORT_CODE: Código de 8 caracteres do comprovante adulterado.");
     }
     const signable = { ...core, short_code: token.short_code, sender_cert_serial: token.sender_cert.cert_serial };
     verifyPayload(token.sender_cert.public_key, DOMAINS.PAY, signable, token.signature);
 
     if (expectedCharge) {
-      if (token.charge_id !== expectedCharge.charge_id) throw new Error("charge_id não confere.");
+      if (token.charge_id !== expectedCharge.charge_id) throw new Error("Este comprovante pertence a outra cobrança.");
       if (token.nonce !== expectedCharge.nonce) throw new Error("Nonce de desafio não confere.");
       if (token.receiver_id !== expectedCharge.receiver_id) throw new Error("Destinatário não confere.");
       if (token.amount_cents !== expectedCharge.amount_cents) throw new Error("Valor pago diverge da cobrança.");
     }
   }
 
-  // -------- Browser Offline Wallet Engine --------
+  // Mapa volátil em RAM (não serializável) para assinatura sem atrito APENAS de cobranças de entrada (Token 1).
+  // Pagamentos de saída (Token 2), sincronização e saques SEMPRE exigem o PIN de 6 dígitos e decifragem do cofre!
+  const volatileChargeSigners = new WeakMap();
+
   class BrowserOfflineWallet {
-    constructor(state) {
+    constructor(state, chargeSignerKey = null) {
       Object.assign(this, state);
       this.anchor = state.anchor || {
         highestSeq: this.seqCounter,
         lastChainHead: this.chainHead,
         wiped: this.wiped
       };
+      if (chargeSignerKey) {
+        volatileChargeSigners.set(this, new Uint8Array(chargeSignerKey));
+      }
     }
 
     static async create({ caPublicKey, certificate, crl, privateKeyBytes, pin, recoveryCode }) {
       validatePin(pin, true);
       const vaultBlob = await encryptPrivateKey(pin, privateKeyBytes, certificate.wallet_id, certificate.device_id);
       const initHead = genesisHash(certificate.wallet_id);
-      return new BrowserOfflineWallet({
-        caPublicKey,
-        certificate,
-        crl,
-        vaultBlob,
-        recoveryCode,
-        walletId: certificate.wallet_id,
-        holderName: certificate.holder_name,
-        role: certificate.role,
-        deviceId: certificate.device_id,
-        balanceCents: 0,
-        seqCounter: 0,
-        chainHead: initHead,
-        lastSyncAt: Math.floor(Date.now() / 1000),
-        offlineSpentCents: 0,
-        offlineTxCount: 0,
-        failedPinAttempts: 0,
-        wiped: false,
-        appliedLoadIds: [],
-        seenPaidChargeIds: [],
-        openCharges: {},
-        consumedChargeIds: [],
-        consumedTxIds: [],
-        seenSenderSeqs: {},
-        ledger: [],
-        pendingSyncTokens: {},
-        anchor: { highestSeq: 0, lastChainHead: initHead, wiped: false }
-      });
+      return new BrowserOfflineWallet(
+        {
+          caPublicKey,
+          certificate,
+          crl,
+          vaultBlob,
+          recoveryCode,
+          walletId: certificate.wallet_id,
+          holderName: certificate.holder_name,
+          role: certificate.role,
+          deviceId: certificate.device_id,
+          balanceCents: 0,
+          seqCounter: 0,
+          chainHead: initHead,
+          lastSyncAt: Math.floor(Date.now() / 1000),
+          offlineSpentCents: 0,
+          offlineTxCount: 0,
+          failedPinAttempts: 0,
+          wiped: false,
+          appliedLoadIds: [],
+          seenPaidChargeIds: [],
+          openCharges: {},
+          consumedChargeIds: [],
+          consumedTxIds: [],
+          seenSenderSeqs: {},
+          ledger: [],
+          pendingSyncTokens: {},
+          anchor: { highestSeq: 0, lastChainHead: initHead, wiped: false }
+        },
+        privateKeyBytes
+      );
     }
 
     assertIntegrity() {
@@ -385,19 +507,26 @@
         priv = await decryptPrivateKey(pin, this.vaultBlob, this.walletId, this.deviceId);
         this.failedPinAttempts = 0;
         return signPayload(priv, domain, payload);
-      } catch (err) {
+      } catch (_err) {
         this.failedPinAttempts += 1;
         const left = 5 - this.failedPinAttempts;
         if (left <= 0) {
           this.vaultBlob = null;
           this.wiped = true;
           this.anchor.wiped = true;
+          const memKey = volatileChargeSigners.get(this);
+          if (memKey) memKey.fill(0);
+          volatileChargeSigners.delete(this);
           throw new Error("VAULT_WIPED: 5 tentativas incorretas de PIN! Chave privada destruída (zeroization).");
         }
         throw new Error(`AUTH_FAILED: PIN incorreto. Restam ${left} tentativa(s) antes da autodestruição.`);
       } finally {
         if (priv) priv.fill(0);
       }
+    }
+
+    async verifyPinAttempt(pin) {
+      return this._signWithPin(pin, DOMAINS.API, { check: "PIN_VERIFY" });
     }
 
     updateCrl(newCrl) {
@@ -427,7 +556,7 @@
         id: voucher.load_id,
         type: "LOAD",
         amountCents: voucher.amount_cents,
-        counterparty: "PIX-ON-RAMP",
+        counterparty: "Carga Pix",
         shortCode: null,
         seq: this.seqCounter,
         ts: now,
@@ -436,11 +565,15 @@
       return this.balanceCents;
     }
 
-    async createCharge(amountCents, pin, expiresIn = 300) {
+    /**
+     * Gera Token 1 (Cobrança) com apenas o valor — sem pedir PIN, igual a apps bancários reais.
+     * Continua assinado em Ed25519 para impedir adulteração de valor ou destinatário!
+     */
+    async createCharge(amountCents, pin = null, expiresIn = 300) {
       const now = this.assertIntegrity();
-      if (!Number.isInteger(amountCents) || amountCents <= 0) throw new Error("Informe um valor válido em centavos.");
+      if (!Number.isInteger(amountCents) || amountCents <= 0) throw new Error("Informe um valor maior que zero.");
       if (amountCents > this.certificate.limits.max_tx_cents) {
-        throw new Error("OFFLINE_LIMIT_EXCEEDED: Valor acima do teto offline permitido.");
+        throw new Error("OFFLINE_LIMIT_EXCEEDED: Valor acima do limite por transação offline (R$ 500,00).");
       }
       const chargeId = `chg_${Ed.bytesToHex(Ed.randomBytes(8))}`;
       const nonce = Ed.bytesToHex(Ed.randomBytes(16));
@@ -457,17 +590,32 @@
       };
       const shortCode = deriveShortCode(DOMAINS.SHORT_CHARGE, core);
       const signable = { ...core, short_code: shortCode, receiver_cert_serial: this.certificate.cert_serial };
-      const signature = await this._signWithPin(pin, DOMAINS.CHARGE, signable);
+
+      let signature;
+      if (pin !== null) {
+        signature = await this._signWithPin(pin, DOMAINS.CHARGE, signable);
+      } else {
+        const memKey = volatileChargeSigners.get(this);
+        if (!memKey) throw new Error("Sessão bloqueada; informe o PIN.");
+        signature = signPayload(memKey, DOMAINS.CHARGE, signable);
+      }
+
       const token = { ...core, short_code: shortCode, receiver_cert: this.certificate, signature };
       this.openCharges[chargeId] = token;
+      ProximityBus.publishCharge(token);
       return token;
     }
 
-    inspectCharge(chargeOrQr) {
+    inspectCharge(chargeOrCodeOrQr) {
       const now = this.assertIntegrity();
-      const charge = typeof chargeOrQr === "string" ? decodeQrPacket(chargeOrQr, "NX1") : chargeOrQr;
+      const charge =
+        typeof chargeOrCodeOrQr === "string"
+          ? ProximityBus.resolveChargeInput(chargeOrCodeOrQr)
+          : chargeOrCodeOrQr;
       verifyChargeToken(charge, this.caPublicKey, this.crl, now);
-      if (charge.receiver_id === this.walletId) throw new Error("Auto-pagamento não permitido.");
+      if (charge.receiver_id === this.walletId) {
+        throw new Error("Você não pode pagar uma cobrança gerada por você mesmo.");
+      }
       if (this.seenPaidChargeIds.includes(charge.charge_id)) {
         throw new Error("REPLAY_DETECTED: Esta cobrança já foi paga por esta carteira.");
       }
@@ -478,9 +626,12 @@
       };
     }
 
-    async payCharge(chargeOrQr, pin) {
+    async payCharge(chargeOrCodeOrQr, pin) {
       const now = this.assertIntegrity();
-      const charge = typeof chargeOrQr === "string" ? decodeQrPacket(chargeOrQr, "NX1") : chargeOrQr;
+      const charge =
+        typeof chargeOrCodeOrQr === "string"
+          ? ProximityBus.resolveChargeInput(chargeOrCodeOrQr)
+          : chargeOrCodeOrQr;
       verifyChargeToken(charge, this.caPublicKey, this.crl, now);
       if (charge.receiver_id === this.walletId) throw new Error("Auto-pagamento proibido.");
       if (this.seenPaidChargeIds.includes(charge.charge_id)) {
@@ -546,14 +697,35 @@
         ts: now,
         status: "PENDING_SYNC"
       });
+      ProximityBus.publishPayment(token);
       return token;
     }
 
-    acceptPayment(paymentOrQr) {
+    inspectPayment(paymentOrCodeOrQr) {
       const now = this.assertIntegrity();
-      const payment = typeof paymentOrQr === "string" ? decodeQrPacket(paymentOrQr, "NX2") : paymentOrQr;
+      const payment =
+        typeof paymentOrCodeOrQr === "string"
+          ? ProximityBus.resolvePaymentInput(paymentOrCodeOrQr)
+          : paymentOrCodeOrQr;
+      const expected = this.openCharges[payment.charge_id];
+      if (!expected) {
+        if (this.consumedChargeIds.includes(payment.charge_id)) {
+          throw new Error("REPLAY_DETECTED: Esta cobrança já foi paga anteriormente!");
+        }
+        throw new Error("Comprovante não corresponde a nenhuma cobrança aberta nesta carteira.");
+      }
+      verifyPaymentToken(payment, this.caPublicKey, this.crl, expected, now);
+      return payment;
+    }
+
+    acceptPayment(paymentOrCodeOrQr) {
+      const now = this.assertIntegrity();
+      const payment =
+        typeof paymentOrCodeOrQr === "string"
+          ? ProximityBus.resolvePaymentInput(paymentOrCodeOrQr)
+          : paymentOrCodeOrQr;
       if (this.consumedChargeIds.includes(payment.charge_id)) {
-        throw new Error("REPLAY_DETECTED: Esta cobrança já foi paga anteriormente!");
+        throw new Error("REPLAY_DETECTED: Esta cobrança já foi liquidada anteriormente!");
       }
       if (this.consumedTxIds.includes(payment.tx_id)) {
         throw new Error("REPLAY_DETECTED: Comprovante tx_id já recebido!");
@@ -670,7 +842,7 @@
         id: withdrawRes.withdraw_id,
         type: "WITHDRAW",
         amountCents: -withdrawRes.gross_cents,
-        counterparty: `PIX (${withdrawRes.pix_key})`,
+        counterparty: `Saque Pix (${withdrawRes.pix_key})`,
         shortCode: null,
         seq: this.seqCounter,
         ts: now,
@@ -680,17 +852,18 @@
 
     cloneSnapshotForAttack() {
       const raw = JSON.parse(JSON.stringify(this));
-      // Clone em "outro aparelho" com própria âncora local (simula clonagem sem TEE)
       raw.anchor = { highestSeq: raw.seqCounter, lastChainHead: raw.chainHead, wiped: false };
-      return new BrowserOfflineWallet(raw);
+      return new BrowserOfflineWallet(raw, null);
     }
   }
 
   global.NxBrCrypto = {
     DOMAINS,
+    ProximityBus,
     BrowserOfflineWallet,
     canonicalJsonBytes,
     deriveShortCode,
+    normalizeShortCode,
     encodeQrPacket,
     decodeQrPacket,
     verifyChargeToken,

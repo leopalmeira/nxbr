@@ -1,5 +1,6 @@
 /*
- * NxBr PWA Controller — 3-Phone Offline Simulator, QR Bus, Attack Lab & Server Audit
+ * NxBr Mobile App UI — Fluxo Limpo de Aplicativo Real
+ * Cobrar (só valor -> QR + Chave 8 chars) -> Pagar (escanear/digitar código -> Nome + Valor -> PIN 6 dígitos) -> Receber!
  */
 (function () {
   "use strict";
@@ -10,18 +11,22 @@
 
   const state = {
     airplaneMode: false,
+    layoutMode: window.innerWidth < 860 ? "single" : "dual", // 'dual' | 'single'
     caPublicKey: null,
     latestCrl: null,
-    wallets: {}, // key: 'joao' | 'loja' | 'fornecedor' -> { wallet, demoPin, roleLabel }
-    lastCharge: null,
-    lastChargeQr: null,
-    lastPayment: null,
-    lastPaymentQr: null
+    wallets: {}, // 'loja' | 'joao' | 'fornecedor' -> { wallet, demoPin }
+    slots: [
+      { id: "slotA", walletKey: "loja", screen: "home", data: {}, hideBalance: false },
+      { id: "slotB", walletKey: "joao", screen: "home", data: {}, hideBalance: false }
+    ],
+    activeCameras: {}, // slotId -> MediaStream
+    latestChargeOnScreen: null, // facilita teste em desktop sem câmera física
+    latestPaymentOnScreen: null
   };
 
   // -------- Utilities --------
   function escapeHtml(str) {
-    return String(str)
+    return String(str ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
@@ -37,110 +42,60 @@
   }
 
   function parseReaisToCents(input) {
-    const clean = String(input).trim().replace(/\s+/g, "").replace(/\./g, "").replace(",", ".");
+    const clean = String(input || "").trim().replace(/\s+/g, "").replace(/\./g, "").replace(",", ".");
     if (!/^\d+(\.\d{1,2})?$/.test(clean)) {
-      throw new Error("Digite um valor válido (ex: 50,00 ou 100).");
+      throw new Error("Digite um valor válido (ex: 50,00).");
     }
     const [whole, frac = ""] = clean.split(".");
-    return parseInt(whole, 10) * 100 + parseInt(frac.padEnd(2, "0"), 10);
+    const cents = parseInt(whole, 10) * 100 + parseInt(frac.padEnd(2, "0"), 10);
+    if (cents <= 0) throw new Error("O valor precisa ser maior que R$ 0,00.");
+    return cents;
   }
 
-  function appendLog(boxId, message, level = "info") {
-    const box = document.getElementById(boxId);
+  function formatTime(tsSec) {
+    return new Date(tsSec * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function appendAttackLog(msg, level = "info") {
+    const box = document.getElementById("attack-log");
     const div = document.createElement("div");
     div.className = `log-line log-${level}`;
-    const time = new Date().toLocaleTimeString("pt-BR");
-    div.textContent = `[${time}] ${message}`;
+    div.textContent = `[${new Date().toLocaleTimeString("pt-BR")}] ${msg}`;
     box.prepend(div);
   }
 
   async function apiFetch(path, options = {}) {
     if (state.airplaneMode) {
-      throw new Error("MODO AVIÃO ATIVO: Operação bloqueada porque exige internet com o Servidor Central.");
+      throw new Error("Modo Avião ativo: esta ação exige conexão com a internet.");
     }
     const resp = await fetch(path, {
       headers: { "Content-Type": "application/json", ...(options.headers || {}) },
       ...options
     });
     const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      throw new Error(data.detail || data.error || `Erro HTTP ${resp.status}`);
-    }
+    if (!resp.ok) throw new Error(data.detail || data.error || `Erro HTTP ${resp.status}`);
     return data;
   }
 
-  // -------- Modal Engine --------
-  let modalConfirmHandler = null;
-
-  function openModal(title, bodyHtml, onConfirm, confirmLabel = "Confirmar") {
-    document.getElementById("modal-title").textContent = title;
-    document.getElementById("modal-body").innerHTML = bodyHtml;
-    const btnOk = document.getElementById("modal-confirm");
-    btnOk.textContent = confirmLabel;
-    modalConfirmHandler = onConfirm;
-    document.getElementById("modal-backdrop").classList.add("open");
-    const firstInput = document.querySelector("#modal-body input, #modal-body textarea");
-    if (firstInput) firstInput.focus();
-  }
-
-  function closeModal() {
-    document.getElementById("modal-backdrop").classList.remove("open");
-    modalConfirmHandler = null;
-  }
-
-  document.getElementById("modal-cancel").addEventListener("click", closeModal);
-  document.getElementById("modal-confirm").addEventListener("click", async () => {
-    if (!modalConfirmHandler) return;
-    const btnOk = document.getElementById("modal-confirm");
-    btnOk.disabled = true;
-    try {
-      await modalConfirmHandler();
-      closeModal();
-    } catch (err) {
-      appendLog("event-log", `BLOQUEADO: ${err.message}`, "err");
-      alert(err.message);
-    } finally {
-      btnOk.disabled = false;
+  function stopCamera(slotId) {
+    const stream = state.activeCameras[slotId];
+    if (stream) {
+      stream.getTracks().forEach((t) => t.stop());
+      delete state.activeCameras[slotId];
     }
-  });
+  }
 
-  // -------- Tabs & Airplane Mode --------
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
-      document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
-      if (btn.dataset.tab === "audit" && !state.airplaneMode) {
-        refreshAudit().catch((e) => appendLog("event-log", e.message, "err"));
-      }
-    });
-  });
+  function setScreen(slot, screen, data = {}) {
+    stopCamera(slot.id);
+    slot.screen = screen;
+    slot.data = data;
+    renderStage();
+  }
 
-  document.getElementById("btn-airplane").addEventListener("click", () => {
-    state.airplaneMode = !state.airplaneMode;
-    const btn = document.getElementById("btn-airplane");
-    const lbl = document.getElementById("airplane-label");
-    const banner = document.getElementById("airplane-banner");
-    btn.classList.toggle("offline", state.airplaneMode);
-    banner.classList.toggle("active", state.airplaneMode);
-    lbl.textContent = state.airplaneMode ? "MODO AVIÃO (OFFLINE)" : "REDE ONLINE";
-    appendLog(
-      "event-log",
-      state.airplaneMode
-        ? "✈ MODO AVIÃO ATIVADO — Rede bloqueada! Pagamentos agora operam 100% offline."
-        : "🌐 REDE ONLINE RESTAURADA — Sincronização e Pix disponíveis.",
-      state.airplaneMode ? "warn" : "ok"
-    );
-    renderPhones();
-  });
-
-  // -------- Bootstrap 3 Demo Wallets (João, Loja Exemplo, Fornecedor) --------
-  async function createAndRegisterWallet(key, holderName, doc, role, demoPin, initialLoadCents) {
+  // -------- Bootstrap Demo Wallets --------
+  async function createDemoWallet(key, holderName, doc, role, demoPin, initialLoadCents) {
     const kp = Ed.generateKeyPair();
     const deviceId = `DEV-${key.toUpperCase()}-${Ed.bytesToHex(Ed.randomBytes(6))}`;
-    const pubHex = Ed.bytesToHex(kp.publicKey);
-
     const reg = await apiFetch("/api/v1/wallets/register", {
       method: "POST",
       body: JSON.stringify({
@@ -148,7 +103,7 @@
         document: doc,
         role,
         device_id: deviceId,
-        public_key_hex: pubHex
+        public_key_hex: Ed.bytesToHex(kp.publicKey)
       })
     });
     state.caPublicKey = reg.ca_public_key;
@@ -162,496 +117,770 @@
       pin: demoPin,
       recoveryCode: reg.recovery_code
     });
-    kp.privateKey.fill(0); // Zeroiza seed fora do cofre
+    kp.privateKey.fill(0);
 
     if (initialLoadCents > 0) {
-      const charge = await apiFetch("/api/v1/pix/load/create", {
+      const pix = await apiFetch("/api/v1/pix/load/create", {
         method: "POST",
         body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: initialLoadCents })
       });
-      const confirmed = await apiFetch(`/api/v1/pix/load/${charge.load_id}/confirm`, { method: "POST" });
-      wallet.applyLoadVoucher(confirmed.load_voucher);
+      const conf = await apiFetch(`/api/v1/pix/load/${pix.load_id}/confirm`, { method: "POST" });
+      wallet.applyLoadVoucher(conf.load_voucher);
     }
-
     state.wallets[key] = { wallet, demoPin };
-    appendLog(
-      "event-log",
-      `Carteira ${holderName} (${wallet.walletId}) criada | Cert ${reg.certificate.cert_serial} | Saldo inicial ${formatBRL(wallet.balanceCents)}`,
-      "ok"
-    );
   }
 
-  document.getElementById("btn-bootstrap-demo").addEventListener("click", async () => {
+  async function bootstrapDemo() {
     if (state.airplaneMode) {
-      alert("Desative o Modo Avião para registrar os certificados iniciais na Root CA.");
+      alert("Desative o Modo Avião para inicializar as carteiras na Root CA.");
       return;
     }
-    const btn = document.getElementById("btn-bootstrap-demo");
-    btn.disabled = true;
+    const stage = document.getElementById("phones-stage");
+    stage.innerHTML = '<div class="card-box" style="text-align:center;color:#94a3b8;">Gerando chaves Ed25519 e cofres AES-256-GCM...</div>';
     try {
       state.wallets = {};
-      state.lastCharge = null;
-      state.lastPayment = null;
-      document.getElementById("qr-dock").style.display = "none";
-
-      await createAndRegisterWallet("joao", "João Silva", "11122233344", "CLIENT", "482917", 10000);
-      await createAndRegisterWallet("loja", "Loja Exemplo", "12345678000199", "MERCHANT", "739154", 20000);
-      await createAndRegisterWallet("fornecedor", "Fornecedor Central", "98765432000155", "SUPPLIER", "618293", 0);
-
-      document.getElementById("btn-gossip-crl").disabled = false;
-      appendLog(
-        "event-log",
-        "Pronto! Agora ative o MODO AVIÃO no topo e teste: Loja cobra R$ 50 → João paga com PIN 482917 → Loja valida → Loja paga Fornecedor R$ 50 offline!",
-        "info"
-      );
-      renderPhones();
+      state.latestChargeOnScreen = null;
+      state.latestPaymentOnScreen = null;
+      await createDemoWallet("loja", "Loja Exemplo", "12345678000199", "MERCHANT", "739154", 20000);
+      await createDemoWallet("joao", "João Silva", "11122233344", "CLIENT", "482917", 10000);
+      await createDemoWallet("fornecedor", "Fornecedor Central", "98765432000155", "SUPPLIER", "618293", 0);
+      state.slots[0].walletKey = "loja";
+      state.slots[0].screen = "home";
+      state.slots[0].data = {};
+      state.slots[1].walletKey = "joao";
+      state.slots[1].screen = "home";
+      state.slots[1].data = {};
+      renderStage();
     } catch (err) {
-      appendLog("event-log", `Falha na inicialização: ${err.message}`, "err");
-      alert(err.message);
-    } finally {
-      btn.disabled = false;
+      stage.innerHTML = `<div class="card-box"><div class="error-toast">Falha ao inicializar: ${escapeHtml(err.message)}</div></div>`;
     }
+  }
+
+  // -------- Navigation & Mode Controls --------
+  document.querySelectorAll(".nav-pill[data-view]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".nav-pill[data-view]").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".view-panel").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(`view-${btn.dataset.view}`).classList.add("active");
+      if (btn.dataset.view === "audit" && !state.airplaneMode) {
+        refreshAudit().catch(() => {});
+      }
+    });
   });
 
-  // -------- CRL Gossip Offline --------
-  document.getElementById("btn-gossip-crl").addEventListener("click", () => {
-    const entries = Object.values(state.wallets);
-    if (!entries.length) return;
-    let newest = entries[0].wallet.crl;
-    for (const e of entries) {
-      if (e.wallet.crl.crl_version > newest.crl_version) newest = e.wallet.crl;
-    }
-    if (state.latestCrl && state.latestCrl.crl_version > newest.crl_version) {
-      newest = state.latestCrl;
-    }
-    let updatedCount = 0;
-    for (const e of entries) {
-      if (e.wallet.updateCrl(newest)) updatedCount++;
-    }
-    appendLog(
-      "event-log",
-      `Gossip P2P de CRL concluído (offline): CRL v${newest.crl_version} propagada para ${updatedCount} carteira(s).`,
-      "ok"
-    );
-    renderPhones();
+  document.getElementById("btn-airplane").addEventListener("click", () => {
+    state.airplaneMode = !state.airplaneMode;
+    document.getElementById("btn-airplane").classList.toggle("offline", state.airplaneMode);
+    document.getElementById("offline-strip").classList.toggle("show", state.airplaneMode);
+    document.getElementById("airplane-text").textContent = state.airplaneMode ? "✈ MODO AVIÃO" : "● ONLINE";
+    renderStage();
   });
 
-  // -------- Render 3 Phones --------
-  function renderPhones() {
-    const grid = document.getElementById("phones-grid");
-    const keys = Object.keys(state.wallets);
-    if (!keys.length) return;
-    grid.innerHTML = "";
+  document.getElementById("mode-dual").addEventListener("click", () => {
+    state.layoutMode = "dual";
+    document.getElementById("mode-dual").classList.add("active");
+    document.getElementById("mode-single").classList.remove("active");
+    renderStage();
+  });
 
-    const roleNames = { CLIENT: "Cliente", MERCHANT: "Estabelecimento", SUPPLIER: "Fornecedor" };
-    for (const key of keys) {
-      const { wallet, demoPin } = state.wallets[key];
-      const pendingCount = Object.keys(wallet.pendingSyncTokens).length;
-      const isRevoked = (wallet.crl.revoked || []).some(
-        (r) => r.cert_serial === wallet.certificate.cert_serial || r.device_id === wallet.deviceId
-      );
+  document.getElementById("mode-single").addEventListener("click", () => {
+    state.layoutMode = "single";
+    document.getElementById("mode-single").classList.add("active");
+    document.getElementById("mode-dual").classList.remove("active");
+    renderStage();
+  });
 
-      const card = document.createElement("div");
-      card.className = `phone-card${wallet.wiped ? " wiped" : ""}`;
-      card.innerHTML = `
-        <div class="phone-status">
-          <span>${escapeHtml(roleNames[wallet.role] || wallet.role)}</span>
+  document.getElementById("btn-reset-demo").addEventListener("click", bootstrapDemo);
+
+  // -------- Render Phone Stage --------
+  function renderStage() {
+    const stage = document.getElementById("phones-stage");
+    if (!Object.keys(state.wallets).length) return;
+    stage.innerHTML = "";
+
+    const visibleSlots = state.layoutMode === "single" ? [state.slots[0]] : state.slots;
+    for (const slot of visibleSlots) {
+      stage.appendChild(buildPhoneElement(slot));
+    }
+  }
+
+  function buildPhoneElement(slot) {
+    const entry = state.wallets[slot.walletKey];
+    const { wallet, demoPin } = entry;
+    const frame = document.createElement("div");
+    frame.className = "device-frame";
+
+    const optionsHtml = Object.keys(state.wallets)
+      .map((k) => {
+        const w = state.wallets[k].wallet;
+        return `<option value="${k}" ${k === slot.walletKey ? "selected" : ""}>${escapeHtml(w.holderName)}</option>`;
+      })
+      .join("");
+
+    frame.innerHTML = `
+      <div class="device-notch"></div>
+      <div class="device-statusbar">
+        <span>NxBr App</span>
+        <select class="account-switcher" aria-label="Trocar conta">${optionsHtml}</select>
+        <span class="status-chip ${wallet.wiped ? "chip-danger" : state.airplaneMode ? "chip-offline" : "chip-online"}">
+          ${wallet.wiped ? "BLOQUEADO" : state.airplaneMode ? "✈ OFFLINE" : "● ONLINE"}
+        </span>
+      </div>
+      <div class="device-screen"></div>
+    `;
+
+    const sel = frame.querySelector(".account-switcher");
+    sel.addEventListener("change", () => {
+      stopCamera(slot.id);
+      slot.walletKey = sel.value;
+      slot.screen = "home";
+      slot.data = {};
+      renderStage();
+    });
+
+    const screenEl = frame.querySelector(".device-screen");
+    renderSlotScreen(screenEl, slot, wallet, demoPin);
+    return frame;
+  }
+
+  function renderSlotScreen(el, slot, wallet, demoPin) {
+    const errHtml = slot.data.error ? `<div class="error-toast">${escapeHtml(slot.data.error)}</div>` : "";
+    const pendingCount = Object.keys(wallet.pendingSyncTokens).length;
+    const roleLabel = { CLIENT: "Conta Pessoal", MERCHANT: "Conta Comercial", SUPPLIER: "Conta Fornecedor" }[wallet.role] || wallet.role;
+
+    // ===================== 1. TELA INICIAL (HOME) =====================
+    if (slot.screen === "home") {
+      el.innerHTML = `
+        <div class="app-greeting">
           <div>
-            <span class="pill ${state.airplaneMode ? "pill-amber" : "pill-green"}">${state.airplaneMode ? "OFFLINE" : "ONLINE"}</span>
-            <span class="pill pill-blue">CRL v${wallet.crl.crl_version}</span>
-            ${wallet.wiped ? '<span class="pill pill-red">COFRE DESTRUÍDO</span>' : ""}
-            ${isRevoked ? '<span class="pill pill-red">REVOGADO</span>' : ""}
+            <h2>Olá, ${escapeHtml(wallet.holderName.split(" ")[0])}</h2>
+            <div class="role-sub">${escapeHtml(wallet.holderName)} · ${escapeHtml(roleLabel)}</div>
+          </div>
+          ${pendingCount > 0 ? `<span class="status-chip chip-offline">${pendingCount} pendente${pendingCount > 1 ? "s" : ""}</span>` : ""}
+        </div>
+        ${errHtml}
+        <div class="wallet-card">
+          <div class="wallet-card-top">
+            <span>Saldo disponível</span>
+            <button class="eye-btn" type="button" data-act="toggle-eye">${slot.hideBalance ? "Mostrar" : "Ocultar"}</button>
+          </div>
+          <div class="wallet-balance">${slot.hideBalance ? "R$ •••••" : formatBRL(wallet.balanceCents)}</div>
+          <div class="wallet-card-foot">
+            <span>Carteira protegida · Ed25519</span>
+            <span>${state.airplaneMode ? "Pronta offline" : "Sincronizável"}</span>
           </div>
         </div>
-        <div class="phone-identity">
-          <h3>${escapeHtml(wallet.holderName)}</h3>
-          <div class="meta">${escapeHtml(wallet.walletId)} · PIN Demo: <strong>${escapeHtml(demoPin)}</strong></div>
-          <div class="meta">KYC Recovery: ${escapeHtml(wallet.recoveryCode)}</div>
+
+        <div class="quick-grid">
+          <button class="action-tile primary" type="button" data-act="go-charge">
+            <span class="tile-icon">⬇</span>
+            <span class="tile-label">Cobrar</span>
+            <span class="tile-sub">Gerar QR e chave</span>
+          </button>
+          <button class="action-tile accent" type="button" data-act="go-pay">
+            <span class="tile-icon">⬆</span>
+            <span class="tile-label">Pagar</span>
+            <span class="tile-sub">QR ou código</span>
+          </button>
         </div>
-        <div class="balance-box">
-          <div class="balance-label">Saldo Local Protegido</div>
-          <div class="balance-value">${formatBRL(wallet.balanceCents)}</div>
-          <div class="balance-sub">
-            <span>Seq #${wallet.seqCounter} · Pendentes: ${pendingCount}</span>
-            <span>Hash: ${escapeHtml(wallet.chainHead.slice(0, 10))}…</span>
-          </div>
+
+        <div class="secondary-row">
+          <button class="mini-btn" type="button" data-act="go-receive">Validar Receb.</button>
+          <button class="mini-btn" type="button" data-act="go-pix-load" ${state.airplaneMode ? "disabled" : ""}>+ Depositar Pix</button>
+          <button class="mini-btn" type="button" data-act="go-sync" ${state.airplaneMode ? "disabled" : ""}>Sincronizar (${pendingCount})</button>
         </div>
-        <div class="phone-actions">
-          <button class="btn btn-sm btn-accent" data-act="pix-load" data-key="${key}" ${state.airplaneMode ? "disabled" : ""}>+ Carga Pix</button>
-          <button class="btn btn-sm btn-primary" data-act="charge" data-key="${key}">Cobrar (Token 1)</button>
-          <button class="btn btn-sm btn-primary" data-act="pay" data-key="${key}">Pagar (Token 2)</button>
-          <button class="btn btn-sm btn-accent" data-act="receive" data-key="${key}">Validar Token 2</button>
-          <button class="btn btn-sm btn-warning" data-act="sync" data-key="${key}" ${state.airplaneMode ? "disabled" : ""}>Sincronizar (${pendingCount})</button>
-          <button class="btn btn-sm" data-act="withdraw" data-key="${key}" ${state.airplaneMode ? "disabled" : ""}>Sacar Pix</button>
+
+        <div class="section-head">
+          <span>Últimas movimentações</span>
+          ${!state.airplaneMode ? '<button class="copy-mini" type="button" data-act="go-withdraw" style="font-size:0.68rem;">Sacar Pix</button>' : ""}
         </div>
-        <div>
-          <div style="font-size:0.74rem;color:#94a3b8;margin-bottom:0.3rem;">Extrato Local Encadeado (Hash-Chain)</div>
-          <div class="ledger-list">
-            ${
-              wallet.ledger.length === 0
-                ? '<div style="color:#64748b;text-align:center;padding:0.4rem;">Sem movimentações ainda.</div>'
-                : wallet.ledger
-                    .slice(0, 8)
-                    .map(
-                      (item) => `
-                <div class="ledger-row">
-                  <div>
-                    <div><strong>${escapeHtml(item.type)}</strong> · ${escapeHtml(item.counterparty)}</div>
-                    <div style="font-size:0.7rem;color:#94a3b8;">
-                      ${item.shortCode ? `Cód: ${escapeHtml(item.shortCode)} · ` : ""}
-                      <span class="pill ${item.status === "SYNCED" ? "pill-green" : "pill-amber"}">${escapeHtml(item.status)}</span>
-                    </div>
-                  </div>
-                  <div class="${item.amountCents >= 0 ? "amount-pos" : "amount-neg"}">
-                    ${item.amountCents >= 0 ? "+" : ""}${formatBRL(item.amountCents)}
-                  </div>
-                </div>`
-                    )
-                    .join("")
-            }
-          </div>
+        <div class="tx-list">
+          ${
+            wallet.ledger.length === 0
+              ? '<div style="text-align:center;color:#64748b;font-size:0.84rem;padding:1.2rem 0;">Nenhuma movimentação ainda.</div>'
+              : wallet.ledger
+                  .slice(0, 6)
+                  .map((item) => {
+                    const isPos = item.amountCents >= 0;
+                    const labelMap = { LOAD: "Carga Pix", CREDIT: "Recebido", DEBIT: "Pago", WITHDRAW: "Saque Pix" };
+                    return `
+                      <div class="tx-item">
+                        <div>
+                          <div class="tx-title">${escapeHtml(item.counterparty)}</div>
+                          <div class="tx-meta">
+                            ${escapeHtml(labelMap[item.type] || item.type)} · ${formatTime(item.ts)} ·
+                            <span style="color:${item.status === "SYNCED" ? "#34d399" : "#fbbf24"}">${item.status === "SYNCED" ? "Conciliado" : "Offline"}</span>
+                          </div>
+                        </div>
+                        <div class="tx-val ${isPos ? "val-in" : "val-out"}">
+                          ${isPos ? "+" : ""}${formatBRL(item.amountCents)}
+                        </div>
+                      </div>`;
+                  })
+                  .join("")
+          }
         </div>
       `;
-      grid.appendChild(card);
+
+      el.querySelector('[data-act="toggle-eye"]').onclick = () => {
+        slot.hideBalance = !slot.hideBalance;
+        renderStage();
+      };
+      el.querySelector('[data-act="go-charge"]').onclick = () => setScreen(slot, "charge-amount", { amount: "" });
+      el.querySelector('[data-act="go-pay"]').onclick = () => setScreen(slot, "pay-input", { code: "" });
+      el.querySelector('[data-act="go-receive"]').onclick = () => setScreen(slot, "receive-input", { code: "" });
+      el.querySelector('[data-act="go-pix-load"]').onclick = () => setScreen(slot, "pix-load", { amount: "100,00" });
+      el.querySelector('[data-act="go-sync"]').onclick = () => setScreen(slot, "pin", { action: "sync", pin: "" });
+      const wBtn = el.querySelector('[data-act="go-withdraw"]');
+      if (wBtn) wBtn.onclick = () => setScreen(slot, "pix-withdraw", { amount: "50,00", pixKey: "meu-pix@banco.br" });
+      return;
     }
 
-    grid.querySelectorAll("button[data-act]").forEach((btn) => {
-      btn.addEventListener("click", () => handlePhoneAction(btn.dataset.key, btn.dataset.act));
-    });
-  }
+    // ===================== 2. COBRAR — SÓ O BOX DO VALOR =====================
+    if (slot.screen === "charge-amount") {
+      el.innerHTML = `
+        <div class="screen-nav">
+          <button class="back-btn" type="button" data-act="back">← Voltar</button>
+          <span class="screen-title">Cobrar</span>
+        </div>
+        ${errHtml}
+        <div class="amount-stage">
+          <div class="amount-prompt">Qual valor você deseja cobrar?</div>
+          <div class="currency-box">
+            <span class="currency-prefix">R$</span>
+            <input id="charge-val-${slot.id}" class="currency-input" type="text" inputmode="decimal" placeholder="0,00" value="${escapeHtml(slot.data.amount || "")}" autocomplete="off" />
+          </div>
+          <div class="chips-row">
+            <button class="value-chip" type="button" data-val="10,00">R$ 10</button>
+            <button class="value-chip" type="button" data-val="25,00">R$ 25</button>
+            <button class="value-chip" type="button" data-val="50,00">R$ 50</button>
+            <button class="value-chip" type="button" data-val="100,00">R$ 100</button>
+          </div>
+          <button class="cta-btn" type="button" data-act="submit-charge">Gerar QR Code e Chave</button>
+        </div>
+      `;
 
-  // -------- QR Dock Display --------
-  function showQrDock(type, token, qrPayload) {
-    const dock = document.getElementById("qr-dock");
-    dock.style.display = "block";
-    const isCharge = type === "CHARGE";
+      const inp = el.querySelector(`#charge-val-${slot.id}`);
+      inp.focus();
+      inp.addEventListener("input", () => { slot.data.amount = inp.value; });
 
-    document.getElementById("qr-dock-title").textContent = isCharge
-      ? "Token 1 — Ordem de Cobrança Assinada (Offline)"
-      : "Token 2 — Comprovante de Pagamento Assinado (Offline)";
+      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
+      el.querySelectorAll(".value-chip").forEach((chip) => {
+        chip.onclick = () => {
+          inp.value = chip.dataset.val;
+          inp.focus();
+        };
+      });
 
-    document.getElementById("qr-svg-container").innerHTML = QR.renderSvg(qrPayload);
-
-    const sc = document.getElementById("qr-short-code");
-    sc.textContent = token.short_code;
-    sc.className = isCharge ? "short-code" : "short-code pay";
-
-    document.getElementById("qr-meta-badges").innerHTML = isCharge
-      ? `<span class="pill pill-blue">TOKEN 1 (COBRANÇA)</span>
-         <span class="pill pill-green">${formatBRL(token.amount_cents)}</span>
-         <span class="pill pill-amber">Expira em ${token.expires_in}s</span>`
-      : `<span class="pill pill-green">TOKEN 2 (PAGAMENTO)</span>
-         <span class="pill pill-green">${formatBRL(token.amount_cents)}</span>
-         <span class="pill pill-blue">Seq #${token.seq_counter}</span>
-         <span class="pill pill-amber">Ed25519 Assinado</span>`;
-
-    document.getElementById("qr-desc").textContent = isCharge
-      ? `Emissor: ${token.receiver_name} (${token.receiver_id}) · Nonce: ${token.nonce.slice(0, 14)}…`
-      : `Pagador: ${token.sender_cert.holder_name} → Recebedor: ${token.receiver_id} · prev_tx_hash: ${token.prev_tx_hash.slice(0, 14)}…`;
-
-    document.getElementById("qr-raw-payload").textContent = qrPayload;
-
-    const actions = document.getElementById("qr-quick-actions");
-    actions.innerHTML = "";
-
-    const copyBtn = document.createElement("button");
-    copyBtn.className = "btn btn-sm";
-    copyBtn.textContent = "Copiar Pacote QR";
-    copyBtn.onclick = () => {
-      navigator.clipboard?.writeText(qrPayload);
-      appendLog("event-log", "Pacote criptográfico copiado para área de transferência.", "info");
-    };
-    actions.appendChild(copyBtn);
-
-    if (isCharge) {
-      for (const k of Object.keys(state.wallets)) {
-        const w = state.wallets[k].wallet;
-        if (w.walletId !== token.receiver_id) {
-          const b = document.createElement("button");
-          b.className = "btn btn-sm btn-primary";
-          b.textContent = `Ler QR no celular de ${w.holderName} e Pagar`;
-          b.onclick = () => openPayModal(k, qrPayload);
-          actions.appendChild(b);
+      const generate = async () => {
+        try {
+          const cents = parseReaisToCents(inp.value);
+          const token1 = await wallet.createCharge(cents);
+          const qrStr = Crypto.encodeQrPacket("NX1", token1);
+          state.latestChargeOnScreen = { token: token1, qr: qrStr };
+          setScreen(slot, "charge-qr", { token: token1, qr: qrStr });
+        } catch (err) {
+          setScreen(slot, "charge-amount", { amount: inp.value, error: err.message });
         }
-      }
-    } else {
-      for (const k of Object.keys(state.wallets)) {
-        const w = state.wallets[k].wallet;
-        if (w.walletId === token.receiver_id) {
-          const b = document.createElement("button");
-          b.className = "btn btn-sm btn-primary";
-          b.textContent = `Validar & Receber em ${w.holderName} (100% Offline)`;
-          b.onclick = () => {
-            try {
-              w.acceptPayment(qrPayload);
-              appendLog(
-                "event-log",
-                `✓ ${w.holderName} validou assinatura Ed25519 + Root CA offline! Crédito +${formatBRL(token.amount_cents)} (Novo saldo: ${formatBRL(w.balanceCents)})`,
-                "ok"
-              );
-              renderPhones();
-            } catch (err) {
-              appendLog("event-log", `BLOQUEADO no recebimento: ${err.message}`, "err");
-              alert(err.message);
-            }
-          };
-          actions.appendChild(b);
-        }
-      }
+      };
+
+      el.querySelector('[data-act="submit-charge"]').onclick = generate;
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") generate();
+      });
+      return;
     }
-  }
 
-  // -------- Phone Action Modals --------
-  function handlePhoneAction(key, act) {
-    const entry = state.wallets[key];
-    if (!entry) return;
-    const { wallet, demoPin } = entry;
+    // ===================== 3. COBRAR — QR CODE + CHAVE ALEATÓRIA =====================
+    if (slot.screen === "charge-qr") {
+      const { token, qr } = slot.data;
+      el.innerHTML = `
+        <div class="screen-nav">
+          <button class="back-btn" type="button" data-act="back">← Início</button>
+          <span class="screen-title">Cobrança Pronta</span>
+        </div>
+        <div class="qr-card">
+          <div style="font-size:0.84rem;color:#94a3b8;">Mostre o QR Code ou informe a chave</div>
+          <div class="qr-amount-big">${formatBRL(token.amount_cents)}</div>
+          <div class="qr-white-frame">${QR.renderSvg(qr)}</div>
+          <div class="key-label">Chave Aleatória</div>
+          <div class="random-key-box">
+            <span class="random-key-text">${escapeHtml(token.short_code)}</span>
+            <button class="copy-mini" type="button" data-act="copy-key">Copiar</button>
+          </div>
+          <div style="font-size:0.74rem;color:#64748b;margin-top:0.35rem;">Assinatura Ed25519 ativa · Válido por 5 min</div>
+        </div>
+        <button class="cta-btn" type="button" data-act="go-receive">Cliente pagou? Confirmar Recebimento</button>
+        <button class="cta-secondary" type="button" data-act="new-charge">Gerar outra cobrança</button>
+      `;
 
-    if (act === "pix-load") {
-      openModal(
-        `Carga Pix On-Ramp — ${wallet.holderName}`,
-        `<div class="field">
-           <label>Valor da carga em Reais (ex: 100,00)</label>
-           <input id="inp-amount" type="text" value="100,00" />
-         </div>`,
-        async () => {
-          const cents = parseReaisToCents(document.getElementById("inp-amount").value);
+      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="new-charge"]').onclick = () => setScreen(slot, "charge-amount", { amount: "" });
+      el.querySelector('[data-act="go-receive"]').onclick = () => setScreen(slot, "receive-input", { code: "" });
+      const copyBtn = el.querySelector('[data-act="copy-key"]');
+      copyBtn.onclick = () => {
+        navigator.clipboard?.writeText(token.short_code);
+        copyBtn.textContent = "Copiado ✓";
+        setTimeout(() => (copyBtn.textContent = "Copiar"), 1500);
+      };
+      return;
+    }
+
+    // ===================== 4. PAGAR — ESCANEAR QR OU DIGITAR CÓDIGO =====================
+    if (slot.screen === "pay-input") {
+      const otherChargeAvailable =
+        state.latestChargeOnScreen && state.latestChargeOnScreen.token.receiver_id !== wallet.walletId;
+
+      el.innerHTML = `
+        <div class="screen-nav">
+          <button class="back-btn" type="button" data-act="back">← Voltar</button>
+          <span class="screen-title">Pagar</span>
+        </div>
+        ${errHtml}
+
+        <div class="camera-box">
+          <video id="cam-video-${slot.id}" class="camera-video" playsinline muted></video>
+          <button class="cta-btn" type="button" data-act="start-scan" style="margin-bottom:0.45rem;">📷 Escanear QR Code</button>
+          ${
+            otherChargeAvailable
+              ? `<button class="cta-secondary" type="button" data-act="scan-nearby" style="margin-top:0.2rem;border-color:#10b981;color:#34d399;">
+                   ⚡ Simular leitura do QR da tela ao lado (${escapeHtml(state.latestChargeOnScreen.token.short_code)})
+                 </button>`
+              : ""
+          }
+          <div id="cam-msg-${slot.id}" style="font-size:0.74rem;color:#94a3b8;margin-top:0.45rem;">
+            Aponte a câmera para o QR Code da cobrança
+          </div>
+        </div>
+
+        <div class="code-entry-box">
+          <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave aleatória</div>
+          <input id="pay-code-${slot.id}" class="code-entry-input" type="text" placeholder="XXXX-XXXX" value="${escapeHtml(slot.data.code || "")}" autocomplete="off" />
+          <button class="cta-btn" type="button" data-act="continue-code">Continuar</button>
+        </div>
+      `;
+
+      const inp = el.querySelector(`#pay-code-${slot.id}`);
+      inp.addEventListener("input", () => { slot.data.code = inp.value; });
+      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
+
+      const proceedWithInput = (rawVal) => {
+        try {
+          const preview = wallet.inspectCharge(rawVal);
+          setScreen(slot, "pay-confirm", { preview });
+        } catch (err) {
+          setScreen(slot, "pay-input", { code: rawVal, error: err.message });
+        }
+      };
+
+      el.querySelector('[data-act="continue-code"]').onclick = () => proceedWithInput(inp.value);
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") proceedWithInput(inp.value);
+      });
+
+      const nearbyBtn = el.querySelector('[data-act="scan-nearby"]');
+      if (nearbyBtn) {
+        nearbyBtn.onclick = () => proceedWithInput(state.latestChargeOnScreen.qr);
+      }
+
+      el.querySelector('[data-act="start-scan"]').onclick = () =>
+        startQrScanner(slot, el.querySelector(`#cam-video-${slot.id}`), el.querySelector(`#cam-msg-${slot.id}`), proceedWithInput);
+      return;
+    }
+
+    // ===================== 5. PAGAR — MOSTRA NOME DA PESSOA E VALOR =====================
+    if (slot.screen === "pay-confirm") {
+      const { preview } = slot.data;
+      const { charge, balanceAfterCents, sufficientFunds } = preview;
+      el.innerHTML = `
+        <div class="screen-nav">
+          <button class="back-btn" type="button" data-act="back">← Voltar</button>
+          <span class="screen-title">Confirmar Pagamento</span>
+        </div>
+        ${errHtml}
+        <div class="confirm-card">
+          <div class="verified-badge">✓ Identidade Verificada Offline</div>
+          <div class="recipient-label">Você está pagando para</div>
+          <div class="recipient-name">${escapeHtml(charge.receiver_name)}</div>
+          <div class="recipient-label">Valor</div>
+          <div class="confirm-amount">${formatBRL(charge.amount_cents)}</div>
+          <div class="confirm-balance-diff">
+            Saldo atual: <strong>${formatBRL(wallet.balanceCents)}</strong><br/>
+            Saldo após pagar: <strong style="color:${sufficientFunds ? "#34d399" : "#f87171"}">${formatBRL(balanceAfterCents)}</strong>
+          </div>
+        </div>
+        ${
+          sufficientFunds
+            ? '<button class="cta-btn" type="button" data-act="go-pin">Pagar Agora (Digitar PIN)</button>'
+            : '<div class="error-toast">Saldo insuficiente para concluir este pagamento.</div>'
+        }
+        <button class="cta-secondary" type="button" data-act="cancel">Cancelar</button>
+      `;
+
+      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "pay-input", { code: "" });
+      el.querySelector('[data-act="cancel"]').onclick = () => setScreen(slot, "home");
+      const pinBtn = el.querySelector('[data-act="go-pin"]');
+      if (pinBtn) {
+        pinBtn.onclick = () => setScreen(slot, "pin", { action: "pay", charge, pin: "" });
+      }
+      return;
+    }
+
+    // ===================== 6. TECLADO SEGURO PIN (6 DÍGITOS) =====================
+    if (slot.screen === "pin") {
+      const pinVal = slot.data.pin || "";
+      const titleMap = {
+        pay: `Pagar ${formatBRL(slot.data.charge.amount_cents)} para ${slot.data.charge.receiver_name}`,
+        sync: "Sincronizar carteira com servidor",
+        withdraw: `Sacar ${formatBRL(slot.data.amountCents)} via Pix`
+      };
+      const dots = Array.from({ length: 6 }, (_, i) => `<span class="pin-dot ${i < pinVal.length ? "filled" : ""}"></span>`).join("");
+
+      el.innerHTML = `
+        <div class="screen-nav">
+          <button class="back-btn" type="button" data-act="back">← Cancelar</button>
+          <span class="screen-title">Senha de 6 dígitos</span>
+        </div>
+        ${errHtml}
+        <div style="text-align:center;font-size:0.9rem;color:#cbd5e1;margin-top:0.25rem;">
+          ${escapeHtml(titleMap[slot.data.action] || "Autorizar operação")}
+        </div>
+        <div class="pin-dots">${dots}</div>
+        <div class="pin-hint">PIN desta conta demo: <strong>${escapeHtml(demoPin)}</strong> · Protegido por AES-256-GCM</div>
+        <div class="keypad">
+          ${["1","2","3","4","5","6","7","8","9","","0","⌫"]
+            .map((k) =>
+              k === ""
+                ? `<div></div>`
+                : `<button class="key-btn" type="button" data-key="${k}">${k}</button>`
+            )
+            .join("")}
+        </div>
+      `;
+
+      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
+
+      const handleDigit = async (digit) => {
+        let next = pinVal;
+        if (digit === "⌫") {
+          next = next.slice(0, -1);
+          slot.data.pin = next;
+          slot.data.error = null;
+          renderStage();
+          return;
+        }
+        if (!/^\d$/.test(digit) || next.length >= 6) return;
+        next += digit;
+        slot.data.pin = next;
+        if (next.length < 6) {
+          renderStage();
+          return;
+        }
+        // Executa a ação assim que completar 6 dígitos!
+        try {
+          if (slot.data.action === "pay") {
+            const token2 = await wallet.payCharge(slot.data.charge, next);
+            const qrStr = Crypto.encodeQrPacket("NX2", token2);
+            state.latestPaymentOnScreen = { token: token2, qr: qrStr };
+            setScreen(slot, "pay-receipt", { token: token2, qr: qrStr, receiverName: slot.data.charge.receiver_name });
+          } else if (slot.data.action === "sync") {
+            const env = await wallet.buildSyncEnvelope(next);
+            const res = await apiFetch("/api/v1/sync", { method: "POST", body: JSON.stringify(env) });
+            wallet.confirmSync(res);
+            if (res.latest_crl) state.latestCrl = res.latest_crl;
+            setScreen(slot, "success", {
+              title: "Sincronizado!",
+              amount: formatBRL(res.reconciled_balance_cents),
+              subtitle: `${res.confirmed_tx_ids.length} transação(ões) conciliada(s) no servidor.`
+            });
+          } else if (slot.data.action === "withdraw") {
+            const req = await wallet.buildSignedWithdraw(slot.data.pixKey, slot.data.amountCents, next);
+            const res = await apiFetch("/api/v1/pix/withdraw", { method: "POST", body: JSON.stringify(req) });
+            wallet.applyLocalWithdrawal(res);
+            setScreen(slot, "success", {
+              title: "Saque Pix Enviado!",
+              amount: formatBRL(res.net_cents),
+              subtitle: `Líquido enviado para ${res.pix_key} (taxa Off-Ramp ${formatBRL(res.fee_cents)})`
+            });
+          }
+        } catch (err) {
+          setScreen(slot, "pin", { ...slot.data, pin: "", error: err.message });
+        }
+      };
+
+      el.querySelectorAll(".key-btn").forEach((b) => {
+        b.onclick = () => handleDigit(b.dataset.key);
+      });
+      return;
+    }
+
+    // ===================== 7. COMPROVANTE DE PAGAMENTO (QR + CHAVE) =====================
+    if (slot.screen === "pay-receipt") {
+      const { token, qr, receiverName } = slot.data;
+      el.innerHTML = `
+        <div class="screen-nav">
+          <button class="back-btn" type="button" data-act="home">← Início</button>
+          <span class="screen-title">Comprovante</span>
+        </div>
+        <div class="qr-card">
+          <div class="verified-badge">✓ Pagamento Autorizado Offline</div>
+          <div style="font-size:0.86rem;color:#cbd5e1;">Para <strong>${escapeHtml(receiverName)}</strong></div>
+          <div class="qr-amount-big">${formatBRL(token.amount_cents)}</div>
+          <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:0.55rem;">Apresente ao recebedor para validar:</div>
+          <div class="qr-white-frame">${QR.renderSvg(qr)}</div>
+          <div class="key-label">Chave de Confirmação</div>
+          <div class="random-key-box pay">
+            <span class="random-key-text">${escapeHtml(token.short_code)}</span>
+            <button class="copy-mini" type="button" data-act="copy-key">Copiar</button>
+          </div>
+        </div>
+        <button class="cta-btn" type="button" data-act="done">Concluir</button>
+      `;
+
+      el.querySelector('[data-act="home"]').onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="done"]').onclick = () => setScreen(slot, "home");
+      const copyBtn = el.querySelector('[data-act="copy-key"]');
+      copyBtn.onclick = () => {
+        navigator.clipboard?.writeText(token.short_code);
+        copyBtn.textContent = "Copiado ✓";
+        setTimeout(() => (copyBtn.textContent = "Copiar"), 1500);
+      };
+      return;
+    }
+
+    // ===================== 8. VALIDAR RECEBIMENTO (QR OU CHAVE) =====================
+    if (slot.screen === "receive-input") {
+      const hasNearbyPay =
+        state.latestPaymentOnScreen && state.latestPaymentOnScreen.token.receiver_id === wallet.walletId;
+
+      el.innerHTML = `
+        <div class="screen-nav">
+          <button class="back-btn" type="button" data-act="back">← Voltar</button>
+          <span class="screen-title">Receber Pagamento</span>
+        </div>
+        ${errHtml}
+
+        <div class="camera-box">
+          <video id="cam-video-${slot.id}" class="camera-video" playsinline muted></video>
+          <button class="cta-btn" type="button" data-act="start-scan" style="margin-bottom:0.45rem;">📷 Escanear QR do Pagador</button>
+          ${
+            hasNearbyPay
+              ? `<button class="cta-secondary" type="button" data-act="scan-nearby" style="margin-top:0.2rem;border-color:#10b981;color:#34d399;">
+                   ⚡ Ler comprovante da tela ao lado (${escapeHtml(state.latestPaymentOnScreen.token.short_code)})
+                 </button>`
+              : ""
+          }
+          <div id="cam-msg-${slot.id}" style="font-size:0.74rem;color:#94a3b8;margin-top:0.45rem;">
+            Validação criptográfica 100% offline
+          </div>
+        </div>
+
+        <div class="code-entry-box">
+          <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave de confirmação</div>
+          <input id="rec-code-${slot.id}" class="code-entry-input" type="text" placeholder="XXXX-XXXX" value="${escapeHtml(slot.data.code || "")}" autocomplete="off" />
+          <button class="cta-btn" type="button" data-act="validate-pay">Validar e Receber</button>
+        </div>
+      `;
+
+      const inp = el.querySelector(`#rec-code-${slot.id}`);
+      inp.addEventListener("input", () => { slot.data.code = inp.value; });
+      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
+
+      const acceptInput = (rawVal) => {
+        try {
+          const paid = wallet.acceptPayment(rawVal);
+          setScreen(slot, "success", {
+            title: "Pagamento Recebido!",
+            amount: `+ ${formatBRL(paid.amount_cents)}`,
+            subtitle: `De: ${paid.sender_cert.holder_name} · Saldo já disponível para usar offline!`
+          });
+        } catch (err) {
+          setScreen(slot, "receive-input", { code: rawVal, error: err.message });
+        }
+      };
+
+      el.querySelector('[data-act="validate-pay"]').onclick = () => acceptInput(inp.value);
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") acceptInput(inp.value);
+      });
+      const nearbyBtn = el.querySelector('[data-act="scan-nearby"]');
+      if (nearbyBtn) nearbyBtn.onclick = () => acceptInput(state.latestPaymentOnScreen.qr);
+      el.querySelector('[data-act="start-scan"]').onclick = () =>
+        startQrScanner(slot, el.querySelector(`#cam-video-${slot.id}`), el.querySelector(`#cam-msg-${slot.id}`), acceptInput);
+      return;
+    }
+
+    // ===================== 9. DEPOSITAR PIX (ONLINE) =====================
+    if (slot.screen === "pix-load") {
+      el.innerHTML = `
+        <div class="screen-nav">
+          <button class="back-btn" type="button" data-act="back">← Voltar</button>
+          <span class="screen-title">Depositar via Pix</span>
+        </div>
+        ${errHtml}
+        <div class="amount-stage">
+          <div class="amount-prompt">Quanto deseja adicionar à carteira?</div>
+          <div class="currency-box">
+            <span class="currency-prefix">R$</span>
+            <input id="pix-val-${slot.id}" class="currency-input" type="text" inputmode="decimal" value="${escapeHtml(slot.data.amount || "100,00")}" />
+          </div>
+          <button class="cta-btn" type="button" data-act="confirm-pix">Confirmar Carga Pix (Sandbox)</button>
+        </div>
+      `;
+      const inp = el.querySelector(`#pix-val-${slot.id}`);
+      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="confirm-pix"]').onclick = async () => {
+        try {
+          const cents = parseReaisToCents(inp.value);
           const created = await apiFetch("/api/v1/pix/load/create", {
             method: "POST",
             body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: cents })
           });
-          const confirmed = await apiFetch(`/api/v1/pix/load/${created.load_id}/confirm`, { method: "POST" });
-          wallet.applyLoadVoucher(confirmed.load_voucher);
-          appendLog(
-            "event-log",
-            `Carga Pix +${formatBRL(cents)} confirmada via LoadVoucher Root CA em ${wallet.holderName}.`,
-            "ok"
-          );
-          renderPhones();
-        },
-        "Confirmar Pix Simulado"
-      );
+          const conf = await apiFetch(`/api/v1/pix/load/${created.load_id}/confirm`, { method: "POST" });
+          wallet.applyLoadVoucher(conf.load_voucher);
+          setScreen(slot, "success", {
+            title: "Carga Pix Confirmada!",
+            amount: `+ ${formatBRL(cents)}`,
+            subtitle: "Crédito assinado pela Root CA e liberado para uso offline."
+          });
+        } catch (err) {
+          setScreen(slot, "pix-load", { amount: inp.value, error: err.message });
+        }
+      };
       return;
     }
 
-    if (act === "charge") {
-      openModal(
-        `Gerar Token 1 (Cobrança Offline) — ${wallet.holderName}`,
-        `<div class="field">
-           <label>Valor da cobrança (R$)</label>
-           <input id="inp-amount" type="text" value="50,00" />
-         </div>
-         <div class="field">
-           <label>PIN de 6 dígitos do estabelecimento (Demo: ${escapeHtml(demoPin)})</label>
-           <input id="inp-pin" class="pin-input" type="password" maxlength="6" value="${escapeHtml(demoPin)}" />
-         </div>`,
-        async () => {
-          const cents = parseReaisToCents(document.getElementById("inp-amount").value);
-          const pin = document.getElementById("inp-pin").value.trim();
-          const token1 = await wallet.createCharge(cents, pin);
-          const qrStr = Crypto.encodeQrPacket("NX1", token1);
-          state.lastCharge = token1;
-          state.lastChargeQr = qrStr;
-          appendLog(
-            "event-log",
-            `[OFFLINE] ${wallet.holderName} emitiu Token 1 (${formatBRL(cents)}) · Código: ${token1.short_code}`,
-            "info"
-          );
-          showQrDock("CHARGE", token1, qrStr);
-          renderPhones();
-        },
-        "Gerar Cobrança & QR"
-      );
+    // ===================== 10. SACAR PIX (ONLINE) =====================
+    if (slot.screen === "pix-withdraw") {
+      el.innerHTML = `
+        <div class="screen-nav">
+          <button class="back-btn" type="button" data-act="back">← Voltar</button>
+          <span class="screen-title">Sacar via Pix</span>
+        </div>
+        ${errHtml}
+        <div class="code-entry-box">
+          <div style="font-size:0.8rem;color:#94a3b8;">Chave Pix de destino</div>
+          <input id="wdw-key-${slot.id}" class="code-entry-input" style="font-size:0.95rem;letter-spacing:0;text-transform:none;" type="text" value="${escapeHtml(slot.data.pixKey || "")}" />
+          <div style="font-size:0.8rem;color:#94a3b8;">Valor (R$) — Taxa Off-Ramp 0,59%</div>
+          <input id="wdw-val-${slot.id}" class="code-entry-input" style="font-size:1.3rem;" type="text" value="${escapeHtml(slot.data.amount || "50,00")}" />
+          <button class="cta-btn" type="button" data-act="go-wdw-pin">Continuar (Digitar PIN)</button>
+        </div>
+      `;
+      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="go-wdw-pin"]').onclick = () => {
+        try {
+          const pixKey = el.querySelector(`#wdw-key-${slot.id}`).value.trim();
+          const cents = parseReaisToCents(el.querySelector(`#wdw-val-${slot.id}`).value);
+          if (!pixKey) throw new Error("Informe a chave Pix de destino.");
+          setScreen(slot, "pin", { action: "withdraw", pixKey, amountCents: cents, pin: "" });
+        } catch (err) {
+          setScreen(slot, "pix-withdraw", { ...slot.data, error: err.message });
+        }
+      };
       return;
     }
 
-    if (act === "pay") {
-      openPayModal(key, state.lastChargeQr || "");
-      return;
-    }
-
-    if (act === "receive") {
-      openModal(
-        `Validar Token 2 Offline — ${wallet.holderName}`,
-        `<div class="field">
-           <label>Cole o pacote QR (NX2....) do comprovante de pagamento</label>
-           <textarea id="inp-pay-qr" rows="4">${escapeHtml(state.lastPaymentQr || "")}</textarea>
-         </div>`,
-        async () => {
-          const raw = document.getElementById("inp-pay-qr").value.trim();
-          const paid = wallet.acceptPayment(raw);
-          appendLog(
-            "event-log",
-            `✓ [OFFLINE] ${wallet.holderName} validou Token 2 (${paid.short_code}) e creditou +${formatBRL(paid.amount_cents)}!`,
-            "ok"
-          );
-          renderPhones();
-        },
-        "Validar Assinatura & Creditar"
-      );
-      return;
-    }
-
-    if (act === "sync") {
-      openModal(
-        `Sincronizar com Servidor Central — ${wallet.holderName}`,
-        `<div class="summary-box">
-           Pendentes para conciliação: <strong>${Object.keys(wallet.pendingSyncTokens).length}</strong> transação(ões).<br/>
-           Registros locais só são marcados como CONCILIADOS após ACK assinado do servidor.
-         </div>
-         <div class="field">
-           <label>PIN de 6 dígitos para assinar o envelope de sincronização (Demo: ${escapeHtml(demoPin)})</label>
-           <input id="inp-pin" class="pin-input" type="password" maxlength="6" value="${escapeHtml(demoPin)}" />
-         </div>`,
-        async () => {
-          const pin = document.getElementById("inp-pin").value.trim();
-          const env = await wallet.buildSyncEnvelope(pin);
-          const res = await apiFetch("/api/v1/sync", { method: "POST", body: JSON.stringify(env) });
-          wallet.confirmSync(res);
-          if (res.latest_crl) state.latestCrl = res.latest_crl;
-          appendLog(
-            "event-log",
-            `Sincronização OK (${wallet.holderName}): ${res.confirmed_tx_ids.length} confirmada(s), ${res.rejected_txs.length} rejeitada(s), saldo conciliado servidor: ${formatBRL(res.reconciled_balance_cents)}`,
-            res.fraud_proofs.length > 0 ? "err" : "ok"
-          );
-          renderPhones();
-        },
-        "Enviar & Conciliar"
-      );
-      return;
-    }
-
-    if (act === "withdraw") {
-      openModal(
-        `Resgatar via Pix Off-Ramp — ${wallet.holderName}`,
-        `<div class="field">
-           <label>Chave Pix de destino</label>
-           <input id="inp-pix-key" type="text" value="financeiro@nxbr.local" />
-         </div>
-         <div class="field">
-           <label>Valor bruto do saque (taxa Off-Ramp 0,59%)</label>
-           <input id="inp-amount" type="text" value="50,00" />
-         </div>
-         <div class="field">
-           <label>PIN de 6 dígitos (assinatura Zero-Trust Ed25519) — Demo: ${escapeHtml(demoPin)}</label>
-           <input id="inp-pin" class="pin-input" type="password" maxlength="6" value="${escapeHtml(demoPin)}" />
-         </div>`,
-        async () => {
-          const pixKey = document.getElementById("inp-pix-key").value.trim();
-          const cents = parseReaisToCents(document.getElementById("inp-amount").value);
-          const pin = document.getElementById("inp-pin").value.trim();
-          const req = await wallet.buildSignedWithdraw(pixKey, cents, pin);
-          const res = await apiFetch("/api/v1/pix/withdraw", { method: "POST", body: JSON.stringify(req) });
-          wallet.applyLocalWithdrawal(res);
-          appendLog(
-            "event-log",
-            `Saque Pix liquidado (${wallet.holderName}): Bruto ${formatBRL(res.gross_cents)} | Taxa ${formatBRL(res.fee_cents)} | Líquido ${formatBRL(res.net_cents)}`,
-            "ok"
-          );
-          renderPhones();
-        },
-        "Assinar & Sacar via Pix"
-      );
+    // ===================== 11. TELA DE SUCESSO =====================
+    if (slot.screen === "success") {
+      el.innerHTML = `
+        <div class="success-stage">
+          <div class="success-circle">✓</div>
+          <h2 style="font-size:1.35rem;margin-bottom:0.4rem;">${escapeHtml(slot.data.title)}</h2>
+          <div class="qr-amount-big">${escapeHtml(slot.data.amount)}</div>
+          <p style="font-size:0.86rem;color:#cbd5e1;margin-bottom:1.5rem;">${escapeHtml(slot.data.subtitle)}</p>
+          <button class="cta-btn" type="button" data-act="done">Voltar ao Início</button>
+        </div>
+      `;
+      el.querySelector('[data-act="done"]').onclick = () => setScreen(slot, "home");
     }
   }
 
-  function openPayModal(key, initialQr) {
-    const { wallet, demoPin } = state.wallets[key];
-    let previewHtml = "";
-    if (initialQr) {
-      try {
-        const info = wallet.inspectCharge(initialQr);
-        previewHtml = `
-          <div class="summary-box">
-            <strong>Estabelecimento:</strong> ${escapeHtml(info.charge.receiver_name)}<br/>
-            <strong>Valor:</strong> ${formatBRL(info.charge.amount_cents)} · <strong>Cód:</strong> ${escapeHtml(info.charge.short_code)}<br/>
-            <strong>Saldo atual:</strong> ${formatBRL(wallet.balanceCents)} → <strong>Após compra:</strong> ${formatBRL(info.balanceAfterCents)}
-          </div>`;
-      } catch (e) {
-        previewHtml = `<div class="summary-box" style="color:#f87171;">Alerta na pré-validação: ${escapeHtml(e.message)}</div>`;
+  // -------- Camera QR Scanner (BarcodeDetector nativo quando disponível) --------
+  async function startQrScanner(slot, videoEl, msgEl, onDetected) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      msgEl.textContent = "Câmera indisponível neste navegador. Digite a chave de 8 caracteres abaixo.";
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      state.activeCameras[slot.id] = stream;
+      videoEl.srcObject = stream;
+      videoEl.classList.add("active");
+      await videoEl.play();
+
+      if (!("BarcodeDetector" in window)) {
+        msgEl.textContent = "Câmera ativa, mas leitor QR nativo não suportado neste navegador. Digite a chave abaixo.";
+        return;
       }
+      const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+      msgEl.textContent = "Aponte para o QR Code NxBr...";
+      const tick = async () => {
+        if (!state.activeCameras[slot.id]) return;
+        try {
+          const codes = await detector.detect(videoEl);
+          if (codes && codes.length > 0 && codes[0].rawValue) {
+            stopCamera(slot.id);
+            onDetected(codes[0].rawValue);
+            return;
+          }
+        } catch (_e) {}
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    } catch (_err) {
+      msgEl.textContent = "Sem permissão de câmera ou dispositivo sem câmera. Digite a chave de 8 caracteres abaixo.";
     }
-    openModal(
-      `Autorizar Pagamento Offline — ${wallet.holderName}`,
-      `${previewHtml}
-       <div class="field">
-         <label>Pacote QR da Cobrança (NX1....)</label>
-         <textarea id="inp-charge-qr" rows="3">${escapeHtml(initialQr)}</textarea>
-       </div>
-       <div class="field">
-         <label>PIN de 6 dígitos (Demo: ${escapeHtml(demoPin)})</label>
-         <input id="inp-pin" class="pin-input" type="password" maxlength="6" placeholder="••••••" />
-       </div>`,
-      async () => {
-        const qr = document.getElementById("inp-charge-qr").value.trim();
-        const pin = document.getElementById("inp-pin").value.trim();
-        const token2 = await wallet.payCharge(qr, pin);
-        const qrStr = Crypto.encodeQrPacket("NX2", token2);
-        state.lastPayment = token2;
-        state.lastPaymentQr = qrStr;
-        appendLog(
-          "event-log",
-          `✓ [OFFLINE] ${wallet.holderName} assinou Token 2 (${formatBRL(token2.amount_cents)}) | Seq #${token2.seq_counter} | Cód: ${token2.short_code}`,
-          "ok"
-        );
-        showQrDock("PAYMENT", token2, qrStr);
-        renderPhones();
-      },
-      "Assinar com PIN & Gerar Token 2"
-    );
   }
 
-  // -------- Attack Lab Simulations --------
-  function ensureDemoReady() {
+  // -------- Lab de Ataques (Intacto e atualizado) --------
+  function ensureReady() {
     if (!state.wallets.joao || !state.wallets.loja || !state.wallets.fornecedor) {
-      throw new Error("Inicialize primeiro as 3 carteiras Demo na Aba 1.");
+      throw new Error("Aguarde as carteiras inicializarem na aba Aplicativo.");
     }
   }
 
   document.getElementById("atk-tamper-t1").addEventListener("click", async () => {
     try {
-      ensureDemoReady();
-      const { wallet: loja, demoPin: lojaPin } = state.wallets.loja;
-      const { wallet: joao } = state.wallets.joao;
-      const token1 = await loja.createCharge(5000, lojaPin);
-      const tampered = JSON.parse(JSON.stringify(token1));
-      tampered.amount_cents = 50000; // Atacante tenta alterar R$ 50 -> R$ 500!
+      ensureReady();
+      const t1 = await state.wallets.loja.wallet.createCharge(5000);
+      const tampered = JSON.parse(JSON.stringify(t1));
+      tampered.amount_cents = 50000;
       try {
-        joao.inspectCharge(tampered);
-        appendLog("attack-log", "FALHA INESPERADA: adulteração passou!", "err");
-      } catch (blocked) {
-        appendLog("attack-log", `🛡 DEFESA ATIVADA (MITM Token 1): Alteração R$ 50→R$ 500 barrada offline! Erro: ${blocked.message}`, "ok");
+        state.wallets.joao.wallet.inspectCharge(tampered);
+        appendAttackLog("FALHA: adulteração passou!", "err");
+      } catch (e) {
+        appendAttackLog(`🛡 BLOQUEADO (MITM Token 1): R$ 50→R$ 500 rejeitado offline! (${e.message})`, "ok");
       }
     } catch (e) {
-      appendLog("attack-log", e.message, "warn");
+      appendAttackLog(e.message, "warn");
     }
   });
 
   document.getElementById("atk-replay-t2").addEventListener("click", async () => {
     try {
-      ensureDemoReady();
-      const { wallet: loja, demoPin: lojaPin } = state.wallets.loja;
+      ensureReady();
+      const { wallet: loja } = state.wallets.loja;
       const { wallet: joao, demoPin: joaoPin } = state.wallets.joao;
-      const t1 = await loja.createCharge(1000, lojaPin);
+      const t1 = await loja.createCharge(1000);
       const t2 = await joao.payCharge(t1, joaoPin);
       loja.acceptPayment(t2);
-      renderPhones();
+      renderStage();
       try {
-        loja.acceptPayment(t2); // Tentativa de replay!
-        appendLog("attack-log", "FALHA INESPERADA: replay passou!", "err");
-      } catch (blocked) {
-        appendLog("attack-log", `🛡 DEFESA ATIVADA (Replay Token 2): Reapresentação do recibo ${t2.short_code} barrada offline! Erro: ${blocked.message}`, "ok");
+        loja.acceptPayment(t2);
+        appendAttackLog("FALHA: replay passou!", "err");
+      } catch (e) {
+        appendAttackLog(`🛡 BLOQUEADO (Replay): Reuso do código ${t2.short_code} barrado offline! (${e.message})`, "ok");
       }
     } catch (e) {
-      appendLog("attack-log", e.message, "warn");
+      appendAttackLog(e.message, "warn");
     }
   });
 
   document.getElementById("atk-double-spend").addEventListener("click", async () => {
     try {
-      ensureDemoReady();
-      if (state.airplaneMode) throw new Error("Desative o Modo Avião para o servidor receber os lotes e emitir a FraudProof.");
-      // Cria uma carteira descartável para o teste de clonagem sem estragar João
+      ensureReady();
+      if (state.airplaneMode) throw new Error("Desative o Modo Avião para o servidor emitir a FraudProof.");
       const kp = Ed.generateKeyPair();
       const reg = await apiFetch("/api/v1/wallets/register", {
         method: "POST",
@@ -665,86 +894,59 @@
       });
       const pin = "593847";
       const phoneA = await Crypto.BrowserOfflineWallet.create({
-        caPublicKey: reg.ca_public_key,
-        certificate: reg.certificate,
-        crl: reg.crl,
-        privateKeyBytes: kp.privateKey,
-        pin,
-        recoveryCode: reg.recovery_code
+        caPublicKey: reg.ca_public_key, certificate: reg.certificate, crl: reg.crl,
+        privateKeyBytes: kp.privateKey, pin, recoveryCode: reg.recovery_code
       });
       kp.privateKey.fill(0);
-
-      const load = await apiFetch("/api/v1/pix/load/create", {
-        method: "POST",
-        body: JSON.stringify({ wallet_id: phoneA.walletId, amount_cents: 10000 })
-      });
+      const load = await apiFetch("/api/v1/pix/load/create", { method: "POST", body: JSON.stringify({ wallet_id: phoneA.walletId, amount_cents: 10000 }) });
       const conf = await apiFetch(`/api/v1/pix/load/${load.load_id}/confirm`, { method: "POST" });
       phoneA.applyLoadVoucher(conf.load_voucher);
 
-      // CLONAGEM DO DISPOSITIVO A -> B (ambos com R$ 100 e seq_counter=0!)
       const phoneB = phoneA.cloneSnapshotForAttack();
-
       const { wallet: loja, demoPin: lojaPin } = state.wallets.loja;
       const { wallet: forn, demoPin: fornPin } = state.wallets.fornecedor;
-
-      const chg1 = await loja.createCharge(10000, lojaPin);
-      const chg2 = await forn.createCharge(10000, fornPin);
-
-      // Ambos gastam R$ 100 com seq_counter=1 em modo offline!
-      const tx1 = await phoneA.payCharge(chg1, pin);
-      const tx2 = await phoneB.payCharge(chg2, pin);
+      const tx1 = await phoneA.payCharge(await loja.createCharge(10000), pin);
+      const tx2 = await phoneB.payCharge(await forn.createCharge(10000), pin);
       loja.acceptPayment(tx1);
       forn.acceptPayment(tx2);
 
-      // Sincronizam no servidor
-      const env1 = await loja.buildSyncEnvelope(lojaPin);
-      const res1 = await apiFetch("/api/v1/sync", { method: "POST", body: JSON.stringify(env1) });
+      const res1 = await apiFetch("/api/v1/sync", { method: "POST", body: JSON.stringify(await loja.buildSyncEnvelope(lojaPin)) });
       loja.confirmSync(res1);
-
-      const env2 = await forn.buildSyncEnvelope(fornPin);
-      const res2 = await apiFetch("/api/v1/sync", { method: "POST", body: JSON.stringify(env2) });
+      const res2 = await apiFetch("/api/v1/sync", { method: "POST", body: JSON.stringify(await forn.buildSyncEnvelope(fornPin)) });
       forn.confirmSync(res2);
       state.latestCrl = res2.latest_crl;
-
-      appendLog(
-        "attack-log",
-        `🛡 DEFESA ATIVADA (Clonagem & Gasto Duplo): Servidor detectou fork no seq_counter=1! Rejeitadas: ${res2.rejected_txs.length} | FraudProofs: ${res2.fraud_proofs.length} | Conta congelada e adicionada na CRL v${res2.latest_crl.crl_version}!`,
-        "ok"
-      );
-      renderPhones();
+      appendAttackLog(`🛡 BLOQUEADO (Clonagem/Gasto Duplo): Fork detectado no seq_counter=1! FraudProof emitida e conta congelada (CRL v${res2.latest_crl.crl_version}).`, "ok");
+      renderStage();
     } catch (e) {
-      appendLog("attack-log", `Erro no teste: ${e.message}`, "err");
+      appendAttackLog(`Erro: ${e.message}`, "err");
     }
   });
 
   document.getElementById("atk-pin-brute").addEventListener("click", async () => {
     try {
-      ensureDemoReady();
+      ensureReady();
       const victim = state.wallets.joao.wallet.cloneSnapshotForAttack();
       for (let i = 1; i <= 5; i++) {
         try {
-          await victim.createCharge(500, "999990");
+          await victim.verifyPinAttempt("999990");
         } catch (err) {
-          appendLog("attack-log", `Tentativa ${i}/5 (PIN errado): ${err.message}`, i === 5 ? "ok" : "warn");
+          appendAttackLog(`Tentativa ${i}/5: ${err.message}`, i === 5 ? "ok" : "warn");
         }
       }
-      if (victim.wiped) {
-        appendLog("attack-log", "🛡 DEFESA ATIVADA: Chave privada cifrada destruída (zeroization) na 5ª falha!", "ok");
-      }
     } catch (e) {
-      appendLog("attack-log", e.message, "err");
+      appendAttackLog(e.message, "warn");
     }
   });
 
   document.getElementById("atk-theft").addEventListener("click", async () => {
     try {
-      ensureDemoReady();
-      if (state.airplaneMode) throw new Error("Desative o Modo Avião para acionar a recuperação KYC e revogação CRL no servidor.");
+      ensureReady();
+      if (state.airplaneMode) throw new Error("Desative o Modo Avião para acionar a CRL no servidor.");
       const kp = Ed.generateKeyPair();
       const reg = await apiFetch("/api/v1/wallets/register", {
         method: "POST",
         body: JSON.stringify({
-          holder_name: "Maria (Celular Roubado)",
+          holder_name: "Maria (Roubado)",
           document: "44455566677",
           role: "CLIENT",
           device_id: `DEV-STOLEN-${Ed.bytesToHex(Ed.randomBytes(5))}`,
@@ -752,29 +954,20 @@
         })
       });
       const pin = "847291";
-      const stolenPhone = await Crypto.BrowserOfflineWallet.create({
-        caPublicKey: reg.ca_public_key,
-        certificate: reg.certificate,
-        crl: reg.crl,
-        privateKeyBytes: kp.privateKey,
-        pin,
-        recoveryCode: reg.recovery_code
+      const stolen = await Crypto.BrowserOfflineWallet.create({
+        caPublicKey: reg.ca_public_key, certificate: reg.certificate, crl: reg.crl,
+        privateKeyBytes: kp.privateKey, pin, recoveryCode: reg.recovery_code
       });
       kp.privateKey.fill(0);
-
-      const load = await apiFetch("/api/v1/pix/load/create", {
-        method: "POST",
-        body: JSON.stringify({ wallet_id: stolenPhone.walletId, amount_cents: 15000 })
-      });
+      const load = await apiFetch("/api/v1/pix/load/create", { method: "POST", body: JSON.stringify({ wallet_id: stolen.walletId, amount_cents: 15000 }) });
       const conf = await apiFetch(`/api/v1/pix/load/${load.load_id}/confirm`, { method: "POST" });
-      stolenPhone.applyLoadVoucher(conf.load_voucher);
+      stolen.applyLoadVoucher(conf.load_voucher);
 
-      // Titular reporta roubo com código KYC e registra aparelho novo
       const newKp = Ed.generateKeyPair();
       const rec = await apiFetch("/api/v1/security/report-theft", {
         method: "POST",
         body: JSON.stringify({
-          wallet_id: stolenPhone.walletId,
+          wallet_id: stolen.walletId,
           recovery_code: reg.recovery_code,
           new_device_id: `DEV-NEW-${Ed.bytesToHex(Ed.randomBytes(5))}`,
           new_public_key_hex: Ed.bytesToHex(newKp.publicKey),
@@ -782,106 +975,82 @@
         })
       });
       state.latestCrl = rec.crl;
-      appendLog(
-        "attack-log",
-        `Pilar 1 & 2 OK: Aparelho roubado revogado na CRL v${rec.crl.crl_version}. Saldo ${formatBRL(rec.quarantined_cents)} movido para QUARENTENA!`,
-        "info"
-      );
-
-      // Celular roubado tenta tocar na internet e sincronizar -> BLOQUEADO (HTTP 403)
-      const stolenEnv = await stolenPhone.buildSyncEnvelope(pin);
+      appendAttackLog(`Revogação CRL v${rec.crl.crl_version} OK · ${formatBRL(rec.quarantined_cents)} em QUARENTENA.`, "info");
       try {
-        await apiFetch("/api/v1/sync", { method: "POST", body: JSON.stringify(stolenEnv) });
-        appendLog("attack-log", "FALHA: celular roubado conseguiu sincronizar!", "err");
+        await apiFetch("/api/v1/sync", { method: "POST", body: JSON.stringify(await stolen.buildSyncEnvelope(pin)) });
       } catch (blocked) {
-        appendLog("attack-log", `🛡 DEFESA ATIVADA (Roubo): Celular roubado barrado ao reconectar! Resposta servidor: ${blocked.message}`, "ok");
+        appendAttackLog(`🛡 BLOQUEADO (Roubo): Aparelho roubado impedido de reconectar! (${blocked.message})`, "ok");
       }
     } catch (e) {
-      appendLog("attack-log", `Erro no teste de roubo: ${e.message}`, "err");
+      appendAttackLog(e.message, "err");
     }
   });
 
   document.getElementById("atk-rollback").addEventListener("click", async () => {
     try {
-      ensureDemoReady();
+      ensureReady();
       const { wallet: joao, demoPin: joaoPin } = state.wallets.joao;
-      const { wallet: loja, demoPin: lojaPin } = state.wallets.loja;
-      // Salva backup antes de gastar
-      const backupState = {
-        balanceCents: joao.balanceCents,
-        seqCounter: joao.seqCounter,
-        chainHead: joao.chainHead
-      };
-      const chg = await loja.createCharge(500, lojaPin);
+      const backup = { balanceCents: joao.balanceCents, seqCounter: joao.seqCounter, chainHead: joao.chainHead };
+      const chg = await state.wallets.loja.wallet.createCharge(500);
       await joao.payCharge(chg, joaoPin);
-
-      // Atacante tenta restaurar o backup antigo sem conseguir reverter a âncora monotônica
-      joao.balanceCents = backupState.balanceCents;
-      joao.seqCounter = backupState.seqCounter;
-      joao.chainHead = backupState.chainHead;
+      joao.balanceCents = backup.balanceCents;
+      joao.seqCounter = backup.seqCounter;
+      joao.chainHead = backup.chainHead;
       try {
         joao.assertIntegrity();
-        appendLog("attack-log", "FALHA: rollback não foi detectado!", "err");
       } catch (blocked) {
-        appendLog("attack-log", `🛡 DEFESA ATIVADA (Backup Rollback): ${blocked.message}`, "ok");
+        appendAttackLog(`🛡 BLOQUEADO (Backup Rollback): ${blocked.message}`, "ok");
       } finally {
-        // Restaura ponteiro legítimo da âncora na memória da demo
         joao.seqCounter = joao.anchor.highestSeq;
         joao.chainHead = joao.anchor.lastChainHead;
-        joao.balanceCents = backupState.balanceCents - 500;
-        renderPhones();
+        joao.balanceCents = backup.balanceCents - 500;
+        renderStage();
       }
     } catch (e) {
-      appendLog("attack-log", e.message, "warn");
+      appendAttackLog(e.message, "warn");
     }
   });
 
-  // -------- Audit Dashboard --------
+  // -------- Auditoria --------
   async function refreshAudit() {
     const data = await apiFetch("/api/v1/audit");
     document.getElementById("audit-stats").innerHTML = `
       <div class="stat-card">
         <div class="label">Hash-Chain de Auditoria</div>
         <div class="val" style="color:${data.audit_chain_valid ? "#34d399" : "#f87171"}">
-          ${data.audit_chain_valid ? "✓ ÍNTEGRA" : "✕ VIOLADA"} (${data.audit_events_count} eventos)
+          ${data.audit_chain_valid ? "✓ ÍNTEGRA" : "✕ VIOLADA"} (${data.audit_events_count})
         </div>
       </div>
       <div class="stat-card">
-        <div class="label">Invariante Custódia Zero-Sum</div>
+        <div class="label">Custódia Zero-Sum</div>
         <div class="val" style="color:${data.custody_invariant_valid ? "#34d399" : "#f87171"}">
           ${data.custody_invariant_valid ? "✓ BALANCEADA" : "✕ DIVERGENTE"}
         </div>
       </div>
       <div class="stat-card">
-        <div class="label">Lastro em Circulação</div>
+        <div class="label">Lastro Circulante</div>
         <div class="val">${formatBRL(data.circulating_supply_cents)}</div>
       </div>
       <div class="stat-card">
-        <div class="label">CRL &amp; Fraudes Detectadas</div>
-        <div class="val">CRL v${data.crl_version} · ${data.fraud_proofs_count} fraude(s)</div>
+        <div class="label">CRL &amp; Fraudes</div>
+        <div class="val">v${data.crl_version} · ${data.fraud_proofs_count} fraude(s)</div>
       </div>
     `;
-
     const tbody = document.getElementById("audit-tx-tbody");
-    if (!data.settled_transactions.length) {
-      tbody.innerHTML = '<tr><td colspan="7" style="color:#94a3b8;">Sem transações conciliadas ainda.</td></tr>';
-    } else {
-      tbody.innerHTML = data.settled_transactions
-        .map(
-          (tx) => `
-        <tr>
-          <td style="font-family:Consolas,monospace;font-size:0.76rem;">${escapeHtml(tx.tx_id)}</td>
-          <td style="font-family:Consolas,monospace;font-weight:700;color:#38bdf8;">${escapeHtml(tx.short_code)}</td>
-          <td>${escapeHtml(tx.sender_id)} → ${escapeHtml(tx.receiver_id)}</td>
-          <td style="font-weight:700;color:#34d399;">${formatBRL(tx.amount_cents)}</td>
-          <td>#${tx.seq_counter}</td>
-          <td>Pag: ${tx.sender_synced ? "✓" : "…"} · Rec: ${tx.receiver_synced ? "✓" : "…"}</td>
-          <td><span class="pill pill-green">${escapeHtml(tx.status)}</span></td>
-        </tr>`
-        )
-        .join("");
-    }
-
+    tbody.innerHTML = data.settled_transactions.length
+      ? data.settled_transactions
+          .map(
+            (tx) => `<tr>
+              <td style="font-family:Consolas,monospace;font-weight:800;color:#38bdf8;">${escapeHtml(tx.short_code)}</td>
+              <td>${escapeHtml(tx.sender_id)} → ${escapeHtml(tx.receiver_id)}</td>
+              <td style="font-weight:700;color:#34d399;">${formatBRL(tx.amount_cents)}</td>
+              <td>#${tx.seq_counter}</td>
+              <td>Pag:${tx.sender_synced ? "✓" : "…"} · Rec:${tx.receiver_synced ? "✓" : "…"}</td>
+              <td>${escapeHtml(tx.status)}</td>
+            </tr>`
+          )
+          .join("")
+      : '<tr><td colspan="6" style="color:#94a3b8;">Sem transações conciliadas ainda.</td></tr>';
     document.getElementById("audit-frauds").textContent = data.fraud_proofs.length
       ? JSON.stringify(data.fraud_proofs, null, 2)
       : "Nenhuma fraude registrada.";
@@ -891,10 +1060,25 @@
     refreshAudit().catch((e) => alert(e.message));
   });
 
-  // -------- Register Offline Service Worker --------
+  // -------- Keyboard PIN support --------
+  window.addEventListener("keydown", (e) => {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    const pinSlot = state.slots.find((s) => s.screen === "pin");
+    if (!pinSlot) return;
+    const key = e.key === "Backspace" ? "⌫" : /^\d$/.test(e.key) ? e.key : null;
+    if (!key) return;
+    const btn = document.querySelector(`.key-btn[data-key="${key}"]`);
+    if (btn) btn.click();
+  });
+
+  // -------- Service Worker & Auto-Bootstrap --------
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     });
   }
+
+  document.getElementById("mode-dual").classList.toggle("active", state.layoutMode === "dual");
+  document.getElementById("mode-single").classList.toggle("active", state.layoutMode === "single");
+  bootstrapDemo();
 })();

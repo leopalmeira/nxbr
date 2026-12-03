@@ -2,160 +2,128 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#10b981" />
-  <title>NxBr — Carteira Digital Offline (Ed25519 + Pix Sandbox)</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>NxBr — App Carteira Offline</title>
   <link rel="manifest" href="/static/manifest.json" />
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-logo">NxBr</div>
-      <div class="brand-title">
-        <h1>Carteira Digital Offline — Protocolo Criptográfico</h1>
-        <small>Ed25519 · AES-256-GCM · Hash-Chain · Anti-Rollback · Sandbox (Créditos Fictícios)</small>
-      </div>
+  <header class="shell-bar">
+    <div class="shell-brand">
+      <div class="logo-chip">NxBr</div>
+      <strong style="font-size:0.95rem;">Carteira Offline</strong>
     </div>
-    <div class="controls">
-      <button id="btn-airplane" class="airplane-toggle" type="button">
-        <span id="airplane-dot">●</span>
-        <span id="airplane-label">REDE ONLINE</span>
+    <nav class="shell-nav">
+      <button class="nav-pill active" data-view="app" type="button">Aplicativo</button>
+      <button class="nav-pill" data-view="attacks" type="button">Lab de Ataques</button>
+      <button class="nav-pill" data-view="audit" type="button">Auditoria</button>
+      <button id="btn-airplane" class="airplane-btn" type="button">
+        <span id="airplane-text">● ONLINE</span>
       </button>
-    </div>
+    </nav>
   </header>
 
-  <div id="airplane-banner" class="airplane-banner">
-    ✈ MODO AVIÃO ATIVO (100% OFFLINE) — Chamadas ao servidor bloqueadas. Todas as cobranças, assinaturas Ed25519, QR Codes e recirculações acontecem localmente entre dispositivos!
+  <div id="offline-strip" class="offline-strip">
+    ✈ MODO AVIÃO ATIVO — 100% OFFLINE (Sem acesso ao servidor · Criptografia Ed25519 local)
   </div>
 
-  <nav class="tabs" role="tablist">
-    <button class="tab-btn active" data-tab="simulator" type="button">1. Simulador 3 Celulares (Offline P2P/P2B)</button>
-    <button class="tab-btn" data-tab="attacks" type="button">2. Laboratório de Ataques (7 Camadas)</button>
-    <button class="tab-btn" data-tab="audit" type="button">3. Auditoria &amp; Ledger Central</button>
-  </nav>
-
-  <main class="container">
-    <!-- ABA 1: SIMULADOR 3 CELULARES -->
-    <section id="tab-simulator" class="tab-panel active">
-      <div class="toolbar">
-        <div>
-          <strong>Cenário da Especificação:</strong> Crie os 3 celulares (João, Loja Exemplo e Fornecedor), carregue via Pix online, ative o <strong>Modo Avião</strong> e faça a compra de R$ 50,00 + recirculação para o Fornecedor 100% sem internet!
+  <main class="main-wrap">
+    <!-- VISÃO 1: APLICATIVO MOBILE -->
+    <section id="view-app" class="view-panel active">
+      <div class="app-toolbar">
+        <div class="seg-group" role="group" aria-label="Modo de exibição">
+          <button id="mode-dual" class="seg-btn active" type="button">2 Celulares (Testar Cobrar → Pagar)</button>
+          <button id="mode-single" class="seg-btn" type="button">1 Celular (Tela do App)</button>
         </div>
-        <div style="display:flex;gap:0.6rem;flex-wrap:wrap;">
-          <button id="btn-bootstrap-demo" class="btn btn-primary" type="button">Inicializar 3 Carteiras Demo</button>
-          <button id="btn-gossip-crl" class="btn btn-accent" type="button" disabled>Propagar CRL (Gossip Offline)</button>
-        </div>
+        <button id="btn-reset-demo" class="nav-pill" type="button" style="border-color:#273449;">Reiniciar Contas Demo</button>
       </div>
 
-      <div id="phones-grid" class="phones-grid">
-        <div class="panel-card" style="grid-column:1/-1;text-align:center;color:#94a3b8;">
-          Clique em <strong>"Inicializar 3 Carteiras Demo"</strong> acima para gerar chaves Ed25519 locais, cifrar os cofres AES-256-GCM com PIN de 6 dígitos e emitir certificados assinados pela Root CA NxBr.
-        </div>
-      </div>
-
-      <!-- CANAL LOCAL QR CODE / CÓDIGO 8 CHARS -->
-      <div id="qr-dock" class="panel-card" style="display:none;">
-        <h2 id="qr-dock-title">Canal Local Presencial (QR Code + Código 8 Caracteres)</h2>
-        <div class="qr-bus">
-          <div id="qr-svg-container" class="qr-box"></div>
-          <div>
-            <div id="qr-meta-badges" style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.4rem;"></div>
-            <div style="font-size:0.82rem;color:#94a3b8;">Código Curto de Conferência (8 chars):</div>
-            <div id="qr-short-code" class="short-code">----</div>
-            <p id="qr-desc" style="font-size:0.88rem;color:#cbd5e1;margin:0.35rem 0;"></p>
-            <div class="code-preview" id="qr-raw-payload"></div>
-            <div id="qr-quick-actions" style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.6rem;"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- LOG CRIPTOGRÁFICO -->
-      <div class="panel-card">
-        <h2>Trilha Criptográfica em Tempo Real</h2>
-        <div id="event-log" class="log-box">
-          <div class="log-line log-info">[Sistema] Aguardando inicialização das carteiras NxBr...</div>
+      <div id="phones-stage" class="phones-stage">
+        <div class="card-box" style="text-align:center;max-width:420px;color:#94a3b8;">
+          Inicializando carteiras seguras Ed25519...
         </div>
       </div>
     </section>
 
-    <!-- ABA 2: LABORATÓRIO DE ATAQUES -->
-    <section id="tab-attacks" class="tab-panel">
-      <div class="panel-card">
-        <h2>Simulador de Fraudes e Testes das 7 Camadas de Proteção</h2>
-        <p style="color:#94a3b8;font-size:0.9rem;margin-bottom:1rem;">
-          Inicialize as 3 carteiras na Aba 1 e dispare ataques reais contra o protocolo Ed25519, o cofre AES-256-GCM e o servidor de conciliação.
+    <!-- VISÃO 2: LAB DE ATAQUES -->
+    <section id="view-attacks" class="view-panel">
+      <div class="card-box">
+        <h2>Laboratório de Segurança (Teste das 7 Camadas)</h2>
+        <p style="color:#94a3b8;font-size:0.86rem;margin-bottom:1rem;">
+          Dispare ataques reais contra a criptografia Ed25519, o cofre AES-256-GCM, a âncora anti-rollback e o servidor de conciliação.
         </p>
         <div class="attack-grid">
           <div class="attack-card">
             <div>
-              <h3>1. Ataque de Adulteração MITM (Token 1)</h3>
-              <p>Intercepta uma cobrança de R$ 50,00 da Loja Exemplo e tenta alterar o valor para R$ 500,00 sem possuir a chave privada da loja.</p>
+              <h3>1. Adulteração de Valor (MITM)</h3>
+              <p>Altera uma cobrança assinada de R$ 50 para R$ 500 sem a chave privada da loja.</p>
             </div>
-            <button id="atk-tamper-t1" class="btn btn-danger" type="button">Simular Adulteração Token 1</button>
+            <button id="atk-tamper-t1" class="btn-danger" type="button">Testar Adulteração</button>
           </div>
           <div class="attack-card">
             <div>
-              <h3>2. Ataque de Replay de Comprovante (Token 2)</h3>
-              <p>Tenta reapresentar um Token 2 já liquidado anteriormente na mesma loja ou contra outra cobrança.</p>
+              <h3>2. Replay de Comprovante</h3>
+              <p>Reapresenta um código/QR já pago para tentar creditar o valor duas vezes.</p>
             </div>
-            <button id="atk-replay-t2" class="btn btn-danger" type="button">Simular Replay Token 2</button>
+            <button id="atk-replay-t2" class="btn-danger" type="button">Testar Replay</button>
           </div>
           <div class="attack-card">
             <div>
-              <h3>3. Clonagem + Gasto Duplo (Same seq_counter)</h3>
-              <p>Clona o dispositivo de João em modo avião, gasta o mesmo saldo com o mesmo <code>seq_counter</code> em duas lojas diferentes e sincroniza para disparar a Prova Forense de Fraude + Congelamento + CRL.</p>
+              <h3>3. Clonagem + Gasto Duplo</h3>
+              <p>Clona um aparelho, gasta o mesmo <code>seq_counter</code> em 2 lojas offline e sincroniza.</p>
             </div>
-            <button id="atk-double-spend" class="btn btn-danger" type="button">Simular Clonagem &amp; Gasto Duplo</button>
+            <button id="atk-double-spend" class="btn-danger" type="button">Testar Gasto Duplo</button>
           </div>
           <div class="attack-card">
             <div>
-              <h3>4. Força Bruta de PIN (5 Tentativas → Wipe)</h3>
-              <p>Executa 5 tentativas incorretas de PIN em um cofre de teste para comprovar a autodestruição (zeroization) da chave privada cifrada.</p>
+              <h3>4. Força Bruta de PIN (5 erros → Wipe)</h3>
+              <p>Erra o PIN 5 vezes seguidas para comprovar a autodestruição do cofre AES-256-GCM.</p>
             </div>
-            <button id="atk-pin-brute" class="btn btn-danger" type="button">Simular 5 Erros de PIN</button>
+            <button id="atk-pin-brute" class="btn-danger" type="button">Testar 5 Erros de PIN</button>
           </div>
           <div class="attack-card">
             <div>
-              <h3>5. Roubo de Celular em Modo Avião + Quarentena + CRL</h3>
-              <p>Aciona os 3 Pilares: recupera identidade com código KYC, revoga o aparelho antigo na CRL, coloca o saldo em quarentena e testa o bloqueio do celular roubado ao reconectar.</p>
+              <h3>5. Roubo em Modo Avião + CRL</h3>
+              <p>Revoga o celular roubado na CRL, coloca saldo em quarentena e bloqueia reconexão.</p>
             </div>
-            <button id="atk-theft" class="btn btn-warning" type="button">Simular Roubo &amp; Revogação CRL</button>
+            <button id="atk-theft" class="btn-danger" type="button">Testar Roubo &amp; CRL</button>
           </div>
           <div class="attack-card">
             <div>
-              <h3>6. Rollback de Backup Local (Âncora Monotônica)</h3>
-              <p>Salva um backup antigo do saldo de João, realiza um pagamento offline e tenta restaurar o estado antigo contra a âncora monotônica do dispositivo.</p>
+              <h3>6. Rollback de Backup</h3>
+              <p>Tenta restaurar um backup anterior ao gasto contra a âncora monotônica.</p>
             </div>
-            <button id="atk-rollback" class="btn btn-danger" type="button">Simular Rollback de Backup</button>
+            <button id="atk-rollback" class="btn-danger" type="button">Testar Rollback</button>
           </div>
         </div>
       </div>
-      <div class="panel-card">
-        <h2>Relatório Forense do Laboratório de Ataques</h2>
+      <div class="card-box">
+        <h2>Relatório Forense</h2>
         <div id="attack-log" class="log-box">
-          <div class="log-line log-info">[Attack Lab] Pronto para executar simulações adversariais.</div>
+          <div class="log-line log-info">[Attack Lab] Pronto para simular ataques.</div>
         </div>
       </div>
     </section>
 
-    <!-- ABA 3: AUDITORIA DO SERVIDOR -->
-    <section id="tab-audit" class="tab-panel">
-      <div class="toolbar">
+    <!-- VISÃO 3: AUDITORIA DO SERVIDOR -->
+    <section id="view-audit" class="view-panel">
+      <div class="card-box" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;">
         <div>
-          <strong>Auditoria Criptográfica do Servidor Central NxBr</strong> — Verificação de Hash-Chain Mestre, Custódia Zero-Sum, CRL e Provas de Fraude.
+          <strong style="color:#10b981;">Auditoria do Ledger Central NxBr</strong>
+          <div style="font-size:0.82rem;color:#94a3b8;">Hash-Chain Mestre, Invariante Zero-Sum de Custódia, CRL e FraudProofs.</div>
         </div>
-        <button id="btn-refresh-audit" class="btn btn-primary" type="button">Atualizar Auditoria</button>
+        <button id="btn-refresh-audit" class="cta-btn" style="width:auto;padding:0.55rem 1.1rem;font-size:0.84rem;" type="button">Atualizar</button>
       </div>
       <div id="audit-stats" class="stats-grid"></div>
-      <div class="panel-card">
-        <h2>Transações Offline Conciliadas (Prova Cruzada)</h2>
+      <div class="card-box">
+        <h2>Transações Offline Conciliadas</h2>
         <div style="overflow-x:auto;">
           <table>
             <thead>
               <tr>
-                <th>TX ID</th>
                 <th>Código</th>
                 <th>Pagador → Recebedor</th>
                 <th>Valor</th>
@@ -165,29 +133,17 @@
               </tr>
             </thead>
             <tbody id="audit-tx-tbody">
-              <tr><td colspan="7" style="color:#94a3b8;">Sem transações conciliadas ainda.</td></tr>
+              <tr><td colspan="6" style="color:#94a3b8;">Sem transações conciliadas ainda.</td></tr>
             </tbody>
           </table>
         </div>
       </div>
-      <div class="panel-card">
-        <h2>Provas Criptográficas de Fraude (FraudProof)</h2>
-        <pre id="audit-frauds" class="code-preview" style="max-height:240px;">Nenhuma fraude registrada.</pre>
+      <div class="card-box">
+        <h2>Provas Criptográficas de Fraude</h2>
+        <pre id="audit-frauds" class="code-preview">Nenhuma fraude registrada.</pre>
       </div>
     </section>
   </main>
-
-  <!-- MODAL GENÉRICO DE OPERAÇÃO / PIN -->
-  <div id="modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal">
-      <h3 id="modal-title">Operação Segura</h3>
-      <div id="modal-body"></div>
-      <div class="modal-actions">
-        <button id="modal-cancel" class="btn" type="button">Cancelar</button>
-        <button id="modal-confirm" class="btn btn-primary" type="button">Confirmar</button>
-      </div>
-    </div>
-  </div>
 
   <script src="/static/ed25519.js"></script>
   <script src="/static/qr.js"></script>
