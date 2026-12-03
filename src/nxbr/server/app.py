@@ -1,0 +1,250 @@
+"""API REST FastAPI do Servidor Central NxBr + Servimento do PWA Offline."""
+
+from __future__ import annotations
+
+import io
+import os
+from pathlib import Path
+from typing import Any, Literal
+
+import segno
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..core.exceptions import (
+    AccountFrozenError,
+    AuthenticationError,
+    NxBrError,
+    ReplayAttackError,
+    RevokedDeviceError,
+    SignatureVerificationError,
+)
+from ..core.models import OfflinePolicyLimits, SyncEnvelope
+from .database import NxBrDatabase
+from .security import SecurityHeadersMiddleware, SlidingWindowRateLimiter
+from .service import NxBrServerService
+
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+
+class RegisterWalletRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    holder_name: str = Field(min_length=2, max_length=80)
+    document: str = Field(min_length=5, max_length=32)
+    role: Literal["CLIENT", "MERCHANT", "SUPPLIER"]
+    device_id: str = Field(min_length=8, max_length=128)
+    public_key_hex: str = Field(pattern=r"^[0-9a-f]{64}$")
+    wallet_id: str | None = Field(default=None, pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    limits: OfflinePolicyLimits | None = None
+
+
+class CreatePixLoadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    amount_cents: int = Field(gt=0, le=10_000_000)
+
+
+class ReportTheftRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    recovery_code: str = Field(min_length=8, max_length=64)
+    new_device_id: str = Field(min_length=8, max_length=128)
+    new_public_key_hex: str = Field(pattern=r"^[0-9a-f]{64}$")
+    reason: Literal["THEFT", "LOSS", "COMPROMISED"] = "THEFT"
+
+
+class WithdrawPixRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    pix_key: str = Field(min_length=3, max_length=120)
+    amount_cents: int = Field(gt=0, le=10_000_000)
+    request_nonce: str = Field(min_length=32, max_length=64, pattern=r"^[0-9a-f]+$")
+    timestamp: int = Field(gt=0)
+    signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
+
+
+def _status_code_for_error(exc: NxBrError) -> int:
+    if isinstance(exc, (AuthenticationError, SignatureVerificationError)):
+        return 401
+    if isinstance(exc, (RevokedDeviceError, AccountFrozenError)):
+        return 403
+    if isinstance(exc, ReplayAttackError):
+        return 409
+    return 400
+
+
+def create_app(
+    *,
+    db_path: str | Path | None = None,
+    quarantine_seconds: int = 259_200,
+    rate_limit_max: int = 300,
+) -> FastAPI:
+    resolved_db = db_path or os.environ.get(
+        "NXBR_DB_PATH",
+        str(Path.cwd() / "data" / "nxbr_sandbox.db"),
+    )
+    database = NxBrDatabase(resolved_db)
+    service = NxBrServerService(database, quarantine_seconds=quarantine_seconds)
+
+    app = FastAPI(
+        title="NxBr — Plataforma de Carteira Digital Offline",
+        version="0.1.0",
+        docs_url="/api/docs",
+        redoc_url=None,
+    )
+    app.state.nxbr_service = service
+    app.state.nxbr_db = database
+
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        rate_limiter=SlidingWindowRateLimiter(max_requests=rate_limit_max, window_seconds=60),
+    )
+
+    @app.exception_handler(NxBrError)
+    async def nxbr_error_handler(_request: Request, exc: NxBrError) -> JSONResponse:
+        return JSONResponse(
+            status_code=_status_code_for_error(exc),
+            content={"error": exc.code, "detail": str(exc)},
+        )
+
+    @app.get("/api/v1/health")
+    def health() -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "mode": "SANDBOX_SIMULATED_CREDITS",
+            "ca_public_key": service.ca.public_key_hex,
+            "crl_version": service.get_latest_crl().crl_version,
+        }
+
+    @app.get("/api/v1/ca")
+    def get_ca_bundle() -> dict[str, Any]:
+        return {
+            "ca_public_key": service.ca.public_key_hex,
+            "crl": service.get_latest_crl().model_dump(),
+        }
+
+    @app.get("/api/v1/crl")
+    def get_crl() -> dict[str, Any]:
+        return service.get_latest_crl().model_dump()
+
+    @app.post("/api/v1/wallets/register", status_code=201)
+    def register_wallet(req: RegisterWalletRequest) -> dict[str, Any]:
+        result = service.register_wallet(
+            holder_name=req.holder_name,
+            document=req.document,
+            role=req.role,
+            device_id=req.device_id,
+            public_key_hex=req.public_key_hex,
+            wallet_id=req.wallet_id,
+            limits=req.limits,
+        )
+        return {
+            "wallet_id": result["wallet_id"],
+            "certificate": result["certificate"].model_dump(),
+            "crl": result["crl"].model_dump(),
+            "ca_public_key": result["ca_public_key"],
+            "recovery_code": result["recovery_code"],
+        }
+
+    @app.get("/api/v1/wallets")
+    def list_wallets() -> dict[str, Any]:
+        return {"wallets": service.list_wallets()}
+
+    @app.get("/api/v1/wallets/{wallet_id}")
+    def get_wallet(wallet_id: str) -> dict[str, Any]:
+        return service.get_wallet(wallet_id)
+
+    @app.post("/api/v1/pix/load/create", status_code=201)
+    def create_pix_load(req: CreatePixLoadRequest) -> dict[str, Any]:
+        data = service.create_pix_load(req.wallet_id, req.amount_cents)
+        qr = segno.make(data["pix_copy_paste"], error="m")
+        buf = io.BytesIO()
+        qr.save(buf, kind="svg", scale=4, border=2, dark="#0f172a", light="#ffffff")
+        data["qr_svg"] = buf.getvalue().decode("utf-8")
+        return data
+
+    @app.post("/api/v1/pix/load/{load_id}/confirm")
+    def confirm_pix_load(load_id: str) -> dict[str, Any]:
+        voucher = service.confirm_pix_load(load_id)
+        return {"status": "CONFIRMED", "load_voucher": voucher.model_dump()}
+
+    @app.post("/api/v1/sync")
+    def sync_wallet(envelope: SyncEnvelope) -> dict[str, Any]:
+        res = service.sync_wallet(envelope)
+        res["latest_crl"] = res["latest_crl"].model_dump()
+        return res
+
+    @app.post("/api/v1/pix/withdraw")
+    def withdraw_pix(req: WithdrawPixRequest) -> dict[str, Any]:
+        return service.withdraw_pix(
+            wallet_id=req.wallet_id,
+            pix_key=req.pix_key,
+            amount_cents=req.amount_cents,
+            request_nonce=req.request_nonce,
+            timestamp=req.timestamp,
+            signature_hex=req.signature_hex,
+        )
+
+    @app.post("/api/v1/security/report-theft")
+    def report_theft(req: ReportTheftRequest) -> dict[str, Any]:
+        res = service.report_theft_and_recover(
+            wallet_id=req.wallet_id,
+            recovery_code=req.recovery_code,
+            new_device_id=req.new_device_id,
+            new_public_key_hex=req.new_public_key_hex,
+            reason=req.reason,
+        )
+        return {
+            "wallet_id": res["wallet_id"],
+            "revoked_cert_serial": res["revoked_cert_serial"],
+            "new_certificate": res["new_certificate"].model_dump(),
+            "crl": res["crl"].model_dump(),
+            "quarantined_cents": res["quarantined_cents"],
+            "quarantine_release_at": res["quarantine_release_at"],
+        }
+
+    @app.post("/api/v1/security/release-quarantine/{wallet_id}")
+    def release_quarantine(wallet_id: str) -> dict[str, Any]:
+        res = service.release_quarantine(wallet_id)
+        return {
+            "wallet_id": res["wallet_id"],
+            "released_cents": res["released_cents"],
+            "load_voucher": res["load_voucher"].model_dump() if res["load_voucher"] else None,
+        }
+
+    @app.get("/api/v1/audit")
+    def get_audit() -> dict[str, Any]:
+        return service.get_audit_report()
+
+    @app.get("/api/v1/qr/svg")
+    def render_qr_svg(data: str) -> Response:
+        if not data or len(data) > 4096:
+            raise HTTPException(status_code=400, detail="Payload QR inválido ou muito longo.")
+        qr = segno.make(data, error="m")
+        buf = io.BytesIO()
+        qr.save(buf, kind="svg", scale=4, border=2, dark="#020617", light="#ffffff")
+        return Response(content=buf.getvalue(), media_type="image/svg+xml")
+
+    # Monta o WebApp PWA Offline na raiz (zero CDNs externos)
+    if WEB_DIR.exists():
+        @app.get("/", include_in_schema=False)
+        def serve_index() -> FileResponse:
+            return FileResponse(WEB_DIR / "index.html")
+
+        @app.get("/sw.js", include_in_schema=False)
+        def serve_sw() -> FileResponse:
+            return FileResponse(
+                WEB_DIR / "sw.js",
+                media_type="application/javascript",
+                headers={"Service-Worker-Allowed": "/"},
+            )
+
+        app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
+
+    return app
+
+
+def get_app() -> FastAPI:
+    return create_app()

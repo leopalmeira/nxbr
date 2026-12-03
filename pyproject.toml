@@ -1,0 +1,10 @@
+[project]
+name = "nxbr"
+version = "0.1.0"
+description = "NxBr — Carteira Digital Offline com Criptografia Ed25519/AES-256-GCM, Tokens P2P/P2B, Recirculação e Conciliação Anti-Fraude"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-v --tb=short"

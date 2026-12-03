@@ -1,0 +1,1057 @@
+"""Serviço Central NxBr: PKI, Pix On/Off-Ramp, Conciliação Forense, Anti-Fraude e Roubo."""
+
+from __future__ import annotations
+
+import json
+import secrets
+import time
+from typing import Any
+
+from ..core.crypto import (
+    DOMAIN_API,
+    constant_time_equals,
+    ed25519_verify,
+    sha256_hex,
+)
+from ..core.exceptions import (
+    AccountFrozenError,
+    AuthenticationError,
+    DoubleSpendError,
+    InsufficientFundsError,
+    ProtocolError,
+    ReplayAttackError,
+    RevokedDeviceError,
+)
+from ..core.models import (
+    FraudProof,
+    LoadVoucher,
+    OfflinePolicyLimits,
+    PaymentToken,
+    RevokedEntry,
+    SignedCRL,
+    SyncEnvelope,
+    WalletCertificate,
+)
+from ..core.protocol import verify_payment_token, verify_sync_envelope
+from .database import NxBrDatabase
+from .security import RootCA
+
+WITHDRAW_FEE_BPS = 59  # 0,59% no saque Pix Off-Ramp (0% na circulação local offline)
+
+
+class NxBrServerService:
+    """Motor central do servidor NxBr com conciliação criptográfica e detecção forense."""
+
+    def __init__(
+        self,
+        db: NxBrDatabase | None = None,
+        *,
+        ca: RootCA | None = None,
+        quarantine_seconds: int = 259_200,  # 72 horas padrão de quarentena em caso de roubo
+    ) -> None:
+        self.db = db or NxBrDatabase(":memory:")
+        self.quarantine_seconds = quarantine_seconds
+        self.ca = self._load_or_init_ca(ca)
+        self._ensure_initial_crl()
+
+    def _load_or_init_ca(self, ca: RootCA | None) -> RootCA:
+        with self.db._lock:
+            row = self.db.conn.execute("SELECT * FROM ca_state WHERE id = 1").fetchone()
+            if row is not None and ca is None:
+                return RootCA(bytes.fromhex(row["private_key_hex"]))
+            instance = ca or RootCA()
+            if row is None:
+                self.db.conn.execute(
+                    "INSERT INTO ca_state (id, public_key_hex, private_key_hex, created_at) VALUES (1, ?, ?, ?)",
+                    (
+                        instance.public_key_hex,
+                        instance.private_key_hex_for_sealed_storage,
+                        int(time.time()),
+                    ),
+                )
+                self.db.conn.commit()
+            return instance
+
+    def _ensure_initial_crl(self) -> None:
+        with self.db._lock:
+            row = self.db.conn.execute(
+                "SELECT crl_json FROM crl_history ORDER BY crl_version DESC LIMIT 1"
+            ).fetchone()
+            if row is None:
+                crl = self.ca.sign_crl(crl_version=1, revoked=[])
+                self.db.conn.execute(
+                    "INSERT INTO crl_history (crl_version, crl_json, issued_at) VALUES (?, ?, ?)",
+                    (crl.crl_version, crl.model_dump_json(), crl.issued_at),
+                )
+                self.db.conn.commit()
+
+    def get_latest_crl(self) -> SignedCRL:
+        with self.db._lock:
+            row = self.db.conn.execute(
+                "SELECT crl_json FROM crl_history ORDER BY crl_version DESC LIMIT 1"
+            ).fetchone()
+            assert row is not None
+            return SignedCRL.model_validate_json(row["crl_json"])
+
+    def _rebuild_and_bump_crl(self, *, now: int | None = None) -> SignedCRL:
+        ts = int(time.time()) if now is None else int(now)
+        cur = self.get_latest_crl()
+        rows = self.db.conn.execute(
+            """
+            SELECT cert_serial, wallet_id, device_id, revoked_at, revoke_reason
+            FROM certificates WHERE revoked = 1 ORDER BY revoked_at ASC
+            """
+        ).fetchall()
+        entries = [
+            RevokedEntry(
+                cert_serial=r["cert_serial"],
+                wallet_id=r["wallet_id"],
+                device_id=r["device_id"],
+                revoked_at=r["revoked_at"],
+                reason=r["revoke_reason"],
+            )
+            for r in rows
+        ]
+        new_crl = self.ca.sign_crl(
+            crl_version=cur.crl_version + 1, revoked=entries, now=ts
+        )
+        self.db.conn.execute(
+            "INSERT INTO crl_history (crl_version, crl_json, issued_at) VALUES (?, ?, ?)",
+            (new_crl.crl_version, new_crl.model_dump_json(), ts),
+        )
+        return new_crl
+
+    # ------------------------------------------------------------------
+    # 1. Cadastro de Carteira (KYC Simulado + Emissão de Certificado)
+    # ------------------------------------------------------------------
+    def register_wallet(
+        self,
+        *,
+        holder_name: str,
+        document: str,
+        role: str,
+        device_id: str,
+        public_key_hex: str,
+        wallet_id: str | None = None,
+        limits: OfflinePolicyLimits | None = None,
+        now: int | None = None,
+    ) -> dict[str, Any]:
+        ts = int(time.time()) if now is None else int(now)
+        if role not in ("CLIENT", "MERCHANT", "SUPPLIER"):
+            raise ProtocolError("Perfil inválido; use CLIENT, MERCHANT ou SUPPLIER.")
+
+        try:
+            pub_bytes = bytes.fromhex(public_key_hex)
+        except ValueError as exc:
+            raise ProtocolError("Chave pública hexadecimal inválida.") from exc
+        if len(pub_bytes) != 32:
+            raise ProtocolError("Chave pública Ed25519 deve ter 32 bytes (64 chars hex).")
+
+        prefix = {"CLIENT": "USER", "MERCHANT": "LOJA", "SUPPLIER": "FORN"}[role]
+        wid = wallet_id or f"NXBR-{prefix}-{secrets.token_hex(3).upper()}"
+        recovery_code = f"REC-{secrets.token_hex(4).upper()}-{secrets.token_hex(4).upper()}"
+        doc_hash = sha256_hex(f"NXBR:DOC:{document.strip()}".encode("utf-8"))
+        rec_hash = sha256_hex(f"NXBR:REC:{wid}:{recovery_code}".encode("utf-8"))
+
+        with self.db._lock:
+            existing = self.db.conn.execute(
+                """
+                SELECT wallet_id FROM wallets
+                WHERE wallet_id = ? OR active_device_id = ? OR active_public_key = ?
+                """,
+                (wid, device_id, public_key_hex),
+            ).fetchone()
+            if existing is not None:
+                raise ProtocolError(
+                    "Carteira, dispositivo ou chave pública já cadastrados (vínculo único obrigatório)."
+                )
+
+            cert = self.ca.issue_certificate(
+                wallet_id=wid,
+                holder_name=holder_name.strip(),
+                role=role,
+                device_id=device_id,
+                public_key_hex=public_key_hex,
+                limits=limits,
+                now=ts,
+            )
+            self.db.conn.execute(
+                """
+                INSERT INTO wallets
+                    (wallet_id, holder_name, document_hash, role, status,
+                     active_device_id, active_cert_serial, active_public_key,
+                     recovery_secret_hash, server_balance_cents, quarantined_cents,
+                     quarantine_release_at, last_sync_at, created_at)
+                VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?, ?, ?, 0, 0, 0, ?, ?)
+                """,
+                (
+                    wid,
+                    holder_name.strip(),
+                    doc_hash,
+                    role,
+                    device_id,
+                    cert.cert_serial,
+                    public_key_hex,
+                    rec_hash,
+                    ts,
+                    ts,
+                ),
+            )
+            self.db.conn.execute(
+                """
+                INSERT INTO certificates
+                    (cert_serial, wallet_id, device_id, public_key, cert_json, issued_at, expires_at, revoked)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+                """,
+                (
+                    cert.cert_serial,
+                    wid,
+                    device_id,
+                    public_key_hex,
+                    cert.model_dump_json(),
+                    cert.issued_at,
+                    cert.expires_at,
+                ),
+            )
+            self.db.append_audit(
+                event_type="WALLET_REGISTERED",
+                wallet_id=wid,
+                ref_id=cert.cert_serial,
+                amount_cents=0,
+                details={"role": role, "device_id": device_id},
+                now=ts,
+            )
+            self.db.conn.commit()
+            return {
+                "wallet_id": wid,
+                "certificate": cert,
+                "crl": self.get_latest_crl(),
+                "ca_public_key": self.ca.public_key_hex,
+                "recovery_code": recovery_code,
+            }
+
+    # ------------------------------------------------------------------
+    # 2. Carga Pix Simulada (On-Ramp -> Emissão de LoadVoucher Assinado)
+    # ------------------------------------------------------------------
+    def create_pix_load(
+        self, wallet_id: str, amount_cents: int, *, now: int | None = None
+    ) -> dict[str, Any]:
+        ts = int(time.time()) if now is None else int(now)
+        if isinstance(amount_cents, bool) or not isinstance(amount_cents, int) or amount_cents <= 0:
+            raise ProtocolError("Valor de carga Pix deve ser inteiro positivo em centavos.")
+        if amount_cents > 10_000_000:
+            raise ProtocolError("Valor excede teto de carga sandbox (R$ 100.000,00).")
+
+        with self.db._lock:
+            wallet = self.db.conn.execute(
+                "SELECT * FROM wallets WHERE wallet_id = ?", (wallet_id,)
+            ).fetchone()
+            if wallet is None:
+                raise ProtocolError("Carteira não encontrada.")
+            if wallet["status"] == "FROZEN_FRAUD":
+                raise AccountFrozenError("Conta congelada por fraude; cargas bloqueadas.")
+
+            load_id = f"lod_{secrets.token_hex(8)}"
+            pix_txid = f"NXBRPIX{secrets.token_hex(10).upper()}"
+            pix_copy_paste = (
+                f"00020126580014br.gov.bcb.pix0136nxbr-custodia-sandbox@nxbr.local"
+                f"520400005303986540{amount_cents / 100:.2f}5802BR5914NXBR CUSTODIA"
+                f"6009SAO PAULO62290525{pix_txid}6304NXBR"
+            )
+            self.db.conn.execute(
+                """
+                INSERT INTO pix_loads
+                    (load_id, pix_txid, wallet_id, amount_cents, status, pix_copy_paste, created_at)
+                VALUES (?, ?, ?, ?, 'PENDING_PIX', ?, ?)
+                """,
+                (load_id, pix_txid, wallet_id, amount_cents, pix_copy_paste, ts),
+            )
+            self.db.conn.commit()
+            return {
+                "load_id": load_id,
+                "pix_txid": pix_txid,
+                "wallet_id": wallet_id,
+                "amount_cents": amount_cents,
+                "status": "PENDING_PIX",
+                "pix_copy_paste": pix_copy_paste,
+            }
+
+    def confirm_pix_load(self, load_id: str, *, now: int | None = None) -> LoadVoucher:
+        ts = int(time.time()) if now is None else int(now)
+        with self.db._lock:
+            row = self.db.conn.execute(
+                "SELECT * FROM pix_loads WHERE load_id = ?", (load_id,)
+            ).fetchone()
+            if row is None:
+                raise ProtocolError("Cobrança Pix não encontrada.")
+            if row["status"] == "CONFIRMED":
+                return LoadVoucher.model_validate_json(row["voucher_json"])
+
+            wallet = self.db.conn.execute(
+                "SELECT * FROM wallets WHERE wallet_id = ?", (row["wallet_id"],)
+            ).fetchone()
+            if wallet is None or wallet["status"] == "FROZEN_FRAUD":
+                raise AccountFrozenError("Conta indisponível ou congelada por fraude.")
+
+            voucher = self.ca.issue_load_voucher(
+                load_id=row["load_id"],
+                pix_txid=row["pix_txid"],
+                wallet_id=row["wallet_id"],
+                amount_cents=row["amount_cents"],
+                now=ts,
+            )
+            self.db.conn.execute(
+                """
+                UPDATE pix_loads
+                SET status = 'CONFIRMED', voucher_json = ?, confirmed_at = ?
+                WHERE load_id = ?
+                """,
+                (voucher.model_dump_json(), ts, load_id),
+            )
+            self.db.conn.execute(
+                """
+                UPDATE wallets
+                SET server_balance_cents = server_balance_cents + ?, last_sync_at = ?
+                WHERE wallet_id = ?
+                """,
+                (row["amount_cents"], ts, row["wallet_id"]),
+            )
+            self.db.append_audit(
+                event_type="PIX_LOAD_CONFIRMED",
+                wallet_id=row["wallet_id"],
+                ref_id=load_id,
+                amount_cents=row["amount_cents"],
+                details={"pix_txid": row["pix_txid"]},
+                now=ts,
+            )
+            self.db.conn.commit()
+            return voucher
+
+    # ------------------------------------------------------------------
+    # 3. Sincronização, Conciliação Cruzada e Detecção Forense de Fraude
+    # ------------------------------------------------------------------
+    def _record_fraud_and_freeze(
+        self,
+        *,
+        fraud_type: str,
+        wallet_id: str,
+        device_id: str,
+        cert_serial: str,
+        details: str,
+        evidence_tx_ids: list[str],
+        evidence_signatures: list[str],
+        now: int,
+    ) -> FraudProof:
+        proof = self.ca.sign_fraud_proof(
+            fraud_type=fraud_type,
+            wallet_id=wallet_id,
+            device_id=device_id,
+            details=details,
+            evidence_tx_ids=evidence_tx_ids,
+            evidence_signatures=evidence_signatures,
+            now=now,
+        )
+        self.db.conn.execute(
+            """
+            INSERT INTO fraud_proofs (proof_id, fraud_type, wallet_id, device_id, detected_at, proof_json)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (proof.proof_id, fraud_type, wallet_id, device_id, now, proof.model_dump_json()),
+        )
+        self.db.conn.execute(
+            "UPDATE wallets SET status = 'FROZEN_FRAUD' WHERE wallet_id = ?",
+            (wallet_id,),
+        )
+        self.db.conn.execute(
+            """
+            UPDATE certificates
+            SET revoked = 1, revoked_at = COALESCE(revoked_at, ?),
+                revoke_reason = COALESCE(revoke_reason, 'DOUBLE_SPEND')
+            WHERE cert_serial = ? OR wallet_id = ?
+            """,
+            (now, cert_serial, wallet_id),
+        )
+        self._rebuild_and_bump_crl(now=now)
+        self.db.append_audit(
+            event_type="FRAUD_DETECTED",
+            wallet_id=wallet_id,
+            ref_id=proof.proof_id,
+            amount_cents=0,
+            details={"fraud_type": fraud_type, "evidence_tx_ids": evidence_tx_ids, "details": details},
+            now=now,
+        )
+        return proof
+
+    def sync_wallet(
+        self, envelope: SyncEnvelope, *, now: int | None = None
+    ) -> dict[str, Any]:
+        """Concilia lote assinado de transações offline, detecta forks/clonagem e retorna ACK."""
+        ts = int(time.time()) if now is None else int(now)
+
+        with self.db._lock:
+            crl = self.get_latest_crl()
+            # 1. Verifica assinatura do envelope, frescor e bloqueia dispositivos revogados/roubados
+            verify_sync_envelope(envelope, self.ca.public_key_hex, crl=crl, now=ts)
+
+            # 2. Anti-replay de envelope de sincronização
+            seen_nonce = self.db.conn.execute(
+                "SELECT sync_nonce FROM used_sync_nonces WHERE sync_nonce = ?",
+                (envelope.sync_nonce,),
+            ).fetchone()
+            if seen_nonce is not None:
+                raise ReplayAttackError("Envelope de sincronização reutilizado (sync_nonce repetido).")
+
+            wallet = self.db.conn.execute(
+                "SELECT * FROM wallets WHERE wallet_id = ?", (envelope.wallet_id,)
+            ).fetchone()
+            if wallet is None:
+                raise ProtocolError("Carteira não registrada no servidor.")
+            if wallet["status"] == "FROZEN_FRAUD":
+                raise AccountFrozenError(
+                    "Carteira congelada por detecção de fraude (gasto duplo/clonagem)."
+                )
+
+            self.db.conn.execute(
+                "INSERT INTO used_sync_nonces (sync_nonce, wallet_id, used_at) VALUES (?, ?, ?)",
+                (envelope.sync_nonce, envelope.wallet_id, ts),
+            )
+
+            confirmed_tx_ids: list[str] = []
+            rejected_txs: list[dict[str, str]] = []
+            fraud_proofs: list[FraudProof] = []
+            touched_senders: set[str] = set()
+
+            # Ordena transações por timestamp e seq_counter para respeitar causalidade multi-salto
+            ordered_txs = sorted(
+                envelope.transactions, key=lambda t: (t.tx_timestamp, t.seq_counter)
+            )
+
+            for tx in ordered_txs:
+                # Verifica integridade matemática do Token 2 (permite inspecionar revogados para forense)
+                try:
+                    verify_payment_token(
+                        tx,
+                        self.ca.public_key_hex,
+                        crl=None,
+                        now=ts,
+                        check_expiry=False,
+                        check_revocation=False,
+                    )
+                except Exception as exc:
+                    rejected_txs.append({"tx_id": tx.tx_id, "reason": str(exc)})
+                    continue
+
+                # Valida que ambos os participantes existem
+                sender_row = self.db.conn.execute(
+                    "SELECT * FROM wallets WHERE wallet_id = ?", (tx.sender_id,)
+                ).fetchone()
+                receiver_row = self.db.conn.execute(
+                    "SELECT * FROM wallets WHERE wallet_id = ?", (tx.receiver_id,)
+                ).fetchone()
+                if sender_row is None or receiver_row is None:
+                    rejected_txs.append({"tx_id": tx.tx_id, "reason": "Participante inexistente."})
+                    continue
+
+                # Caso 1: Transação já conhecida (Prova Mútua / Idempotência!)
+                existing_tx = self.db.conn.execute(
+                    "SELECT * FROM settled_transactions WHERE tx_id = ?", (tx.tx_id,)
+                ).fetchone()
+                if existing_tx is not None:
+                    prev_tok = PaymentToken.model_validate_json(existing_tx["token_json"])
+                    if not constant_time_equals(prev_tok.signature, tx.signature):
+                        proof = self._record_fraud_and_freeze(
+                            fraud_type="SEQ_COUNTER_FORK",
+                            wallet_id=tx.sender_id,
+                            device_id=tx.sender_cert.device_id,
+                            cert_serial=tx.sender_cert.cert_serial,
+                            details=f"Colisão de tx_id {tx.tx_id} com assinaturas divergentes.",
+                            evidence_tx_ids=[tx.tx_id],
+                            evidence_signatures=[prev_tok.signature, tx.signature],
+                            now=ts,
+                        )
+                        fraud_proofs.append(proof)
+                        rejected_txs.append({"tx_id": tx.tx_id, "reason": "FRAUD_TX_FORK"})
+                        continue
+
+                    if envelope.wallet_id == tx.sender_id:
+                        self.db.conn.execute(
+                            "UPDATE settled_transactions SET sender_synced = 1 WHERE tx_id = ?",
+                            (tx.tx_id,),
+                        )
+                    if envelope.wallet_id == tx.receiver_id:
+                        self.db.conn.execute(
+                            "UPDATE settled_transactions SET receiver_synced = 1 WHERE tx_id = ?",
+                            (tx.tx_id,),
+                        )
+                    confirmed_tx_ids.append(tx.tx_id)
+                    continue
+
+                # Caso 2: DETECÇÃO FORENSE DE CLONAGEM / FORK DE seq_counter!
+                conflict = self.db.conn.execute(
+                    """
+                    SELECT * FROM settled_transactions
+                    WHERE sender_id = ? AND seq_counter = ? AND tx_id != ?
+                    """,
+                    (tx.sender_id, tx.seq_counter, tx.tx_id),
+                ).fetchone()
+                if conflict is not None:
+                    conflict_tok = PaymentToken.model_validate_json(conflict["token_json"])
+                    proof = self._record_fraud_and_freeze(
+                        fraud_type="SEQ_COUNTER_FORK",
+                        wallet_id=tx.sender_id,
+                        device_id=tx.sender_cert.device_id,
+                        cert_serial=tx.sender_cert.cert_serial,
+                        details=(
+                            f"Clonagem/Gasto Duplo comprovado! Mesma chave assinou duas transações "
+                            f"distintas ({conflict['tx_id']} e {tx.tx_id}) com seq_counter={tx.seq_counter}."
+                        ),
+                        evidence_tx_ids=[conflict["tx_id"], tx.tx_id],
+                        evidence_signatures=[conflict_tok.signature, tx.signature],
+                        now=ts,
+                    )
+                    fraud_proofs.append(proof)
+                    rejected_txs.append(
+                        {
+                            "tx_id": tx.tx_id,
+                            "reason": f"DOUBLE_SPEND_FORK (seq={tx.seq_counter})",
+                        }
+                    )
+                    continue
+
+                # Caso 3: Certificado do pagador foi revogado (ex.: celular roubado gastou offline)
+                latest_crl = self.get_latest_crl()
+                cert_revoked = latest_crl.is_revoked(
+                    tx.sender_cert.cert_serial, tx.sender_cert.device_id
+                )
+                if cert_revoked:
+                    # Verifica se há saldo em quarentena para cobrir gasto ocorrido antes do bloqueio físico
+                    if sender_row["status"] == "QUARANTINE" and sender_row["quarantined_cents"] >= tx.amount_cents:
+                        self.db.conn.execute(
+                            "UPDATE wallets SET quarantined_cents = quarantined_cents - ? WHERE wallet_id = ?",
+                            (tx.amount_cents, tx.sender_id),
+                        )
+                        self.db.conn.execute(
+                            "UPDATE wallets SET server_balance_cents = server_balance_cents + ? WHERE wallet_id = ?",
+                            (tx.amount_cents, tx.receiver_id),
+                        )
+                        self.db.conn.execute(
+                            """
+                            INSERT INTO settled_transactions
+                                (tx_id, charge_id, sender_id, receiver_id, amount_cents, seq_counter,
+                                 prev_tx_hash, short_code, tx_timestamp, token_json,
+                                 sender_synced, receiver_synced, status, first_seen_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SETTLED_QUARANTINE', ?)
+                            """,
+                            (
+                                tx.tx_id,
+                                tx.charge_id,
+                                tx.sender_id,
+                                tx.receiver_id,
+                                tx.amount_cents,
+                                tx.seq_counter,
+                                tx.prev_tx_hash,
+                                tx.short_code,
+                                tx.tx_timestamp,
+                                tx.model_dump_json(),
+                                1 if envelope.wallet_id == tx.sender_id else 0,
+                                1 if envelope.wallet_id == tx.receiver_id else 0,
+                                ts,
+                            ),
+                        )
+                        self.db.append_audit(
+                            event_type="QUARANTINE_SETTLED_TX",
+                            wallet_id=tx.sender_id,
+                            ref_id=tx.tx_id,
+                            amount_cents=tx.amount_cents,
+                            details={"receiver_id": tx.receiver_id, "short_code": tx.short_code},
+                            now=ts,
+                        )
+                        confirmed_tx_ids.append(tx.tx_id)
+                        continue
+                    else:
+                        proof = self.ca.sign_fraud_proof(
+                            fraud_type="REVOKED_OFFLINE_SPEND",
+                            wallet_id=tx.sender_id,
+                            device_id=tx.sender_cert.device_id,
+                            details="Dispositivo revogado/roubado tentou movimentar saldo sem lastro em quarentena.",
+                            evidence_tx_ids=[tx.tx_id],
+                            evidence_signatures=[tx.signature],
+                            now=ts,
+                        )
+                        self.db.conn.execute(
+                            """
+                            INSERT INTO fraud_proofs
+                                (proof_id, fraud_type, wallet_id, device_id, detected_at, proof_json)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                proof.proof_id,
+                                proof.fraud_type,
+                                tx.sender_id,
+                                tx.sender_cert.device_id,
+                                ts,
+                                proof.model_dump_json(),
+                            ),
+                        )
+                        fraud_proofs.append(proof)
+                        rejected_txs.append(
+                            {"tx_id": tx.tx_id, "reason": "REVOKED_DEVICE_OFFLINE_SPEND"}
+                        )
+                        continue
+
+                # Caso 4: Liquidação legítima atômica (débito no pagador, crédito no recebedor)
+                self.db.conn.execute(
+                    """
+                    INSERT INTO settled_transactions
+                        (tx_id, charge_id, sender_id, receiver_id, amount_cents, seq_counter,
+                         prev_tx_hash, short_code, tx_timestamp, token_json,
+                         sender_synced, receiver_synced, status, first_seen_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SETTLED', ?)
+                    """,
+                    (
+                        tx.tx_id,
+                        tx.charge_id,
+                        tx.sender_id,
+                        tx.receiver_id,
+                        tx.amount_cents,
+                        tx.seq_counter,
+                        tx.prev_tx_hash,
+                        tx.short_code,
+                        tx.tx_timestamp,
+                        tx.model_dump_json(),
+                        1 if envelope.wallet_id == tx.sender_id else 0,
+                        1 if envelope.wallet_id == tx.receiver_id else 0,
+                        ts,
+                    ),
+                )
+                self.db.conn.execute(
+                    "UPDATE wallets SET server_balance_cents = server_balance_cents - ? WHERE wallet_id = ?",
+                    (tx.amount_cents, tx.sender_id),
+                )
+                self.db.conn.execute(
+                    "UPDATE wallets SET server_balance_cents = server_balance_cents + ? WHERE wallet_id = ?",
+                    (tx.amount_cents, tx.receiver_id),
+                )
+                self.db.append_audit(
+                    event_type="OFFLINE_TX_SETTLED",
+                    wallet_id=tx.sender_id,
+                    ref_id=tx.tx_id,
+                    amount_cents=tx.amount_cents,
+                    details={
+                        "receiver_id": tx.receiver_id,
+                        "seq_counter": tx.seq_counter,
+                        "prev_tx_hash": tx.prev_tx_hash,
+                        "short_code": tx.short_code,
+                    },
+                    now=ts,
+                )
+                confirmed_tx_ids.append(tx.tx_id)
+                touched_senders.add(tx.sender_id)
+
+            # Verifica saldo negativo (overdraft / falsificação de saldo) para o remetente que acabou de sincronizar
+            if envelope.wallet_id in touched_senders:
+                post_wallet = self.db.conn.execute(
+                    "SELECT * FROM wallets WHERE wallet_id = ?", (envelope.wallet_id,)
+                ).fetchone()
+                if post_wallet is not None and post_wallet["server_balance_cents"] < 0:
+                    proof = self._record_fraud_and_freeze(
+                        fraud_type="OVERDRAFT_DOUBLE_SPEND",
+                        wallet_id=envelope.wallet_id,
+                        device_id=envelope.device_id,
+                        cert_serial=envelope.wallet_cert.cert_serial,
+                        details=(
+                            f"Saldo conciliado negativo ({post_wallet['server_balance_cents']} centavos): "
+                            f"gasto acima do lastro real detectado."
+                        ),
+                        evidence_tx_ids=confirmed_tx_ids,
+                        evidence_signatures=[envelope.signature],
+                        now=ts,
+                    )
+                    fraud_proofs.append(proof)
+
+            self.db.conn.execute(
+                "UPDATE wallets SET last_sync_at = ? WHERE wallet_id = ?",
+                (ts, envelope.wallet_id),
+            )
+            self.db.conn.commit()
+
+            updated = self.db.conn.execute(
+                "SELECT server_balance_cents, status FROM wallets WHERE wallet_id = ?",
+                (envelope.wallet_id,),
+            ).fetchone()
+            return {
+                "wallet_id": envelope.wallet_id,
+                "wallet_status": updated["status"],
+                "reconciled_balance_cents": updated["server_balance_cents"],
+                "confirmed_tx_ids": confirmed_tx_ids,
+                "rejected_txs": rejected_txs,
+                "fraud_proofs": [fp.model_dump() for fp in fraud_proofs],
+                "latest_crl": self.get_latest_crl(),
+                "server_timestamp": ts,
+            }
+
+    # ------------------------------------------------------------------
+    # 4. Roubo / Perda: Recuperação de Identidade + CRL + Quarentena (3 Pilares)
+    # ------------------------------------------------------------------
+    def report_theft_and_recover(
+        self,
+        *,
+        wallet_id: str,
+        recovery_code: str,
+        new_device_id: str,
+        new_public_key_hex: str,
+        reason: str = "THEFT",
+        now: int | None = None,
+    ) -> dict[str, Any]:
+        ts = int(time.time()) if now is None else int(now)
+        if reason not in ("THEFT", "LOSS", "COMPROMISED"):
+            raise ProtocolError("Motivo inválido; use THEFT, LOSS ou COMPROMISED.")
+
+        try:
+            pub_bytes = bytes.fromhex(new_public_key_hex)
+        except ValueError as exc:
+            raise ProtocolError("Nova chave pública hexadecimal inválida.") from exc
+        if len(pub_bytes) != 32:
+            raise ProtocolError("Nova chave pública Ed25519 deve ter 32 bytes.")
+
+        with self.db._lock:
+            wallet = self.db.conn.execute(
+                "SELECT * FROM wallets WHERE wallet_id = ?", (wallet_id,)
+            ).fetchone()
+            if wallet is None:
+                raise ProtocolError("Carteira não encontrada.")
+            if wallet["status"] == "FROZEN_FRAUD":
+                raise AccountFrozenError("Conta congelada por fraude exige análise manual.")
+
+            # Pilar 1: Verificação de identidade em tempo constante
+            provided_hash = sha256_hex(
+                f"NXBR:REC:{wallet_id}:{recovery_code.strip()}".encode("utf-8")
+            )
+            if not constant_time_equals(provided_hash, wallet["recovery_secret_hash"]):
+                raise AuthenticationError("Código de recuperação KYC inválido.")
+
+            # Pilar 2: Revogação imediata do certificado/aparelho roubado + nova CRL assinada
+            old_cert_serial = wallet["active_cert_serial"]
+            old_device_id = wallet["active_device_id"]
+            self.db.conn.execute(
+                """
+                UPDATE certificates
+                SET revoked = 1, revoked_at = ?, revoke_reason = ?
+                WHERE cert_serial = ?
+                """,
+                (ts, reason, old_cert_serial),
+            )
+            new_crl = self._rebuild_and_bump_crl(now=ts)
+
+            # Pilar 3: Coloca saldo sincronizado atual em quarentena durante janela de conciliação
+            quarantined_amount = max(0, int(wallet["server_balance_cents"]))
+            release_at = ts + self.quarantine_seconds
+
+            new_cert = self.ca.issue_certificate(
+                wallet_id=wallet_id,
+                holder_name=wallet["holder_name"],
+                role=wallet["role"],
+                device_id=new_device_id,
+                public_key_hex=new_public_key_hex,
+                now=ts,
+            )
+            self.db.conn.execute(
+                """
+                INSERT INTO certificates
+                    (cert_serial, wallet_id, device_id, public_key, cert_json, issued_at, expires_at, revoked)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+                """,
+                (
+                    new_cert.cert_serial,
+                    wallet_id,
+                    new_device_id,
+                    new_public_key_hex,
+                    new_cert.model_dump_json(),
+                    new_cert.issued_at,
+                    new_cert.expires_at,
+                ),
+            )
+            self.db.conn.execute(
+                """
+                UPDATE wallets
+                SET status = 'QUARANTINE',
+                    active_device_id = ?,
+                    active_cert_serial = ?,
+                    active_public_key = ?,
+                    server_balance_cents = server_balance_cents - ?,
+                    quarantined_cents = quarantined_cents + ?,
+                    quarantine_release_at = ?
+                WHERE wallet_id = ?
+                """,
+                (
+                    new_device_id,
+                    new_cert.cert_serial,
+                    new_public_key_hex,
+                    quarantined_amount,
+                    quarantined_amount,
+                    release_at,
+                    wallet_id,
+                ),
+            )
+            self.db.append_audit(
+                event_type="THEFT_REVOKED_AND_QUARANTINED",
+                wallet_id=wallet_id,
+                ref_id=old_cert_serial,
+                amount_cents=quarantined_amount,
+                details={
+                    "old_device_id": old_device_id,
+                    "new_device_id": new_device_id,
+                    "new_cert_serial": new_cert.cert_serial,
+                    "release_at": release_at,
+                },
+                now=ts,
+            )
+            self.db.conn.commit()
+            return {
+                "wallet_id": wallet_id,
+                "revoked_cert_serial": old_cert_serial,
+                "new_certificate": new_cert,
+                "crl": new_crl,
+                "quarantined_cents": quarantined_amount,
+                "quarantine_release_at": release_at,
+            }
+
+    def release_quarantine(
+        self, wallet_id: str, *, now: int | None = None
+    ) -> dict[str, Any]:
+        """Libera o saldo não comprometido após a janela de conciliação da quarentena."""
+        ts = int(time.time()) if now is None else int(now)
+        with self.db._lock:
+            wallet = self.db.conn.execute(
+                "SELECT * FROM wallets WHERE wallet_id = ?", (wallet_id,)
+            ).fetchone()
+            if wallet is None:
+                raise ProtocolError("Carteira não encontrada.")
+            if wallet["status"] != "QUARANTINE":
+                raise ProtocolError("Carteira não está em período de quarentena.")
+            if ts < wallet["quarantine_release_at"]:
+                remaining = wallet["quarantine_release_at"] - ts
+                raise ProtocolError(
+                    f"Quarentena ainda ativa: aguarde {remaining} segundos para liberação segura."
+                )
+
+            safe_cents = int(wallet["quarantined_cents"])
+            voucher: LoadVoucher | None = None
+            if safe_cents > 0:
+                load_id = f"qrl_{secrets.token_hex(8)}"
+                voucher = self.ca.issue_load_voucher(
+                    load_id=load_id,
+                    pix_txid=f"QUARANTINE_RELEASE_{secrets.token_hex(6).upper()}",
+                    wallet_id=wallet_id,
+                    amount_cents=safe_cents,
+                    now=ts,
+                )
+            self.db.conn.execute(
+                """
+                UPDATE wallets
+                SET status = 'ACTIVE',
+                    server_balance_cents = server_balance_cents + ?,
+                    quarantined_cents = 0,
+                    quarantine_release_at = 0
+                WHERE wallet_id = ?
+                """,
+                (safe_cents, wallet_id),
+            )
+            self.db.append_audit(
+                event_type="QUARANTINE_RELEASED",
+                wallet_id=wallet_id,
+                ref_id=voucher.load_id if voucher else "ZERO_RELEASE",
+                amount_cents=safe_cents,
+                details={"released_cents": safe_cents},
+                now=ts,
+            )
+            self.db.conn.commit()
+            return {
+                "wallet_id": wallet_id,
+                "released_cents": safe_cents,
+                "load_voucher": voucher,
+            }
+
+    # ------------------------------------------------------------------
+    # 5. Saque Pix (Off-Ramp Autenticado por Assinatura Ed25519 Zero-Trust)
+    # ------------------------------------------------------------------
+    def withdraw_pix(
+        self,
+        *,
+        wallet_id: str,
+        pix_key: str,
+        amount_cents: int,
+        request_nonce: str,
+        timestamp: int,
+        signature_hex: str,
+        now: int | None = None,
+    ) -> dict[str, Any]:
+        ts = int(time.time()) if now is None else int(now)
+        if amount_cents <= 0:
+            raise ProtocolError("Valor de saque deve ser positivo.")
+        if abs(ts - timestamp) > 300:
+            raise ProtocolError("Requisição de saque expirada (anti-replay).")
+
+        with self.db._lock:
+            seen = self.db.conn.execute(
+                "SELECT sync_nonce FROM used_sync_nonces WHERE sync_nonce = ?",
+                (request_nonce,),
+            ).fetchone()
+            if seen is not None:
+                raise ReplayAttackError("Requisição de saque duplicada (nonce já usado).")
+
+            wallet = self.db.conn.execute(
+                "SELECT * FROM wallets WHERE wallet_id = ?", (wallet_id,)
+            ).fetchone()
+            if wallet is None:
+                raise ProtocolError("Carteira não encontrada.")
+            if wallet["status"] != "ACTIVE":
+                raise AccountFrozenError(
+                    f"Saque indisponível enquanto a conta estiver em status {wallet['status']}."
+                )
+
+            # Verifica assinatura Ed25519 da chave ativa da carteira (Zero-Trust!)
+            signable = {
+                "action": "PIX_WITHDRAW",
+                "wallet_id": wallet_id,
+                "pix_key": pix_key,
+                "amount_cents": amount_cents,
+                "request_nonce": request_nonce,
+                "timestamp": timestamp,
+            }
+            ed25519_verify(
+                wallet["active_public_key"], DOMAIN_API, signable, signature_hex
+            )
+
+            if wallet["server_balance_cents"] < amount_cents:
+                raise InsufficientFundsError(
+                    f"Saldo conciliado insuficiente ({wallet['server_balance_cents']} centavos). "
+                    "Sincronize suas transações offline antes de sacar."
+                )
+
+            fee_cents = max(1, (amount_cents * WITHDRAW_FEE_BPS) // 10_000)
+            net_cents = amount_cents - fee_cents
+            withdraw_id = f"wdw_{secrets.token_hex(8)}"
+
+            self.db.conn.execute(
+                "INSERT INTO used_sync_nonces (sync_nonce, wallet_id, used_at) VALUES (?, ?, ?)",
+                (request_nonce, wallet_id, ts),
+            )
+            self.db.conn.execute(
+                "UPDATE wallets SET server_balance_cents = server_balance_cents - ? WHERE wallet_id = ?",
+                (amount_cents, wallet_id),
+            )
+            self.db.conn.execute(
+                """
+                INSERT INTO pix_withdrawals
+                    (withdraw_id, wallet_id, pix_key, gross_cents, fee_cents, net_cents, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'SETTLED', ?)
+                """,
+                (withdraw_id, wallet_id, pix_key, amount_cents, fee_cents, net_cents, ts),
+            )
+            self.db.append_audit(
+                event_type="PIX_WITHDRAWAL",
+                wallet_id=wallet_id,
+                ref_id=withdraw_id,
+                amount_cents=amount_cents,
+                details={"pix_key": pix_key, "fee_cents": fee_cents, "net_cents": net_cents},
+                now=ts,
+            )
+            self.db.conn.commit()
+            return {
+                "withdraw_id": withdraw_id,
+                "wallet_id": wallet_id,
+                "pix_key": pix_key,
+                "gross_cents": amount_cents,
+                "fee_cents": fee_cents,
+                "net_cents": net_cents,
+                "status": "SETTLED",
+            }
+
+    # ------------------------------------------------------------------
+    # 6. Consultas & Auditoria Global (Invariante de Custódia Zero-Sum)
+    # ------------------------------------------------------------------
+    def list_wallets(self) -> list[dict[str, Any]]:
+        with self.db._lock:
+            rows = self.db.conn.execute(
+                """
+                SELECT wallet_id, holder_name, role, status, active_device_id,
+                       active_cert_serial, server_balance_cents, quarantined_cents,
+                       quarantine_release_at, last_sync_at, created_at
+                FROM wallets ORDER BY created_at ASC
+                """
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_wallet(self, wallet_id: str) -> dict[str, Any]:
+        with self.db._lock:
+            row = self.db.conn.execute(
+                """
+                SELECT wallet_id, holder_name, role, status, active_device_id,
+                       active_cert_serial, active_public_key, server_balance_cents,
+                       quarantined_cents, quarantine_release_at, last_sync_at, created_at
+                FROM wallets WHERE wallet_id = ?
+                """,
+                (wallet_id,),
+            ).fetchone()
+            if row is None:
+                raise ProtocolError("Carteira não encontrada.")
+            return dict(row)
+
+    def get_audit_report(self) -> dict[str, Any]:
+        """Auditoria criptográfica completa + invariante de conservação monetária (Zero-Sum)."""
+        with self.db._lock:
+            chain_ok, total_events = self.db.verify_audit_ledger_integrity()
+            total_loads = self.db.conn.execute(
+                "SELECT COALESCE(SUM(amount_cents), 0) FROM pix_loads WHERE status = 'CONFIRMED'"
+            ).fetchone()[0]
+            total_withdrawals = self.db.conn.execute(
+                "SELECT COALESCE(SUM(gross_cents), 0) FROM pix_withdrawals WHERE status = 'SETTLED'"
+            ).fetchone()[0]
+            total_fees = self.db.conn.execute(
+                "SELECT COALESCE(SUM(fee_cents), 0) FROM pix_withdrawals WHERE status = 'SETTLED'"
+            ).fetchone()[0]
+            wallet_totals = self.db.conn.execute(
+                """
+                SELECT COALESCE(SUM(server_balance_cents), 0) AS active_sum,
+                       COALESCE(SUM(quarantined_cents), 0) AS quar_sum
+                FROM wallets
+                """
+            ).fetchone()
+            circulating_cents = int(wallet_totals["active_sum"]) + int(wallet_totals["quar_sum"])
+            expected_custody_cents = int(total_loads) - int(total_withdrawals)
+            custody_balanced = circulating_cents == expected_custody_cents
+
+            txs = [
+                dict(r)
+                for r in self.db.conn.execute(
+                    """
+                    SELECT tx_id, charge_id, sender_id, receiver_id, amount_cents,
+                           seq_counter, short_code, sender_synced, receiver_synced,
+                           status, tx_timestamp
+                    FROM settled_transactions ORDER BY first_seen_at DESC LIMIT 100
+                    """
+                ).fetchall()
+            ]
+            frauds = [
+                json.loads(r["proof_json"])
+                for r in self.db.conn.execute(
+                    "SELECT proof_json FROM fraud_proofs ORDER BY detected_at DESC"
+                ).fetchall()
+            ]
+            crl = self.get_latest_crl()
+            return {
+                "audit_chain_valid": chain_ok,
+                "audit_events_count": total_events,
+                "custody_invariant_valid": custody_balanced,
+                "total_pix_loads_cents": int(total_loads),
+                "total_pix_withdrawals_cents": int(total_withdrawals),
+                "total_offramp_fees_cents": int(total_fees),
+                "circulating_supply_cents": circulating_cents,
+                "expected_custody_cents": expected_custody_cents,
+                "crl_version": crl.crl_version,
+                "revoked_count": len(crl.revoked),
+                "fraud_proofs_count": len(frauds),
+                "fraud_proofs": frauds,
+                "settled_transactions": txs,
+            }

@@ -1,0 +1,235 @@
+"""Camada de persistência SQLite WAL + Ledger Mestre Append-Only Encadeado por Hash."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from ..core.crypto import advance_chain_hash, canonical_json, sha256_hex
+
+MASTER_GENESIS_HASH = sha256_hex(b"NXBR:v1:MASTER_AUDIT_GENESIS")
+
+
+class NxBrDatabase:
+    """Banco de dados transacional SQLite com WAL, Foreign Keys e trilha imutável."""
+
+    def __init__(self, db_path: str | Path = ":memory:") -> None:
+        self.db_path = str(db_path)
+        if self.db_path != ":memory:":
+            Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+        with self._lock:
+            self.conn.execute("PRAGMA foreign_keys = ON;")
+            if self.db_path != ":memory:":
+                self.conn.execute("PRAGMA journal_mode = WAL;")
+                self.conn.execute("PRAGMA synchronous = FULL;")
+            self._init_schema()
+
+    def _init_schema(self) -> None:
+        self.conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS ca_state (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                public_key_hex TEXT NOT NULL,
+                private_key_hex TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS wallets (
+                wallet_id TEXT PRIMARY KEY,
+                holder_name TEXT NOT NULL,
+                document_hash TEXT NOT NULL,
+                role TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'ACTIVE',
+                active_device_id TEXT NOT NULL UNIQUE,
+                active_cert_serial TEXT NOT NULL UNIQUE,
+                active_public_key TEXT NOT NULL UNIQUE,
+                recovery_secret_hash TEXT NOT NULL,
+                server_balance_cents INTEGER NOT NULL DEFAULT 0,
+                quarantined_cents INTEGER NOT NULL DEFAULT 0,
+                quarantine_release_at INTEGER NOT NULL DEFAULT 0,
+                last_sync_at INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS certificates (
+                cert_serial TEXT PRIMARY KEY,
+                wallet_id TEXT NOT NULL,
+                device_id TEXT NOT NULL,
+                public_key TEXT NOT NULL,
+                cert_json TEXT NOT NULL,
+                issued_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                revoked INTEGER NOT NULL DEFAULT 0,
+                revoked_at INTEGER,
+                revoke_reason TEXT,
+                FOREIGN KEY (wallet_id) REFERENCES wallets(wallet_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS crl_history (
+                crl_version INTEGER PRIMARY KEY,
+                crl_json TEXT NOT NULL,
+                issued_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS pix_loads (
+                load_id TEXT PRIMARY KEY,
+                pix_txid TEXT NOT NULL UNIQUE,
+                wallet_id TEXT NOT NULL,
+                amount_cents INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                pix_copy_paste TEXT NOT NULL,
+                voucher_json TEXT,
+                created_at INTEGER NOT NULL,
+                confirmed_at INTEGER,
+                FOREIGN KEY (wallet_id) REFERENCES wallets(wallet_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS pix_withdrawals (
+                withdraw_id TEXT PRIMARY KEY,
+                wallet_id TEXT NOT NULL,
+                pix_key TEXT NOT NULL,
+                gross_cents INTEGER NOT NULL,
+                fee_cents INTEGER NOT NULL,
+                net_cents INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                FOREIGN KEY (wallet_id) REFERENCES wallets(wallet_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS settled_transactions (
+                tx_id TEXT PRIMARY KEY,
+                charge_id TEXT NOT NULL,
+                sender_id TEXT NOT NULL,
+                receiver_id TEXT NOT NULL,
+                amount_cents INTEGER NOT NULL,
+                seq_counter INTEGER NOT NULL,
+                prev_tx_hash TEXT NOT NULL,
+                short_code TEXT NOT NULL,
+                tx_timestamp INTEGER NOT NULL,
+                token_json TEXT NOT NULL,
+                sender_synced INTEGER NOT NULL DEFAULT 0,
+                receiver_synced INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'SETTLED',
+                first_seen_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_tx_sender_seq
+                ON settled_transactions(sender_id, seq_counter);
+
+            CREATE TABLE IF NOT EXISTS used_sync_nonces (
+                sync_nonce TEXT PRIMARY KEY,
+                wallet_id TEXT NOT NULL,
+                used_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS fraud_proofs (
+                proof_id TEXT PRIMARY KEY,
+                fraud_type TEXT NOT NULL,
+                wallet_id TEXT NOT NULL,
+                device_id TEXT NOT NULL,
+                detected_at INTEGER NOT NULL,
+                proof_json TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS audit_ledger (
+                seq_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL,
+                wallet_id TEXT NOT NULL,
+                ref_id TEXT NOT NULL,
+                amount_cents INTEGER NOT NULL,
+                details_json TEXT NOT NULL,
+                prev_audit_hash TEXT NOT NULL,
+                audit_hash TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            """
+        )
+        self.conn.commit()
+
+    def append_audit(
+        self,
+        *,
+        event_type: str,
+        wallet_id: str,
+        ref_id: str,
+        amount_cents: int,
+        details: dict[str, Any],
+        now: int | None = None,
+    ) -> str:
+        """Adiciona registro imutável encadeado ao Ledger Mestre de Auditoria."""
+        ts = int(time.time()) if now is None else int(now)
+        row = self.conn.execute(
+            "SELECT audit_hash FROM audit_ledger ORDER BY seq_id DESC LIMIT 1"
+        ).fetchone()
+        prev_hash = row["audit_hash"] if row else MASTER_GENESIS_HASH
+        details_str = canonical_json(details).decode("utf-8")
+        event_material = canonical_json(
+            {
+                "event_type": event_type,
+                "wallet_id": wallet_id,
+                "ref_id": ref_id,
+                "amount_cents": amount_cents,
+                "details": details,
+                "created_at": ts,
+            }
+        )
+        ev_hash = sha256_hex(event_material)
+        audit_hash = advance_chain_hash(prev_hash, event_type, ev_hash)
+        self.conn.execute(
+            """
+            INSERT INTO audit_ledger
+                (event_type, wallet_id, ref_id, amount_cents, details_json, prev_audit_hash, audit_hash, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                event_type,
+                wallet_id,
+                ref_id,
+                amount_cents,
+                details_str,
+                prev_hash,
+                audit_hash,
+                ts,
+            ),
+        )
+        return audit_hash
+
+    def verify_audit_ledger_integrity(self) -> tuple[bool, int]:
+        """Recomputa toda a hash-chain de auditoria para garantir ausência de adulteração."""
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM audit_ledger ORDER BY seq_id ASC"
+            ).fetchall()
+            expected_prev = MASTER_GENESIS_HASH
+            for row in rows:
+                if row["prev_audit_hash"] != expected_prev:
+                    return False, len(rows)
+                details = json.loads(row["details_json"])
+                ev_hash = sha256_hex(
+                    canonical_json(
+                        {
+                            "event_type": row["event_type"],
+                            "wallet_id": row["wallet_id"],
+                            "ref_id": row["ref_id"],
+                            "amount_cents": row["amount_cents"],
+                            "details": details,
+                            "created_at": row["created_at"],
+                        }
+                    )
+                )
+                recomputed = advance_chain_hash(expected_prev, row["event_type"], ev_hash)
+                if recomputed != row["audit_hash"]:
+                    return False, len(rows)
+                expected_prev = recomputed
+            return True, len(rows)
+
+    def close(self) -> None:
+        with self._lock:
+            self.conn.close()

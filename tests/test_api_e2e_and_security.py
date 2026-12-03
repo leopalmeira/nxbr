@@ -1,0 +1,192 @@
+"""Testes de integração da API FastAPI, segurança HTTP, rate limiting e PWA estático."""
+
+from __future__ import annotations
+
+import secrets
+import time
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from nxbr.core.crypto import DOMAIN_API, KdfParams, generate_nonce_hex
+from nxbr.core.models import LoadVoucher, SignedCRL, WalletCertificate
+from nxbr.core.vault import EncryptedKeyVault
+from nxbr.core.wallet import OfflineWallet
+from nxbr.server.app import create_app
+
+FAST_TEST_KDF = KdfParams(time_cost=1, memory_cost=8192, parallelism=1, hash_len=32)
+
+
+def test_api_security_headers_and_pwa_assets(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "test.db")
+    client = TestClient(app)
+
+    resp = client.get("/api/v1/health")
+    assert resp.status_code == 200
+    assert resp.headers["X-Content-Type-Options"] == "nosniff"
+    assert resp.headers["X-Frame-Options"] == "DENY"
+    assert resp.headers["Referrer-Policy"] == "no-referrer"
+    assert "script-src 'self'" in resp.headers["Content-Security-Policy"]
+    assert "no-store" in resp.headers["Cache-Control"]
+
+    # PWA 100% self-hosted (zero CDN)
+    for asset in ("/", "/sw.js", "/static/styles.css", "/static/ed25519.js", "/static/qr.js", "/static/crypto-bridge.js", "/static/app.js"):
+        r = client.get(asset)
+        assert r.status_code == 200, f"Falha ao servir {asset}"
+
+
+def test_api_strict_validation_rejects_extra_fields_and_invalid_amounts(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "val.db")
+    client = TestClient(app)
+
+    # Campo extra injection rejeitado (extra="forbid")
+    r = client.post(
+        "/api/v1/wallets/register",
+        json={
+            "holder_name": "Teste",
+            "document": "12345678900",
+            "role": "CLIENT",
+            "device_id": "DEV-TEST-0001",
+            "public_key_hex": "a" * 64,
+            "is_admin": True,
+        },
+    )
+    assert r.status_code == 422
+
+    # Valor negativo ou float rejeitado
+    r2 = client.post(
+        "/api/v1/pix/load/create",
+        json={"wallet_id": "NXBR-USER-000001", "amount_cents": -500},
+    )
+    assert r2.status_code == 422
+
+
+def test_api_rate_limiting_enforced(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "rl.db", rate_limit_max=5)
+    client = TestClient(app)
+    for _ in range(5):
+        assert client.get("/api/v1/health").status_code == 200
+    blocked = client.get("/api/v1/health")
+    assert blocked.status_code == 429
+    assert "Retry-After" in blocked.headers
+
+
+def test_api_full_e2e_register_pix_offline_sync_and_signed_withdraw(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "e2e.db")
+    client = TestClient(app)
+
+    def reg_via_api(name: str, doc: str, role: str, pin: str) -> OfflineWallet:
+        prefix = {"CLIENT": "USER", "MERCHANT": "LOJA"}[role]
+        wid = f"NXBR-{prefix}-{secrets.token_hex(3).upper()}"
+        dev = f"DEV-{prefix}-{secrets.token_hex(6)}"
+        vault = EncryptedKeyVault.create(
+            wallet_id=wid, device_id=dev, pin=pin, kdf_params=FAST_TEST_KDF
+        )
+        res = client.post(
+            "/api/v1/wallets/register",
+            json={
+                "holder_name": name,
+                "document": doc,
+                "role": role,
+                "device_id": dev,
+                "public_key_hex": vault.public_key_hex,
+                "wallet_id": wid,
+            },
+        )
+        assert res.status_code == 201
+        body = res.json()
+        return OfflineWallet(
+            ca_public_key_hex=body["ca_public_key"],
+            certificate=WalletCertificate.model_validate(body["certificate"]),
+            crl=SignedCRL.model_validate(body["crl"]),
+            vault=vault,
+        )
+
+    joao = reg_via_api("João API", "11122233344", "CLIENT", "482917")
+    loja = reg_via_api("Loja API", "55566677000188", "MERCHANT", "739154")
+
+    # Carga Pix via API + verificação de SVG QR real gerado
+    pix = client.post(
+        "/api/v1/pix/load/create",
+        json={"wallet_id": joao.wallet_id, "amount_cents": 10_000},
+    )
+    assert pix.status_code == 201
+    assert "<svg" in pix.json()["qr_svg"]
+
+    conf = client.post(f"/api/v1/pix/load/{pix.json()['load_id']}/confirm")
+    assert conf.status_code == 200
+    joao.apply_load_voucher(LoadVoucher.model_validate(conf.json()["load_voucher"]))
+
+    # Pagamento 100% OFFLINE entre as instâncias
+    chg = loja.create_charge(5_000, "739154")
+    tok = joao.pay_charge(OfflineWallet.encode_charge_qr(chg), "482917")
+    loja.accept_payment(OfflineWallet.encode_payment_qr(tok))
+
+    # Sincronização via POST /api/v1/sync
+    sync_resp = client.post(
+        "/api/v1/sync",
+        json=loja.build_sync_envelope("739154").model_dump(),
+    )
+    assert sync_resp.status_code == 200
+    assert tok.tx_id in sync_resp.json()["confirmed_tx_ids"]
+
+    # Saque Pix Zero-Trust com assinatura adulterada -> HTTP 401!
+    ts = int(time.time())
+    nonce = generate_nonce_hex(16)
+    signable = {
+        "action": "PIX_WITHDRAW",
+        "wallet_id": loja.wallet_id,
+        "pix_key": "loja@pix.br",
+        "amount_cents": 5_000,
+        "request_nonce": nonce,
+        "timestamp": ts,
+    }
+    valid_sig = loja.vault.sign_with_pin("739154", DOMAIN_API, signable)
+
+    bad_wdw = client.post(
+        "/api/v1/pix/withdraw",
+        json={
+            "wallet_id": loja.wallet_id,
+            "pix_key": "atacante@pix.br",  # Chave Pix trocada -> assinatura inválida!
+            "amount_cents": 5_000,
+            "request_nonce": nonce,
+            "timestamp": ts,
+            "signature_hex": valid_sig,
+        },
+    )
+    assert bad_wdw.status_code == 401
+
+    # Saque Pix legítimo -> HTTP 200!
+    ok_wdw = client.post(
+        "/api/v1/pix/withdraw",
+        json={
+            "wallet_id": loja.wallet_id,
+            "pix_key": "loja@pix.br",
+            "amount_cents": 5_000,
+            "request_nonce": nonce,
+            "timestamp": ts,
+            "signature_hex": valid_sig,
+        },
+    )
+    assert ok_wdw.status_code == 200
+    assert ok_wdw.json()["net_cents"] == 4_971
+
+    # Replay do mesmo saque -> HTTP 409!
+    replay_wdw = client.post(
+        "/api/v1/pix/withdraw",
+        json={
+            "wallet_id": loja.wallet_id,
+            "pix_key": "loja@pix.br",
+            "amount_cents": 5_000,
+            "request_nonce": nonce,
+            "timestamp": ts,
+            "signature_hex": valid_sig,
+        },
+    )
+    assert replay_wdw.status_code == 409
+
+    # Auditoria final íntegra e balanceada
+    audit = client.get("/api/v1/audit")
+    assert audit.status_code == 200
+    assert audit.json()["audit_chain_valid"] is True
+    assert audit.json()["custody_invariant_valid"] is True
