@@ -17,10 +17,19 @@ from nxbr.server.app import create_app  # noqa: E402
 
 
 def main() -> None:
-    host = os.environ.get("NXBR_HOST", "127.0.0.1")
-    port = int(os.environ.get("NXBR_PORT", "8000"))
+    is_cloud = bool(os.environ.get("PORT") or os.environ.get("RENDER"))
+    default_host = "0.0.0.0" if is_cloud else "127.0.0.1"
+    host = os.environ.get("NXBR_HOST", default_host)
+    port = int(os.environ.get("PORT") or os.environ.get("NXBR_PORT") or "8000")
     app = create_app()
-    uvicorn.run(app, host=host, port=port, log_level="info")
+    uvicorn.run(
+        app,
+        host=host,
+        port=port,
+        log_level="info",
+        proxy_headers=True,
+        forwarded_allow_ips="*",
+    )
 
 
 if __name__ == "__main__":
