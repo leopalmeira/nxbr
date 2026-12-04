@@ -276,6 +276,26 @@ class NxBrServerService:
                 "pix_copy_paste": pix_copy_paste,
             }
 
+    def get_pix_load_status(self, load_id: str) -> dict[str, Any]:
+        with self.db._lock:
+            row = self.db.conn.execute(
+                "SELECT load_id, pix_txid, wallet_id, amount_cents, status, pix_copy_paste, voucher_json, created_at, confirmed_at FROM pix_loads WHERE load_id = ?",
+                (load_id,),
+            ).fetchone()
+            if row is None:
+                raise ProtocolError("Cobrança Pix não encontrada.")
+            return {
+                "load_id": row["load_id"],
+                "pix_txid": row["pix_txid"],
+                "wallet_id": row["wallet_id"],
+                "amount_cents": row["amount_cents"],
+                "status": row["status"],
+                "pix_copy_paste": row["pix_copy_paste"],
+                "load_voucher": json.loads(row["voucher_json"]) if row["voucher_json"] else None,
+                "created_at": row["created_at"],
+                "confirmed_at": row["confirmed_at"],
+            }
+
     def confirm_pix_load(self, load_id: str, *, now: int | None = None) -> LoadVoucher:
         ts = int(time.time()) if now is None else int(now)
         with self.db._lock:
