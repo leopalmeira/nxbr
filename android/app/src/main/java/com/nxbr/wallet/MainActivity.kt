@@ -8,6 +8,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
@@ -27,10 +28,16 @@ class MainActivity : Activity() {
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = false
         webView.webChromeClient = WebChromeClient()
-        webView.webViewClient = WebViewClient()
+        val url = BuildConfig.NXBR_WEB_URL.trim()
+        val trustedHost = runCatching { android.net.Uri.parse(url).host }.getOrNull()
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val target = request?.url ?: return true
+                return target.scheme != "https" || target.host != trustedHost
+            }
+        }
         webView.addJavascriptInterface(NxBrNfcJavascriptBridge(), "NxBrNfcNative")
         setContentView(webView)
-        val url = BuildConfig.NXBR_WEB_URL.trim()
         if (url.startsWith("https://")) webView.loadUrl(url) else webView.loadData(
             "<html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='font:16px sans-serif;padding:24px'><h2>NxBr Android</h2><p>Configure nxbrWebUrl com a URL HTTPS da aplicação NxBr ao compilar. Depois de abrir uma vez online, o shell PWA poderá ser usado offline.</p></body></html>",
             "text/html", "UTF-8"
