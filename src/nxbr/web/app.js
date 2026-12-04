@@ -51,6 +51,24 @@
     return cents;
   }
 
+  async function readNfcToken(kind) {
+    if (!window.NxBrNfc || !window.NxBrNfc.available) {
+      throw new Error("NFC entre celulares exige o aplicativo Android NxBr e aparelhos compatíveis. Use o QR Code como alternativa offline.");
+    }
+    const envelope = await window.NxBrNfc.read(kind);
+    if (!envelope || envelope.version !== 1 || envelope.kind !== kind || !envelope.token) {
+      throw new Error("Pacote NFC inválido ou incompatível com o protocolo NxBr.");
+    }
+    return envelope.token;
+  }
+
+  function publishNfcToken(kind, token) {
+    if (!window.NxBrNfc || !window.NxBrNfc.available) {
+      throw new Error("NFC entre celulares não está disponível neste ambiente. Use o QR Code offline.");
+    }
+    window.NxBrNfc.publish(kind, { version: 1, kind, token });
+  }
+
   function formatTime(tsSec) {
     return new Date(tsSec * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   }
@@ -383,6 +401,13 @@
       el.querySelector('[data-act="go-charge"]').onclick = () => setScreen(slot, "charge-amount", { amount: "" });
       el.querySelector('[data-act="go-pay"]').onclick = () => setScreen(slot, "pay-input", { code: "" });
       el.querySelector('[data-act="go-receive"]').onclick = () => setScreen(slot, "receive-input", { code: "" });
+      const publishChargeNfc = el.querySelector('[data-act="publish-charge-nfc"]');
+      if (publishChargeNfc) publishChargeNfc.onclick = () => {
+        try {
+          publishNfcToken("CHARGE", token);
+          publishChargeNfc.textContent = "Cobrança disponível — aproxime o celular pagador";
+        } catch (err) { alert(err.message); }
+      };
       el.querySelector('[data-act="go-pix-load"]').onclick = () => setScreen(slot, "pix-load", { amount: "100,00" });
       el.querySelector('[data-act="go-sync"]').onclick = () => setScreen(slot, "pin", { action: "sync", pin: "" });
       const wBtn = el.querySelector('[data-act="go-withdraw"]');
@@ -465,6 +490,7 @@
           </div>
           <div style="font-size:0.74rem;color:#64748b;margin-top:0.35rem;">Assinatura Ed25519 ativa · Válido por 5 min</div>
         </div>
+        ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="publish-charge-nfc">Disponibilizar cobrança por NFC</button>' : '<div class="nxbr-pix-status">NFC entre celulares disponível no aplicativo Android NxBr compatível. Sem NFC, use o QR Code — também funciona offline.</div>'}
         <button class="cta-btn" type="button" data-act="go-receive">Cliente pagou? Confirmar Recebimento</button>
         <button class="cta-secondary" type="button" data-act="new-charge">Gerar outra cobrança</button>
       `;
@@ -496,6 +522,7 @@
         <div class="camera-box">
           <video id="cam-video-${slot.id}" class="camera-video" playsinline muted></video>
           <button class="cta-btn" type="button" data-act="start-scan" style="margin-bottom:0.45rem;">📷 Escanear QR Code</button>
+          ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="read-charge-nfc" style="margin-top:0.2rem;">Aproximar para ler cobrança por NFC</button>' : ''}
           ${
             otherChargeAvailable
               ? `<button class="cta-secondary" type="button" data-act="scan-nearby" style="margin-top:0.2rem;border-color:#10b981;color:#34d399;">
@@ -510,7 +537,7 @@
 
         <div class="code-entry-box">
           <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave de 8 caracteres</div>
-          <div class="nxbr-pix-status">Em dois celulares separados e sem internet, a chave precisa ser transmitida por Bluetooth/NFC nativo. Nesta versão PWA, use o QR Code para transferir o token completo; o pareamento por rádio ainda não está integrado.</div>
+          <div class="nxbr-pix-status">Digite a chave de 8 caracteres quando o comprovante estiver disponível por um canal compatível. Para dois celulares offline, use NFC no aplicativo Android NxBr ou escaneie o QR Code.</div>
           <input id="pay-code-${slot.id}" class="code-entry-input" type="text" placeholder="XXXX-XXXX" value="${escapeHtml(slot.data.code || "")}" autocomplete="off" />
           <button class="cta-btn" type="button" data-act="continue-code">Continuar</button>
         </div>
@@ -525,8 +552,15 @@
           const preview = wallet.inspectCharge(rawVal);
           setScreen(slot, "pay-confirm", { preview });
         } catch (err) {
-          setScreen(slot, "pay-input", { code: rawVal, error: err.message });
+          setScreen(slot, "pay-input", { code: typeof rawVal === "string" ? rawVal : "", error: err.message });
         }
+      };
+      const readChargeNfc = el.querySelector('[data-act="read-charge-nfc"]');
+      if (readChargeNfc) readChargeNfc.onclick = async () => {
+        readChargeNfc.disabled = true;
+        readChargeNfc.textContent = "Aproxime os celulares...";
+        try { proceedWithInput(await readNfcToken("CHARGE")); }
+        catch (err) { setScreen(slot, "pay-input", { code: inp.value, error: err.message }); }
       };
 
       el.querySelector('[data-act="continue-code"]').onclick = () => proceedWithInput(inp.value);
@@ -687,6 +721,7 @@
           <div class="qr-amount-big">${formatBRL(token.amount_cents)}</div>
           <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:0.55rem;">Mostre este QR Code ao recebedor para validar offline:</div>
           <div class="qr-white-frame">${QR.renderSvg(qr)}</div>
+          ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="publish-payment-nfc">Disponibilizar comprovante por NFC</button>' : ''}
           <div class="key-label">Chave de Confirmação</div>
           <div class="random-key-box pay">
             <span class="random-key-text">${escapeHtml(token.short_code)}</span>
@@ -698,6 +733,13 @@
 
       el.querySelector('[data-act="home"]').onclick = () => setScreen(slot, "home");
       el.querySelector('[data-act="done"]').onclick = () => setScreen(slot, "home");
+      const publishPaymentNfc = el.querySelector('[data-act="publish-payment-nfc"]');
+      if (publishPaymentNfc) publishPaymentNfc.onclick = () => {
+        try {
+          publishNfcToken("PAYMENT", token);
+          publishPaymentNfc.textContent = "Comprovante disponível — aproxime o celular recebedor";
+        } catch (err) { alert(err.message); }
+      };
       const copyBtn = el.querySelector('[data-act="copy-key"]');
       copyBtn.onclick = () => {
         navigator.clipboard?.writeText(token.short_code);
@@ -722,6 +764,7 @@
         <div class="camera-box">
           <video id="cam-video-${slot.id}" class="camera-video" playsinline muted></video>
           <button class="cta-btn" type="button" data-act="start-scan" style="margin-bottom:0.45rem;">📷 Escanear QR do Pagador</button>
+          ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="read-payment-nfc" style="margin-top:0.2rem;">Aproximar para receber por NFC</button>' : ''}
           ${
             hasNearbyPay
               ? `<button class="cta-secondary" type="button" data-act="scan-nearby" style="margin-top:0.2rem;border-color:#10b981;color:#34d399;">
@@ -736,7 +779,7 @@
 
         <div class="code-entry-box">
           <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave de confirmação de 8 caracteres</div>
-          <div class="nxbr-pix-status">Em celulares diferentes, a chave exige transferência do comprovante pelo canal local entre aparelhos. Nesta versão PWA, o caminho offline entre dois celulares é a leitura do QR Code.</div>
+          <div class="nxbr-pix-status">A chave de 8 caracteres identifica o pagamento. A validação exige o comprovante assinado completo, recebido por NFC no Android compatível ou pelo QR Code offline.</div>
           <input id="rec-code-${slot.id}" class="code-entry-input" type="text" placeholder="XXXX-XXXX" value="${escapeHtml(slot.data.code || "")}" autocomplete="off" />
           <button class="cta-btn" type="button" data-act="validate-pay">Validar e Receber</button>
         </div>
@@ -756,10 +799,17 @@
             subtitle: `De: ${paid.sender_cert.holder_name} · Saldo já disponível para usar offline!`
           });
         } catch (err) {
-          setScreen(slot, "receive-input", { code: rawVal, error: err.message });
+          setScreen(slot, "receive-input", { code: typeof rawVal === "string" ? rawVal : "", error: err.message });
         }
       };
 
+      const readPaymentNfc = el.querySelector('[data-act="read-payment-nfc"]');
+      if (readPaymentNfc) readPaymentNfc.onclick = async () => {
+        readPaymentNfc.disabled = true;
+        readPaymentNfc.textContent = "Aproxime os celulares...";
+        try { await acceptInput(await readNfcToken("PAYMENT")); }
+        catch (err) { setScreen(slot, "receive-input", { code: inp.value, error: err.message }); }
+      };
       el.querySelector('[data-act="validate-pay"]').onclick = () => acceptInput(inp.value);
       inp.addEventListener("keydown", (e) => {
         if (e.key === "Enter") acceptInput(inp.value);
