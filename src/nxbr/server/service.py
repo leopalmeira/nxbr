@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 import json
+import os
 import secrets
 import time
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from typing import Any
 
 from ..core.crypto import (
@@ -54,22 +58,70 @@ class NxBrServerService:
         self.ca = self._load_or_init_ca(ca)
         self._ensure_initial_crl()
 
+    @staticmethod
+    def _ca_encryption_key() -> bytes | None:
+        raw = os.environ.get("NXBR_CA_ENCRYPTION_KEY", "").strip()
+        if not raw:
+            return None
+        try:
+            key = bytes.fromhex(raw)
+        except ValueError as exc:
+            raise RuntimeError("NXBR_CA_ENCRYPTION_KEY deve ser uma chave hexadecimal de 64 caracteres.") from exc
+        if len(key) != 32:
+            raise RuntimeError("NXBR_CA_ENCRYPTION_KEY deve conter exatamente 32 bytes (64 caracteres hex).")
+        return key
+
+    @classmethod
+    def _seal_ca_key(cls, private_key: bytes, key: bytes) -> str:
+        nonce = secrets.token_bytes(12)
+        ciphertext = AESGCM(key).encrypt(nonce, private_key, b"NXBR:ROOT_CA:V1")
+        return "enc:v1:" + base64.urlsafe_b64encode(nonce + ciphertext).decode("ascii")
+
+    @classmethod
+    def _unseal_ca_key(cls, stored: str, key: bytes) -> bytes:
+        try:
+            payload = base64.urlsafe_b64decode(stored.removeprefix("enc:v1:"))
+            return AESGCM(key).decrypt(payload[:12], payload[12:], b"NXBR:ROOT_CA:V1")
+        except Exception as exc:
+            raise RuntimeError("Não foi possível abrir a chave Root CA. Verifique NXBR_CA_ENCRYPTION_KEY; inicialização bloqueada.") from exc
+
     def _load_or_init_ca(self, ca: RootCA | None) -> RootCA:
+        encryption_key = self._ca_encryption_key()
+        persistent = self.db.db_path != ":memory:"
+        if persistent and encryption_key is None:
+            raise RuntimeError(
+                "Banco persistente bloqueado: configure NXBR_CA_ENCRYPTION_KEY (32 bytes em hexadecimal). "
+                "A chave privada Root CA não será gravada em texto puro."
+            )
         with self.db._lock:
             row = self.db.conn.execute("SELECT * FROM ca_state WHERE id = 1").fetchone()
             if row is not None and ca is None:
-                return RootCA(bytes.fromhex(row["private_key_hex"]))
+                stored = row["private_key_hex"]
+                if stored.startswith("enc:v1:"):
+                    if encryption_key is None:
+                        raise RuntimeError("NXBR_CA_ENCRYPTION_KEY é obrigatória para abrir a Root CA.")
+                    private_key = self._unseal_ca_key(stored, encryption_key)
+                else:
+                    # Migra o formato legado em texto puro assim que a chave de proteção for configurada.
+                    private_key = bytes.fromhex(stored)
+                    if encryption_key is not None:
+                        self.db.conn.execute(
+                            "UPDATE ca_state SET private_key_hex = ? WHERE id = 1",
+                            (self._seal_ca_key(private_key, encryption_key),),
+                        )
+                        self.db.conn.commit()
+                return RootCA(private_key)
             instance = ca or RootCA()
-            if row is None:
-                self.db.conn.execute(
-                    "INSERT INTO ca_state (id, public_key_hex, private_key_hex, created_at) VALUES (1, ?, ?, ?)",
-                    (
-                        instance.public_key_hex,
-                        instance.private_key_hex_for_sealed_storage,
-                        int(time.time()),
-                    ),
-                )
-                self.db.conn.commit()
+            stored_key = (
+                self._seal_ca_key(bytes.fromhex(instance.private_key_hex_for_sealed_storage), encryption_key)
+                if encryption_key is not None
+                else instance.private_key_hex_for_sealed_storage
+            )
+            self.db.conn.execute(
+                "INSERT OR REPLACE INTO ca_state (id, public_key_hex, private_key_hex, created_at) VALUES (1, ?, ?, ?)",
+                (instance.public_key_hex, stored_key, int(time.time())),
+            )
+            self.db.conn.commit()
             return instance
 
     def _ensure_initial_crl(self) -> None:
