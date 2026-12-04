@@ -61,3 +61,13 @@ IndexedDB não oferece âncora monotônica de hardware. A detecção forte de ro
 - A tarifa própria da NxBr para saques Pix foi removida: `fee_cents=0` e o valor líquido da resposta é igual ao valor solicitado.
 - Transferências entre carteiras NxBr (P2P/P2B), inclusive offline, não cobram tarifa da plataforma.
 - Eventuais custos do provedor externo no recebimento ou envio de Pix tradicional são custos contratuais do PSP, não tarifas NxBr. A promessa de custo zero no Pix de entrada/saída depende de um contrato que efetivamente ofereça essa condição.
+
+## Transporte offline entre aparelhos: NFC e QR Code
+
+- O Android usa NFC ponto a ponto por **Host Card Emulation (HCE) + ISO-DEP**, sem Bluetooth e sem depender da internet para transportar os pacotes.
+- A cobrança assinada é publicada pelo aparelho cobrador; o pagador aproxima o aparelho, lê o token completo, valida a assinatura e confere nome/valor antes do PIN.
+- Depois do débito local, o pagador publica o comprovante assinado; o cobrador aproxima novamente, lê e valida o token antes de creditar o saldo local.
+- O código de oito caracteres identifica a cobrança ou o comprovante, mas não contém os dados criptográficos completos. A comunicação NFC transfere o envelope assinado integral.
+- O QR Code permanece como alternativa offline para aparelhos sem NFC/HCE compatível. A PWA no navegador, isoladamente, não faz NFC direto entre dois telefones; esse recurso requer o wrapper Android nativo.
+- O transporte não transforma uma operação em liquidada antes da validação do recebedor. Os dois lados mantêm registros pendentes para sincronização e conciliação posteriores.
+- NFC/HCE depende de suporte do fabricante e precisa de testes físicos em aparelhos reais. Não declarar a função homologada antes desses testes.
