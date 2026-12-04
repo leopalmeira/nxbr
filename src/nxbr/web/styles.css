@@ -1003,3 +1003,28 @@ body.nxbr-locked .shell-bar,body.nxbr-locked .app-toolbar,body.nxbr-locked #offl
 
 
 .sandbox-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.35rem .8rem;padding:.65rem 1rem;background:#3b1d1d;border-bottom:1px solid #7f1d1d;color:#fecaca;text-align:center;font-size:.78rem}.sandbox-banner strong{font-weight:900;letter-spacing:.04em}.sandbox-banner span{color:#fee2e2}
+
+
+/* NXBR premium banking experience */
+:root{--bg:#07111f;--surface:#101d2d;--surface-2:#17283a;--border:#26394d;--primary:#21c995;--primary-dark:#0b9e78;--accent:#54c9e8}
+body{background:radial-gradient(ellipse at 50% -15%,rgba(20,174,132,.18),transparent 48%),#07111f;letter-spacing:-.01em}
+body.nxbr-locked .sandbox-banner{display:none!important}
+body.nxbr-locked .main-wrap{min-height:100svh;display:flex;align-items:center;justify-content:center;padding:clamp(16px,4vw,42px)}
+.nxbr-splash{width:min(100%,520px);margin:0 auto;padding:clamp(24px,6vw,42px);border:1px solid rgba(82,211,177,.22);border-radius:30px;background:linear-gradient(155deg,rgba(19,39,55,.98),rgba(7,17,31,.99) 72%);box-shadow:0 32px 90px rgba(0,0,0,.42),inset 0 1px rgba(255,255,255,.04)}
+.nxbr-splash-brand{font-size:.7rem;letter-spacing:.2em;color:#b4c9d8}
+.nxbr-splash-logo{width:54px;height:54px;border-radius:17px;font-size:1.12rem}
+.nxbr-splash h1{font-size:clamp(2.25rem,9vw,3.35rem);line-height:1.02;margin:2.1rem 0 .85rem}
+.nxbr-splash-copy{font-size:1rem;line-height:1.7;color:#b0c1cf;max-width:390px}
+.nxbr-auth-card{border:0;background:transparent;padding:0;margin-top:1.5rem}
+.nxbr-auth-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;background:transparent;padding:0;margin-bottom:1.4rem}
+.nxbr-auth-tab{min-height:54px;border:1px solid #385268;border-radius:15px;background:#142638;color:#d5e4ed;font-size:.82rem;letter-spacing:.06em}
+.nxbr-auth-tab.active{background:linear-gradient(135deg,#24d3a0,#0aa77d);border-color:transparent;color:#05271f;box-shadow:0 10px 26px rgba(16,185,129,.2)}
+.nxbr-auth-panel label{font-size:.8rem;color:#c5d5df}
+.nxbr-auth-panel .code-entry-input{min-height:52px;border:1px solid #30475c;background:#0a1725;border-radius:13px;font-size:1rem;letter-spacing:.02em}
+.nxbr-auth-panel .code-entry-input:focus{border-color:#21c995;box-shadow:0 0 0 3px rgba(33,201,149,.12)}
+.nxbr-auth-panel .cta-btn{min-height:54px;border-radius:15px;font-size:.95rem;letter-spacing:.04em}
+.nxbr-auth-note{color:#8fa5b6;font-size:.76rem}
+.nxbr-recover-link{display:block;margin:12px auto 0;border:0;background:transparent;color:#70d9bb;font:inherit;font-size:.78rem;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.nxbr-splash-foot{border-top:1px solid rgba(148,163,184,.12);padding-top:16px;margin-top:22px;font-size:.58rem;color:#8298aa}
+.error-toast{border-radius:14px}
+@media(max-width:520px){body.nxbr-locked .main-wrap{padding:12px;align-items:center}.nxbr-splash{padding:25px 20px;border-radius:25px}.nxbr-splash h1{margin-top:1.7rem}}
