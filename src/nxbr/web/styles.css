@@ -1000,3 +1000,6 @@ body.nxbr-locked .shell-bar,body.nxbr-locked .app-toolbar,body.nxbr-locked #offl
 /* Theft recovery and session-lock controls */
 #btn-lock-wallet{border-color:rgba(248,113,113,.45);color:#fecaca}
 .nxbr-auth-tab{font-size:clamp(.68rem,2.4vw,.82rem);min-width:0}
+
+
+.sandbox-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.35rem .8rem;padding:.65rem 1rem;background:#3b1d1d;border-bottom:1px solid #7f1d1d;color:#fecaca;text-align:center;font-size:.78rem}.sandbox-banner strong{font-weight:900;letter-spacing:.04em}.sandbox-banner span{color:#fee2e2}
