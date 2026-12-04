@@ -219,6 +219,7 @@ def create_app(
             "wallet_id": res["wallet_id"],
             "revoked_cert_serial": res["revoked_cert_serial"],
             "new_certificate": res["new_certificate"].model_dump(),
+            "new_recovery_code": res["new_recovery_code"],
             "crl": res["crl"].model_dump(),
             "quarantined_cents": res["quarantined_cents"],
             "quarantine_release_at": res["quarantine_release_at"],
