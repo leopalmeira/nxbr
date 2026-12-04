@@ -29,6 +29,6 @@ O APK fica em `app/build/outputs/apk/debug/app-debug.apk`.
 ## Limites
 - O transporte NFC usa sessões curtas de leitura e apresentação HCE. A interface faz duas aproximações: uma para a cobrança e outra para o comprovante.
 - O wrapper carrega a aplicação web hospedada. Configure a URL HTTPS real antes de compilar.
-- O projeto ainda precisa ser compilado no ambiente Android, instalado e testado fisicamente em pares de aparelhos com NFC/HCE. Não declarar homologado sem esses testes.
+- O CI compila o APK de depuração e publica o artefato para testes. Ainda é necessário instalá-lo e testar fisicamente em pares de aparelhos com NFC/HCE. Não declarar homologado sem esses testes.
 - NFC não cria lastro nem elimina gasto duplo por si só. A segurança financeira continua dependendo das assinaturas, dos limites offline, da proteção contra replay/rollback e da conciliação.
 - O fluxo só considera o pagamento recebido depois que o recebedor lê e valida o comprovante.
