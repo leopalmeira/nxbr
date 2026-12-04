@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+import pytest
 
 from nxbr.core.crypto import DOMAIN_API, KdfParams, generate_nonce_hex
 from nxbr.core.models import LoadVoucher, SignedCRL, WalletCertificate
@@ -15,6 +16,13 @@ from nxbr.core.wallet import OfflineWallet
 from nxbr.server.app import create_app
 
 FAST_TEST_KDF = KdfParams(time_cost=1, memory_cost=8192, parallelism=1, hash_len=32)
+
+
+@pytest.fixture(autouse=True)
+def configure_test_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Explicit test-only keys and sandbox mode; production defaults remain fail-closed.
+    monkeypatch.setenv("NXBR_CA_ENCRYPTION_KEY", "11" * 32)
+    monkeypatch.setenv("NXBR_ENABLE_SANDBOX_PIX", "true")
 
 
 def test_api_security_headers_and_pwa_assets(tmp_path: Path) -> None:
@@ -30,7 +38,7 @@ def test_api_security_headers_and_pwa_assets(tmp_path: Path) -> None:
     assert "no-store" in resp.headers["Cache-Control"]
 
     # PWA 100% self-hosted (zero CDN)
-    for asset in ("/", "/sw.js", "/static/styles.css", "/static/ed25519.js", "/static/qr.js", "/static/crypto-bridge.js", "/static/app.js"):
+    for asset in ("/", "/sw.js", "/static/styles.css", "/static/ed25519.js", "/static/qr.js", "/static/crypto-bridge.js", "/static/wallet-store.js", "/static/app.js"):
         r = client.get(asset)
         assert r.status_code == 200, f"Falha ao servir {asset}"
 
@@ -112,6 +120,9 @@ def test_api_full_e2e_register_pix_offline_sync_and_signed_withdraw(tmp_path: Pa
     )
     assert pix.status_code == 201
     assert "<svg" in pix.json()["qr_svg"]
+    status = client.get(f"/api/v1/pix/load/{pix.json()['load_id']}")
+    assert status.status_code == 200
+    assert status.json()["status"] == "PENDING_PIX"
 
     conf = client.post(f"/api/v1/pix/load/{pix.json()['load_id']}/confirm")
     assert conf.status_code == 200
