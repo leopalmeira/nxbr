@@ -525,6 +525,13 @@
       }
     }
 
+    async unlockSession(pin) {
+      const privateBytes = await decryptPrivateKey(pin, this.vaultBlob, this.walletId, this.deviceId);
+      volatileChargeSigners.set(this, new Uint8Array(privateBytes));
+      privateBytes.fill(0);
+      return true;
+    }
+
     async verifyPinAttempt(pin) {
       return this._signWithPin(pin, DOMAINS.API, { check: "PIN_VERIFY" });
     }
