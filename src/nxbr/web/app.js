@@ -191,7 +191,7 @@
         const deviceId = "DEV-" + Ed.bytesToHex(Ed.randomBytes(12));
         const result = await apiFetch("/api/v1/security/report-theft", { method: "POST", body: JSON.stringify({ wallet_id: walletId, recovery_code: recoveryCode, new_device_id: deviceId, new_public_key_hex: Ed.bytesToHex(kp.publicKey), reason: "THEFT" }) });
         const ca = await apiFetch("/api/v1/ca");
-        const wallet = await Crypto.BrowserOfflineWallet.create({ caPublicKey: ca.ca_public_key, certificate: result.new_certificate, crl: result.crl, privateKeyBytes: kp.privateKey, pin, recoveryCode });
+        const wallet = await Crypto.BrowserOfflineWallet.create({ caPublicKey: ca.ca_public_key, certificate: result.new_certificate, crl: result.crl, privateKeyBytes: kp.privateKey, pin, recoveryCode: result.new_recovery_code });
         kp.privateKey.fill(0); kp = null;
         const storage = await window.NxBrWalletStore.createContext(pin);
         Object.defineProperty(wallet, "__nxbrStorageKey", { value: storage.key });
