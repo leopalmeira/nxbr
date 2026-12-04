@@ -730,40 +730,17 @@
     // ===================== 9. DEPOSITAR PIX (ONLINE) =====================
     if (slot.screen === "pix-load") {
       el.innerHTML = `
-        <div class="screen-nav">
-          <button class="back-btn" type="button" data-act="back">← Voltar</button>
-          <span class="screen-title">Depositar via Pix</span>
-        </div>
-        ${errHtml}
+        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Adicionar saldo</span></div>
         <div class="amount-stage">
-          <div class="amount-prompt">Quanto deseja adicionar à carteira?</div>
-          <div class="currency-box">
-            <span class="currency-prefix">R$</span>
-            <input id="pix-val-${slot.id}" class="currency-input" type="text" inputmode="decimal" value="${escapeHtml(slot.data.amount || "100,00")}" />
-          </div>
-          <button class="cta-btn" type="button" data-act="confirm-pix">Confirmar Carga Pix (Sandbox)</button>
-        </div>
-      `;
-      const inp = el.querySelector(`#pix-val-${slot.id}`);
+          <div class="amount-prompt">Adicione saldo à sua carteira NxBr</div>
+          <div class="currency-box"><span class="currency-prefix">R$</span><input id="pix-val-${slot.id}" class="currency-input" type="text" inputmode="decimal" value="${escapeHtml(slot.data.amount || "50,00")}" /></div>
+          <div class="nxbr-pix-status">A carteira já está pronta para receber saldo. O crédito só será liberado depois que um provedor Pix real confirmar o pagamento e emitir a confirmação assinada.</div>
+          <div class="nxbr-pix-status">A integração com o provedor Pix ainda não foi configurada neste ambiente. Nenhum valor será creditado por simulação.</div>
+          <button class="cta-btn" type="button" disabled title="Aguardando integração do provedor Pix">Adicionar saldo via Pix — indisponível</button>
+          <button class="mini-btn" style="width:100%;margin-top:.8rem;" type="button" data-act="continue-empty">Continuar sem saldo</button>
+        </div>`;
       el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
-      el.querySelector('[data-act="confirm-pix"]').onclick = async () => {
-        try {
-          const cents = parseReaisToCents(inp.value);
-          const created = await apiFetch("/api/v1/pix/load/create", {
-            method: "POST",
-            body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: cents })
-          });
-          const conf = await apiFetch(`/api/v1/pix/load/${created.load_id}/confirm`, { method: "POST" });
-          wallet.applyLoadVoucher(conf.load_voucher);
-          setScreen(slot, "success", {
-            title: "Carga Pix Confirmada!",
-            amount: `+ ${formatBRL(cents)}`,
-            subtitle: "Crédito assinado pela Root CA e liberado para uso offline."
-          });
-        } catch (err) {
-          setScreen(slot, "pix-load", { amount: inp.value, error: err.message });
-        }
-      };
+      el.querySelector('[data-act="continue-empty"]').onclick = () => setScreen(slot, "home");
       return;
     }
 
