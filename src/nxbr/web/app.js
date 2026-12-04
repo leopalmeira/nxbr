@@ -170,11 +170,10 @@
         state.caPublicKey = reg.ca_public_key; state.latestCrl = reg.crl;
         state.wallets = { current: { wallet, demoPin: null } };
         state.slots = [{ id: "slotA", walletKey: "current", screen: "pix-load", data: { amount: "50,00" }, hideBalance: false }];
-        state.layoutMode = "single"; renderStage();
+        state.layoutMode = "single"; renderStage(); resetInactivityLock();
         alert("Carteira criada. Guarde seu código de recuperação em local seguro: " + reg.recovery_code);
       } catch (e) { showWalletGate(e.message); }
     };
-  }
 
     const recover = document.getElementById("nxbr-recover");
     if (recover) recover.onclick = async () => {
