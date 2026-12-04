@@ -95,7 +95,9 @@ class NxBrServerService:
             )
         with self.db._lock:
             row = self.db.conn.execute("SELECT * FROM ca_state WHERE id = 1").fetchone()
-            if row is not None and ca is None:
+            if row is not None:
+                if ca is not None:
+                    return ca
                 stored = row["private_key_hex"]
                 if stored.startswith("enc:v1:"):
                     if encryption_key is None:
