@@ -96,7 +96,7 @@
     const stage = document.getElementById("phones-stage");
     let saved = [];
     try { saved = await window.NxBrWalletStore.listWallets(); } catch (e) { message = e.message; }
-    const walletOptions = saved.map(w => '<option value="' + escapeHtml(w.walletId) + '">' + escapeHtml(w.holderName) + ' · ' + escapeHtml(w.walletId) + '</option>').join("");
+    const walletOptions = saved.map(w => '<option value="' + escapeHtml(w.walletId) + '">' + 'Carteira local · ' + escapeHtml(w.walletId) + '</option>').join("");
     stage.innerHTML = `
       <section class="nxbr-splash">
         <div class="nxbr-splash-brand"><div class="nxbr-splash-logo">NxBr</div><span>CARTEIRA DIGITAL</span></div>
