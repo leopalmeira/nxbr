@@ -143,7 +143,7 @@
         state.caPublicKey = wallet.caPublicKey; state.latestCrl = wallet.crl;
         state.wallets = { current: { wallet, demoPin: null } };
         state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
-        state.layoutMode = "single"; renderStage();
+        state.layoutMode = "single"; renderStage(); resetInactivityLock();
       } catch (e) { showWalletGate(e.message); }
     };
     const create = document.getElementById("nxbr-create");
@@ -1115,6 +1115,7 @@
     try {
       for (const entry of Object.values(state.wallets)) {
         if (entry.wallet.__nxbrStorageKey) await window.NxBrWalletStore.saveWallet(entry.wallet, entry.wallet.__nxbrStorageKey);
+        if (typeof entry.wallet.lockSession === "function") entry.wallet.lockSession();
       }
     } catch (e) {
       alert("Não foi possível salvar a carteira antes do bloqueio: " + e.message);
