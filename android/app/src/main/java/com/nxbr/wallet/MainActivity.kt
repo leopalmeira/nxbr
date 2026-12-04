@@ -1,11 +1,14 @@
 package com.nxbr.wallet
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.tech.IsoDep
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.PermissionRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
@@ -17,6 +20,8 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var nfcAdapter: NfcAdapter? = null
+    private var trustedWebHost: String? = null
+    private var pendingCameraPermission: PermissionRequest? = null
     private val io = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,9 +32,24 @@ class MainActivity : Activity() {
         webView.settings.domStorageEnabled = true
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = false
-        webView.webChromeClient = WebChromeClient()
         val url = BuildConfig.NXBR_WEB_URL.trim()
-        val trustedHost = runCatching { android.net.Uri.parse(url).host }.getOrNull()
+        trustedWebHost = runCatching { android.net.Uri.parse(url).host }.getOrNull()
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) {
+                runOnUiThread {
+                    val origin = request.origin
+                    val trusted = origin.scheme == "https" && origin.host == trustedWebHost
+                    val wantsCamera = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                    if (!trusted || !wantsCamera) { request.deny(); return@runOnUiThread }
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                    } else {
+                        pendingCameraPermission = request
+                        requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA_REQUEST_CODE)
+                    }
+                }
+            }
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val target = request?.url ?: return true
@@ -42,6 +62,17 @@ class MainActivity : Activity() {
             "<html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='font:16px sans-serif;padding:24px'><h2>NxBr Android</h2><p>Configure nxbrWebUrl com a URL HTTPS da aplicação NxBr ao compilar. Depois de abrir uma vez online, o shell PWA poderá ser usado offline.</p></body></html>",
             "text/html", "UTF-8"
         )
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == CAMERA_REQUEST_CODE) {
+            val pending = pendingCameraPermission
+            pendingCameraPermission = null
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                pending?.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+            } else pending?.deny()
+        }
     }
 
     override fun onDestroy() {
