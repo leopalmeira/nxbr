@@ -508,6 +508,13 @@
       }
     }
 
+    lockSession() {
+      const memKey = volatileChargeSigners.get(this);
+      if (memKey) memKey.fill(0);
+      volatileChargeSigners.delete(this);
+      return true;
+    }
+
     async unlockSession(pin) {
       const privateBytes = await decryptPrivateKey(pin, this.vaultBlob, this.walletId, this.deviceId);
       volatileChargeSigners.set(this, new Uint8Array(privateBytes));
