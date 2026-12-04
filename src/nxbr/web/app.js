@@ -104,7 +104,7 @@
         <p class="nxbr-splash-copy">Uma carteira digital preparada para pagamentos presenciais, inclusive quando a conexão falhar.</p>
         ${message ? '<div class="error-toast">' + escapeHtml(message) + '</div>' : ''}
         <div class="nxbr-auth-card">
-          <div class="nxbr-auth-tabs"><button type="button" class="nxbr-auth-tab active" data-auth-tab="login">Entrar</button><button type="button" class="nxbr-auth-tab" data-auth-tab="register">Criar carteira</button></div>
+          <div class="nxbr-auth-tabs"><button type="button" class="nxbr-auth-tab active" data-auth-tab="login">Entrar</button><button type="button" class="nxbr-auth-tab" data-auth-tab="register">Criar</button><button type="button" class="nxbr-auth-tab" data-auth-tab="recover">Celular roubado</button></div>
           <div id="nxbr-login-panel" class="nxbr-auth-panel">
             ${saved.length ? '<label for="nxbr-wallet-select">Sua carteira</label><select id="nxbr-wallet-select" class="code-entry-input">' + walletOptions + '</select><label for="nxbr-unlock-pin">PIN de acesso</label><input id="nxbr-unlock-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Digite seu PIN de 6 dígitos"><button id="nxbr-unlock" class="cta-btn" type="button">Entrar na carteira</button>' : '<p class="nxbr-empty">Você ainda não tem uma carteira salva neste aparelho.</p><button type="button" class="cta-btn" data-auth-tab="register">Criar minha carteira</button>'}
             <p class="nxbr-auth-note">A carteira salva pode ser desbloqueada sem internet neste dispositivo.</p>
@@ -117,6 +117,14 @@
             <button id="nxbr-create" class="cta-btn" type="button">Criar carteira segura</button>
             <p class="nxbr-auth-note">O primeiro cadastro exige internet. Após cadastrar, seus dados locais ficam criptografados neste aparelho.</p>
           </div>
+          <div id="nxbr-recover-panel" class="nxbr-auth-panel" hidden>
+            <p class="nxbr-auth-note">Use em um aparelho novo, com internet. O código de recuperação revoga o certificado do aparelho antigo e coloca o saldo sincronizado em quarentena para análise.</p>
+            <label for="nxbr-recover-wallet">Identificador da carteira</label><input id="nxbr-recover-wallet" class="code-entry-input" autocomplete="off" placeholder="NXBR-USER-...">
+            <label for="nxbr-recover-code">Código de recuperação</label><input id="nxbr-recover-code" class="code-entry-input" type="password" autocomplete="off" placeholder="REC-....">
+            <label for="nxbr-recover-pin">Novo PIN de 6 dígitos</label><input id="nxbr-recover-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Crie um PIN forte">
+            <button id="nxbr-recover" class="cta-btn" type="button">Revogar aparelho antigo e recuperar</button>
+            <p class="nxbr-auth-note">A revogação é registrada no servidor quando houver conexão. Um aparelho roubado que permaneça totalmente offline só será bloqueado ao receber a nova lista de revogação; limites offline continuam necessários.</p>
+          </div>
         </div>
         <div class="nxbr-splash-foot"><span>CRIPTOGRAFIA LOCAL AES-256-GCM</span><span>•</span><span>ACESSO OFFLINE APÓS CADASTRO</span></div>
       </section>`;
@@ -125,6 +133,7 @@
       document.querySelectorAll(".nxbr-auth-tab").forEach(x => x.classList.toggle("active", x.dataset.authTab === tab));
       document.getElementById("nxbr-login-panel").hidden = tab !== "login";
       document.getElementById("nxbr-register-panel").hidden = tab !== "register";
+      document.getElementById("nxbr-recover-panel").hidden = tab !== "recover";
     }));
     const unlock = document.getElementById("nxbr-unlock");
     if (unlock) unlock.onclick = async () => {
@@ -164,6 +173,38 @@
         state.layoutMode = "single"; renderStage();
         alert("Carteira criada. Guarde seu código de recuperação em local seguro: " + reg.recovery_code);
       } catch (e) { showWalletGate(e.message); }
+    };
+  }
+
+    const recover = document.getElementById("nxbr-recover");
+    if (recover) recover.onclick = async () => {
+      recover.disabled = true;
+      let kp = null;
+      try {
+        if (!navigator.onLine) throw new Error("A recuperação contra roubo exige internet.");
+        const walletId = document.getElementById("nxbr-recover-wallet").value.trim();
+        const recoveryCode = document.getElementById("nxbr-recover-code").value.trim();
+        const pin = document.getElementById("nxbr-recover-pin").value;
+        Crypto.validatePin(pin, true);
+        if (!/^NXBR-[A-Z0-9_-]{4,40}$/.test(walletId) || recoveryCode.length < 8) throw new Error("Informe o ID da carteira e o código de recuperação válidos.");
+        kp = Ed.generateKeyPair();
+        const deviceId = "DEV-" + Ed.bytesToHex(Ed.randomBytes(12));
+        const result = await apiFetch("/api/v1/security/report-theft", { method: "POST", body: JSON.stringify({ wallet_id: walletId, recovery_code: recoveryCode, new_device_id: deviceId, new_public_key_hex: Ed.bytesToHex(kp.publicKey), reason: "THEFT" }) });
+        const ca = await apiFetch("/api/v1/ca");
+        const wallet = await Crypto.BrowserOfflineWallet.create({ caPublicKey: ca.ca_public_key, certificate: result.new_certificate, crl: result.crl, privateKeyBytes: kp.privateKey, pin, recoveryCode });
+        kp.privateKey.fill(0); kp = null;
+        const storage = await window.NxBrWalletStore.createContext(pin);
+        Object.defineProperty(wallet, "__nxbrStorageKey", { value: storage.key });
+        Object.defineProperty(wallet, "__nxbrStorageSalt", { value: storage.saltHex });
+        await wallet.unlockSession(pin);
+        await window.NxBrWalletStore.saveWallet(wallet, storage.key);
+        state.caPublicKey = ca.ca_public_key; state.latestCrl = result.crl;
+        state.wallets = { current: { wallet, demoPin: null } };
+        state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
+        state.layoutMode = "single"; renderStage();
+        alert("Aparelho antigo revogado no servidor. O saldo sincronizado está em quarentena por segurança; a liberação depende da conciliação.");
+      } catch (e) { if (kp?.privateKey) kp.privateKey.fill(0); showWalletGate(e.message); }
+      finally { const btn = document.getElementById("nxbr-recover"); if (btn) btn.disabled = false; }
     };
   }
 
@@ -1066,6 +1107,39 @@
     if (btn) btn.click();
   });
 
+  // -------- Automatic security lock --------
+  let inactivityTimer = null;
+  let backgroundLockTimer = null;
+  async function lockWalletSession(reason = "Sessão bloqueada por segurança. Digite seu PIN para continuar.") {
+    if (!Object.keys(state.wallets).length) { showWalletGate(reason); return; }
+    try {
+      for (const entry of Object.values(state.wallets)) {
+        if (entry.wallet.__nxbrStorageKey) await window.NxBrWalletStore.saveWallet(entry.wallet, entry.wallet.__nxbrStorageKey);
+      }
+    } catch (e) {
+      alert("Não foi possível salvar a carteira antes do bloqueio: " + e.message);
+      return;
+    }
+    Object.keys(state.activeCameras).forEach(stopCamera);
+    state.wallets = {};
+    state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
+    showWalletGate(reason);
+  }
+  function resetInactivityLock() {
+    if (inactivityTimer) clearTimeout(inactivityTimer);
+    if (Object.keys(state.wallets).length) inactivityTimer = setTimeout(() => lockWalletSession(), 3 * 60 * 1000);
+  }
+  ["pointerdown", "keydown", "touchstart"].forEach(evt => window.addEventListener(evt, resetInactivityLock, { passive: true }));
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && Object.keys(state.wallets).length) {
+      backgroundLockTimer = setTimeout(() => lockWalletSession("Sessão bloqueada ao sair do aplicativo. Digite seu PIN para continuar."), 30 * 1000);
+    } else if (backgroundLockTimer) {
+      clearTimeout(backgroundLockTimer); backgroundLockTimer = null;
+    }
+  });
+  const lockButton = document.getElementById("btn-lock-wallet");
+  if (lockButton) lockButton.addEventListener("click", () => lockWalletSession());
+
   // -------- Service Worker & Auto-Bootstrap --------
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
@@ -1076,4 +1150,5 @@
   document.getElementById("mode-dual").classList.toggle("active", state.layoutMode === "dual");
   document.getElementById("mode-single").classList.toggle("active", state.layoutMode === "single");
   showWalletGate();
+  resetInactivityLock();
 })();
