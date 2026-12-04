@@ -180,7 +180,8 @@ def test_api_full_e2e_register_pix_offline_sync_and_signed_withdraw(tmp_path: Pa
         },
     )
     assert ok_wdw.status_code == 200
-    assert ok_wdw.json()["net_cents"] == 4_971
+    assert ok_wdw.json()["net_cents"] == 5_000
+    assert ok_wdw.json()["fee_cents"] == 0
 
     # Replay do mesmo saque -> HTTP 409!
     replay_wdw = client.post(
