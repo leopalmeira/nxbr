@@ -16,8 +16,7 @@
     latestCrl: null,
     wallets: {}, // 'loja' | 'joao' | 'fornecedor' -> { wallet, demoPin }
     slots: [
-      { id: "slotA", walletKey: "loja", screen: "home", data: {}, hideBalance: false },
-      { id: "slotB", walletKey: "joao", screen: "home", data: {}, hideBalance: false }
+      { id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }
     ],
     activeCameras: {}, // slotId -> MediaStream
     latestChargeOnScreen: null, // facilita teste em desktop sem câmera física
@@ -126,6 +125,7 @@
       });
       const conf = await apiFetch(`/api/v1/pix/load/${pix.load_id}/confirm`, { method: "POST" });
       wallet.applyLoadVoucher(conf.load_voucher);
+          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
     }
     state.wallets[key] = { wallet, demoPin };
   }
@@ -398,6 +398,7 @@
         try {
           const cents = parseReaisToCents(inp.value);
           const token1 = await wallet.createCharge(cents);
+          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
           const qrStr = Crypto.encodeQrPacket("NX1", token1);
           state.latestChargeOnScreen = { token: token1, qr: qrStr };
           setScreen(slot, "charge-qr", { token: token1, qr: qrStr });
@@ -602,6 +603,7 @@
         try {
           if (slot.data.action === "pay") {
             const token2 = await wallet.payCharge(slot.data.charge, next);
+            await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
             const qrStr = Crypto.encodeQrPacket("NX2", token2);
             state.latestPaymentOnScreen = { token: token2, qr: qrStr };
             setScreen(slot, "pay-receipt", { token: token2, qr: qrStr, receiverName: slot.data.charge.receiver_name });
@@ -609,6 +611,7 @@
             const env = await wallet.buildSyncEnvelope(next);
             const res = await apiFetch("/api/v1/sync", { method: "POST", body: JSON.stringify(env) });
             wallet.confirmSync(res);
+            await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
             if (res.latest_crl) state.latestCrl = res.latest_crl;
             setScreen(slot, "success", {
               title: "Sincronizado!",
@@ -619,6 +622,7 @@
             const req = await wallet.buildSignedWithdraw(slot.data.pixKey, slot.data.amountCents, next);
             const res = await apiFetch("/api/v1/pix/withdraw", { method: "POST", body: JSON.stringify(req) });
             wallet.applyLocalWithdrawal(res);
+            await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
             setScreen(slot, "success", {
               title: "Saque Pix Enviado!",
               amount: formatBRL(res.net_cents),
@@ -708,9 +712,10 @@
       inp.addEventListener("input", () => { slot.data.code = inp.value; });
       el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
 
-      const acceptInput = (rawVal) => {
+      const acceptInput = async (rawVal) => {
         try {
           const paid = wallet.acceptPayment(rawVal);
+          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
           setScreen(slot, "success", {
             title: "Pagamento Recebido!",
             amount: `+ ${formatBRL(paid.amount_cents)}`,
