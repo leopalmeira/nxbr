@@ -1,46 +1,20 @@
-/* Service Worker NxBr — Cache-First para App Shell 100% Offline */
-const CACHE_NAME = "nxbr-offline-v2";
-const APP_SHELL = [
-  "/",
-  "/static/styles.css",
-  "/static/manifest.json",
-  "/static/icon.svg",
-  "/static/ed25519.js",
-  "/static/qr.js",
-  "/static/crypto-bridge.js",
-  "/static/app.js"
-];
-
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting())
-  );
-});
-
-self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
-  );
-});
-
-self.addEventListener("fetch", (event) => {
+/* NxBr PWA shell cache. Financial API responses are never cached. */
+const CACHE_NAME = "nxbr-offline-v3";
+const APP_SHELL = ["/","/static/styles.css","/static/manifest.json","/static/icon.svg","/static/ed25519.js","/static/qr.js","/static/crypto-bridge.js","/static/wallet-store.js","/static/app.js"];
+self.addEventListener("install", event => event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting())));
+self.addEventListener("activate", event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("nxbr-offline-") && key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim())));
+self.addEventListener("fetch", event => {
   const url = new URL(event.request.url);
-  // Nunca intercepta/cacheia endpoints financeiros da API
-  if (url.pathname.startsWith("/api/")) {
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/") || event.request.method !== "GET") return;
+  if (event.request.mode === "navigate") {
+    event.respondWith(fetch(event.request).then(response => {
+      if (response.ok) caches.open(CACHE_NAME).then(cache => cache.put("/", response.clone()));
+      return response;
+    }).catch(async () => (await caches.match("/")) || Response.error()));
     return;
   }
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((resp) => {
-        if (resp && resp.status === 200 && resp.type === "basic") {
-          const clone = resp.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
-        }
-        return resp;
-      });
-    })
-  );
+  event.respondWith(caches.match(event.request).then(cached => cached || fetch(event.request).then(response => {
+    if (response.ok && response.type === "basic") caches.open(CACHE_NAME).then(cache => cache.put(event.request, response.clone()));
+    return response;
+  })));
 });
