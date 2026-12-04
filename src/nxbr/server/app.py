@@ -158,6 +158,13 @@ def create_app(
 
     @app.post("/api/v1/pix/load/create", status_code=201)
     def create_pix_load(req: CreatePixLoadRequest) -> dict[str, Any]:
+        # The built-in Pix generator is sandbox-only; never mint real-looking
+        # credits unless an explicit development flag is enabled.
+        if os.environ.get("NXBR_ENABLE_SANDBOX_PIX", "").lower() != "true":
+            raise HTTPException(
+                status_code=503,
+                detail="Adição de saldo indisponível: o provedor Pix real ainda não foi integrado.",
+            )
         data = service.create_pix_load(req.wallet_id, req.amount_cents)
         qr = segno.make(data["pix_copy_paste"], error="m")
         buf = io.BytesIO()
