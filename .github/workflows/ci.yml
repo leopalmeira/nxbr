@@ -34,6 +34,7 @@ jobs:
           node --check src/nxbr/web/app.js
           node --check src/nxbr/web/crypto-bridge.js
           node --check src/nxbr/web/wallet-store.js
+          node --check src/nxbr/web/nfc-bridge.js
           node --check src/nxbr/web/sw.js
       - name: Run Python test suite
         run: pytest
