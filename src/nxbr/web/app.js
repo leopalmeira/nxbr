@@ -92,6 +92,7 @@
   }
 
   async function showWalletGate(message = "") {
+    document.body.classList.add("nxbr-locked");
     const stage = document.getElementById("phones-stage");
     let saved = [];
     try { saved = await window.NxBrWalletStore.listWallets(); } catch (e) { message = e.message; }
@@ -206,6 +207,7 @@
 
   // -------- Render Phone Stage --------
   function renderStage() {
+    document.body.classList.remove("nxbr-locked");
     const stage = document.getElementById("phones-stage");
     if (!Object.keys(state.wallets).length) return;
     stage.innerHTML = "";
