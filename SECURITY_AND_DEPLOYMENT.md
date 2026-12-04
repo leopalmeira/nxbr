@@ -40,6 +40,15 @@ Antes de ativar depósitos:
 
 Até isso estar concluído, o aplicativo não credita saldo por simulação.
 
+## Proteção do aparelho e recuperação
+
+- A sessão bloqueia automaticamente após 3 minutos sem atividade e após 30 segundos em segundo plano; também há bloqueio manual. Ao bloquear, o app tenta persistir o cofre cifrado e zera a chave de assinatura mantida em memória.
+- O desbloqueio local aplica atraso progressivo após 5 PINs incorretos (15 minutos, dobrando até 24 horas). O contador é armazenado no IndexedDB; não substitui proteção por hardware e pode ser contornado por alguém que apague ou restaure os dados locais.
+- A aba **Celular roubado** permite, em outro aparelho conectado, revogar o certificado anterior, emitir um novo e colocar o saldo sincronizado em quarentena. O código de recuperação é de uso único e rotacionado após cada recuperação.
+- A revogação remota não alcança instantaneamente um aparelho que permaneça isolado da internet. Ao voltar a conectar, a CRL atualizada impede que o certificado revogado volte a sincronizar. Lojas totalmente desconectadas podem não conhecer a revogação ainda.
+- O saldo offline só pode ser aumentado pela validação de um voucher assinado pela Root CA e previamente emitido após confirmação autêntica de pagamento. A tela aceita o voucher em JSON mesmo sem internet; valida assinatura, carteira de destino e replay. O app não gera crédito offline.
+- Não salve o código de recuperação no mesmo aparelho. Guarde-o fora do telefone, em local privado e seguro.
+
 ## Pós-quântico e offline
 
 O protocolo atual ainda usa Ed25519; ele **não é pós-quântico**. A migração requer desenho e versionamento de protocolo híbrido (por exemplo, ML-KEM-768 para estabelecimento de segredo e ML-DSA-65 para assinaturas), bibliotecas auditadas, vetores oficiais de teste, compatibilidade entre clientes e estratégia de rotação/recuperação. Não substitua algoritmos isoladamente nem declare proteção quântica antes dessa validação.
