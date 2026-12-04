@@ -113,7 +113,8 @@ def create_app(
     def health() -> dict[str, Any]:
         return {
             "status": "ok",
-            "mode": "SANDBOX_SIMULATED_CREDITS",
+            "mode": "PIX_PROVIDER_NOT_CONFIGURED",
+            "pix_provider_configured": False,
             "ca_public_key": service.ca.public_key_hex,
             "crl_version": service.get_latest_crl().crl_version,
         }
