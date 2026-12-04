@@ -91,71 +91,6 @@
     renderStage();
   }
 
-  // -------- Bootstrap Demo Wallets --------
-  async function createDemoWallet(key, holderName, doc, role, demoPin, initialLoadCents) {
-    const kp = Ed.generateKeyPair();
-    const deviceId = `DEV-${key.toUpperCase()}-${Ed.bytesToHex(Ed.randomBytes(6))}`;
-    const reg = await apiFetch("/api/v1/wallets/register", {
-      method: "POST",
-      body: JSON.stringify({
-        holder_name: holderName,
-        document: doc,
-        role,
-        device_id: deviceId,
-        public_key_hex: Ed.bytesToHex(kp.publicKey)
-      })
-    });
-    state.caPublicKey = reg.ca_public_key;
-    state.latestCrl = reg.crl;
-
-    const wallet = await Crypto.BrowserOfflineWallet.create({
-      caPublicKey: reg.ca_public_key,
-      certificate: reg.certificate,
-      crl: reg.crl,
-      privateKeyBytes: kp.privateKey,
-      pin: demoPin,
-      recoveryCode: reg.recovery_code
-    });
-    kp.privateKey.fill(0);
-
-    if (initialLoadCents > 0) {
-      const pix = await apiFetch("/api/v1/pix/load/create", {
-        method: "POST",
-        body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: initialLoadCents })
-      });
-      const conf = await apiFetch(`/api/v1/pix/load/${pix.load_id}/confirm`, { method: "POST" });
-      wallet.applyLoadVoucher(conf.load_voucher);
-          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
-    }
-    state.wallets[key] = { wallet, demoPin };
-  }
-
-  async function bootstrapDemo() {
-    if (state.airplaneMode) {
-      alert("Desative o Modo Avião para inicializar as carteiras na Root CA.");
-      return;
-    }
-    const stage = document.getElementById("phones-stage");
-    stage.innerHTML = '<div class="card-box" style="text-align:center;color:#94a3b8;">Gerando chaves Ed25519 e cofres AES-256-GCM...</div>';
-    try {
-      state.wallets = {};
-      state.latestChargeOnScreen = null;
-      state.latestPaymentOnScreen = null;
-      await createDemoWallet("loja", "Loja Exemplo", "12345678000199", "MERCHANT", "739154", 20000);
-      await createDemoWallet("joao", "João Silva", "11122233344", "CLIENT", "482917", 10000);
-      await createDemoWallet("fornecedor", "Fornecedor Central", "98765432000155", "SUPPLIER", "618293", 0);
-      state.slots[0].walletKey = "loja";
-      state.slots[0].screen = "home";
-      state.slots[0].data = {};
-      state.slots[1].walletKey = "joao";
-      state.slots[1].screen = "home";
-      state.slots[1].data = {};
-      renderStage();
-    } catch (err) {
-      stage.innerHTML = `<div class="card-box"><div class="error-toast">Falha ao inicializar: ${escapeHtml(err.message)}</div></div>`;
-    }
-  }
-
   async function showWalletGate(message) {
     const stage = document.getElementById('phones-stage');
     let saved = [];
@@ -212,7 +147,8 @@
     renderStage();
   });
 
-  document.getElementById("btn-reset-demo").addEventListener("click", bootstrapDemo);
+  const resetDemoButton = document.getElementById("btn-reset-demo");
+  if (resetDemoButton) resetDemoButton.hidden = true;
 
   // -------- Render Phone Stage --------
   function renderStage() {
