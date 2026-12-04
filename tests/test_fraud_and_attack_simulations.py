@@ -266,6 +266,21 @@ def test_attack_stolen_phone_airplane_mode_3_pillars_crl_gossip_and_quarantine()
     )
     assert rec["quarantined_cents"] == 20_000
     assert rec["crl"].crl_version == 2
+    assert rec["new_recovery_code"] != recovery_code
+    rotated_attempt = EncryptedKeyVault.create(
+        wallet_id=maria.wallet_id,
+        device_id=f"DEV-MARIA-ROTATED-{secrets.token_hex(4)}",
+        pin="827365",
+        kdf_params=FAST_TEST_KDF,
+    )
+    with pytest.raises(AuthenticationError):
+        server.report_theft_and_recover(
+            wallet_id=maria.wallet_id,
+            recovery_code=recovery_code,
+            new_device_id=rotated_attempt.device_id,
+            new_public_key_hex=rotated_attempt.public_key_hex,
+            now=t0 + 16,
+        )
 
     # Loja Atualizada recebe CRL v2 (online ou por gossip offline!)
     assert loja_atualizada.update_crl(rec["crl"]) is True

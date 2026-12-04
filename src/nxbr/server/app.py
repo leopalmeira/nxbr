@@ -113,7 +113,8 @@ def create_app(
     def health() -> dict[str, Any]:
         return {
             "status": "ok",
-            "mode": "SANDBOX_SIMULATED_CREDITS",
+            "mode": "PIX_PROVIDER_NOT_CONFIGURED",
+            "pix_provider_configured": False,
             "ca_public_key": service.ca.public_key_hex,
             "crl_version": service.get_latest_crl().crl_version,
         }
@@ -158,6 +159,13 @@ def create_app(
 
     @app.post("/api/v1/pix/load/create", status_code=201)
     def create_pix_load(req: CreatePixLoadRequest) -> dict[str, Any]:
+        # The built-in Pix generator is sandbox-only; never mint real-looking
+        # credits unless an explicit development flag is enabled.
+        if os.environ.get("NXBR_ENABLE_SANDBOX_PIX", "").lower() != "true":
+            raise HTTPException(
+                status_code=503,
+                detail="Adição de saldo indisponível: o provedor Pix real ainda não foi integrado.",
+            )
         data = service.create_pix_load(req.wallet_id, req.amount_cents)
         qr = segno.make(data["pix_copy_paste"], error="m")
         buf = io.BytesIO()
@@ -165,8 +173,19 @@ def create_app(
         data["qr_svg"] = buf.getvalue().decode("utf-8")
         return data
 
+    @app.get("/api/v1/pix/load/{load_id}")
+    def get_pix_load_status(load_id: str) -> dict[str, Any]:
+        return service.get_pix_load_status(load_id)
+
     @app.post("/api/v1/pix/load/{load_id}/confirm")
     def confirm_pix_load(load_id: str) -> dict[str, Any]:
+        # Manual confirmation is a development-only switch. Production credit
+        # must be triggered by a verified payment-provider webhook.
+        if os.environ.get("NXBR_ENABLE_SANDBOX_PIX", "").lower() != "true":
+            raise HTTPException(
+                status_code=404,
+                detail="Confirmação manual desativada. O crédito depende de confirmação do provedor Pix.",
+            )
         voucher = service.confirm_pix_load(load_id)
         return {"status": "CONFIRMED", "load_voucher": voucher.model_dump()}
 
@@ -200,6 +219,7 @@ def create_app(
             "wallet_id": res["wallet_id"],
             "revoked_cert_serial": res["revoked_cert_serial"],
             "new_certificate": res["new_certificate"].model_dump(),
+            "new_recovery_code": res["new_recovery_code"],
             "crl": res["crl"].model_dump(),
             "quarantined_cents": res["quarantined_cents"],
             "quarantine_release_at": res["quarantine_release_at"],

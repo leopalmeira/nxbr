@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+import pytest
 
 from nxbr.core.crypto import DOMAIN_API, KdfParams, generate_nonce_hex
 from nxbr.core.models import LoadVoucher, SignedCRL, WalletCertificate
@@ -15,6 +16,13 @@ from nxbr.core.wallet import OfflineWallet
 from nxbr.server.app import create_app
 
 FAST_TEST_KDF = KdfParams(time_cost=1, memory_cost=8192, parallelism=1, hash_len=32)
+
+
+@pytest.fixture(autouse=True)
+def configure_test_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Explicit test-only keys and sandbox mode; production defaults remain fail-closed.
+    monkeypatch.setenv("NXBR_CA_ENCRYPTION_KEY", "11" * 32)
+    monkeypatch.setenv("NXBR_ENABLE_SANDBOX_PIX", "true")
 
 
 def test_api_security_headers_and_pwa_assets(tmp_path: Path) -> None:
@@ -30,7 +38,7 @@ def test_api_security_headers_and_pwa_assets(tmp_path: Path) -> None:
     assert "no-store" in resp.headers["Cache-Control"]
 
     # PWA 100% self-hosted (zero CDN)
-    for asset in ("/", "/sw.js", "/static/styles.css", "/static/ed25519.js", "/static/qr.js", "/static/crypto-bridge.js", "/static/app.js"):
+    for asset in ("/", "/sw.js", "/static/styles.css", "/static/ed25519.js", "/static/qr.js", "/static/crypto-bridge.js", "/static/wallet-store.js", "/static/app.js"):
         r = client.get(asset)
         assert r.status_code == 200, f"Falha ao servir {asset}"
 
@@ -112,6 +120,9 @@ def test_api_full_e2e_register_pix_offline_sync_and_signed_withdraw(tmp_path: Pa
     )
     assert pix.status_code == 201
     assert "<svg" in pix.json()["qr_svg"]
+    status = client.get(f"/api/v1/pix/load/{pix.json()['load_id']}")
+    assert status.status_code == 200
+    assert status.json()["status"] == "PENDING_PIX"
 
     conf = client.post(f"/api/v1/pix/load/{pix.json()['load_id']}/confirm")
     assert conf.status_code == 200
@@ -169,7 +180,8 @@ def test_api_full_e2e_register_pix_offline_sync_and_signed_withdraw(tmp_path: Pa
         },
     )
     assert ok_wdw.status_code == 200
-    assert ok_wdw.json()["net_cents"] == 4_971
+    assert ok_wdw.json()["net_cents"] == 5_000
+    assert ok_wdw.json()["fee_cents"] == 0
 
     # Replay do mesmo saque -> HTTP 409!
     replay_wdw = client.post(
@@ -190,3 +202,21 @@ def test_api_full_e2e_register_pix_offline_sync_and_signed_withdraw(tmp_path: Pa
     assert audit.status_code == 200
     assert audit.json()["audit_chain_valid"] is True
     assert audit.json()["custody_invariant_valid"] is True
+
+
+
+def test_persistent_root_ca_is_encrypted_and_pix_sandbox_is_opt_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    app = create_app(db_path=tmp_path / "secure.db")
+    stored = app.state.nxbr_db.conn.execute(
+        "SELECT private_key_hex FROM ca_state WHERE id = 1"
+    ).fetchone()["private_key_hex"]
+    assert stored.startswith("enc:v1:")
+
+    monkeypatch.delenv("NXBR_ENABLE_SANDBOX_PIX", raising=False)
+    client = TestClient(app)
+    response = client.post(
+        "/api/v1/pix/load/create",
+        json={"wallet_id": "NXBR-USER-000001", "amount_cents": 1000},
+    )
+    assert response.status_code == 503
+    assert "provedor Pix real" in response.json()["detail"]

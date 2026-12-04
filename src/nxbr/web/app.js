@@ -11,13 +11,12 @@
 
   const state = {
     airplaneMode: false,
-    layoutMode: window.innerWidth < 860 ? "single" : "dual", // 'dual' | 'single'
+    layoutMode: "single",
     caPublicKey: null,
     latestCrl: null,
     wallets: {}, // 'loja' | 'joao' | 'fornecedor' -> { wallet, demoPin }
     slots: [
-      { id: "slotA", walletKey: "loja", screen: "home", data: {}, hideBalance: false },
-      { id: "slotB", walletKey: "joao", screen: "home", data: {}, hideBalance: false }
+      { id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }
     ],
     activeCameras: {}, // slotId -> MediaStream
     latestChargeOnScreen: null, // facilita teste em desktop sem câmera física
@@ -50,6 +49,24 @@
     const cents = parseInt(whole, 10) * 100 + parseInt(frac.padEnd(2, "0"), 10);
     if (cents <= 0) throw new Error("O valor precisa ser maior que R$ 0,00.");
     return cents;
+  }
+
+  async function readNfcToken(kind) {
+    if (!window.NxBrNfc || !window.NxBrNfc.available) {
+      throw new Error("NFC entre celulares exige o aplicativo Android NxBr e aparelhos compatíveis. Use o QR Code como alternativa offline.");
+    }
+    const envelope = await window.NxBrNfc.read(kind);
+    if (!envelope || envelope.version !== 1 || envelope.kind !== kind || !envelope.token) {
+      throw new Error("Pacote NFC inválido ou incompatível com o protocolo NxBr.");
+    }
+    return envelope.token;
+  }
+
+  function publishNfcToken(kind, token) {
+    if (!window.NxBrNfc || !window.NxBrNfc.available) {
+      throw new Error("NFC entre celulares não está disponível neste ambiente. Use o QR Code offline.");
+    }
+    window.NxBrNfc.publish(kind, { version: 1, kind, token });
   }
 
   function formatTime(tsSec) {
@@ -92,68 +109,120 @@
     renderStage();
   }
 
-  // -------- Bootstrap Demo Wallets --------
-  async function createDemoWallet(key, holderName, doc, role, demoPin, initialLoadCents) {
-    const kp = Ed.generateKeyPair();
-    const deviceId = `DEV-${key.toUpperCase()}-${Ed.bytesToHex(Ed.randomBytes(6))}`;
-    const reg = await apiFetch("/api/v1/wallets/register", {
-      method: "POST",
-      body: JSON.stringify({
-        holder_name: holderName,
-        document: doc,
-        role,
-        device_id: deviceId,
-        public_key_hex: Ed.bytesToHex(kp.publicKey)
-      })
-    });
-    state.caPublicKey = reg.ca_public_key;
-    state.latestCrl = reg.crl;
-
-    const wallet = await Crypto.BrowserOfflineWallet.create({
-      caPublicKey: reg.ca_public_key,
-      certificate: reg.certificate,
-      crl: reg.crl,
-      privateKeyBytes: kp.privateKey,
-      pin: demoPin,
-      recoveryCode: reg.recovery_code
-    });
-    kp.privateKey.fill(0);
-
-    if (initialLoadCents > 0) {
-      const pix = await apiFetch("/api/v1/pix/load/create", {
-        method: "POST",
-        body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: initialLoadCents })
-      });
-      const conf = await apiFetch(`/api/v1/pix/load/${pix.load_id}/confirm`, { method: "POST" });
-      wallet.applyLoadVoucher(conf.load_voucher);
-    }
-    state.wallets[key] = { wallet, demoPin };
-  }
-
-  async function bootstrapDemo() {
-    if (state.airplaneMode) {
-      alert("Desative o Modo Avião para inicializar as carteiras na Root CA.");
-      return;
-    }
+  async function showWalletGate(message = "") {
+    document.body.classList.add("nxbr-locked");
     const stage = document.getElementById("phones-stage");
-    stage.innerHTML = '<div class="card-box" style="text-align:center;color:#94a3b8;">Gerando chaves Ed25519 e cofres AES-256-GCM...</div>';
-    try {
-      state.wallets = {};
-      state.latestChargeOnScreen = null;
-      state.latestPaymentOnScreen = null;
-      await createDemoWallet("loja", "Loja Exemplo", "12345678000199", "MERCHANT", "739154", 20000);
-      await createDemoWallet("joao", "João Silva", "11122233344", "CLIENT", "482917", 10000);
-      await createDemoWallet("fornecedor", "Fornecedor Central", "98765432000155", "SUPPLIER", "618293", 0);
-      state.slots[0].walletKey = "loja";
-      state.slots[0].screen = "home";
-      state.slots[0].data = {};
-      state.slots[1].walletKey = "joao";
-      state.slots[1].screen = "home";
-      state.slots[1].data = {};
-      renderStage();
-    } catch (err) {
-      stage.innerHTML = `<div class="card-box"><div class="error-toast">Falha ao inicializar: ${escapeHtml(err.message)}</div></div>`;
-    }
+    let saved = [];
+    try { saved = await window.NxBrWalletStore.listWallets(); } catch (e) { message = e.message; }
+    const walletOptions = saved.map(w => '<option value="' + escapeHtml(w.walletId) + '">' + 'Carteira local · ' + escapeHtml(w.walletId) + '</option>').join("");
+    stage.innerHTML = `
+      <section class="nxbr-splash">
+        <div class="nxbr-splash-brand"><div class="nxbr-splash-logo">NxBr</div><span>CARTEIRA DIGITAL</span></div>
+        <h1>Seu dinheiro.<br><em>Sua liberdade.</em></h1>
+        <p class="nxbr-splash-copy">Uma carteira digital preparada para pagamentos presenciais, inclusive quando a conexão falhar.</p>
+        ${message ? '<div class="error-toast">' + escapeHtml(message) + '</div>' : ''}
+        <div class="nxbr-auth-card">
+          <div class="nxbr-auth-tabs"><button type="button" class="nxbr-auth-tab active" data-auth-tab="login">Entrar</button><button type="button" class="nxbr-auth-tab" data-auth-tab="register">Criar</button><button type="button" class="nxbr-auth-tab" data-auth-tab="recover">Celular roubado</button></div>
+          <div id="nxbr-login-panel" class="nxbr-auth-panel">
+            ${saved.length ? '<label for="nxbr-wallet-select">Sua carteira</label><select id="nxbr-wallet-select" class="code-entry-input">' + walletOptions + '</select><label for="nxbr-unlock-pin">PIN de acesso</label><input id="nxbr-unlock-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Digite seu PIN de 6 dígitos"><button id="nxbr-unlock" class="cta-btn" type="button">Entrar na carteira</button>' : '<p class="nxbr-empty">Você ainda não tem uma carteira salva neste aparelho.</p><button type="button" class="cta-btn" data-auth-tab="register">Criar minha carteira</button>'}
+            <p class="nxbr-auth-note">A carteira salva pode ser desbloqueada sem internet neste dispositivo.</p>
+          </div>
+          <div id="nxbr-register-panel" class="nxbr-auth-panel" hidden>
+            <label for="nxbr-name">Nome completo</label><input id="nxbr-name" class="code-entry-input" autocomplete="name" placeholder="Como devemos chamar você?">
+            <label for="nxbr-document">CPF ou CNPJ</label><input id="nxbr-document" class="code-entry-input" autocomplete="off" placeholder="Somente para cadastro e validação">
+            <label for="nxbr-role">Tipo de carteira</label><select id="nxbr-role" class="code-entry-input"><option value="CLIENT">Pessoal</option><option value="MERCHANT">Comercial</option><option value="SUPPLIER">Fornecedor</option></select>
+            <label for="nxbr-new-pin">Crie seu PIN de 6 dígitos</label><input id="nxbr-new-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Não use datas ou sequências">
+            <button id="nxbr-create" class="cta-btn" type="button">Criar carteira segura</button>
+            <p class="nxbr-auth-note">O primeiro cadastro exige internet. Após cadastrar, seus dados locais ficam criptografados neste aparelho.</p>
+          </div>
+          <div id="nxbr-recover-panel" class="nxbr-auth-panel" hidden>
+            <p class="nxbr-auth-note">Use em um aparelho novo, com internet. O código de recuperação revoga o certificado do aparelho antigo e coloca o saldo sincronizado em quarentena para análise.</p>
+            <label for="nxbr-recover-wallet">Identificador da carteira</label><input id="nxbr-recover-wallet" class="code-entry-input" autocomplete="off" placeholder="NXBR-USER-...">
+            <label for="nxbr-recover-code">Código de recuperação</label><input id="nxbr-recover-code" class="code-entry-input" type="password" autocomplete="off" placeholder="REC-....">
+            <label for="nxbr-recover-pin">Novo PIN de 6 dígitos</label><input id="nxbr-recover-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Crie um PIN forte">
+            <button id="nxbr-recover" class="cta-btn" type="button">Revogar aparelho antigo e recuperar</button>
+            <p class="nxbr-auth-note">A revogação é registrada no servidor quando houver conexão. Um aparelho roubado que permaneça totalmente offline só será bloqueado ao receber a nova lista de revogação; limites offline continuam necessários.</p>
+          </div>
+        </div>
+        <div class="nxbr-splash-foot"><span>CRIPTOGRAFIA LOCAL AES-256-GCM</span><span>•</span><span>ACESSO OFFLINE APÓS CADASTRO</span></div>
+      </section>`;
+    document.querySelectorAll("[data-auth-tab]").forEach(btn => btn.addEventListener("click", () => {
+      const tab = btn.dataset.authTab;
+      document.querySelectorAll(".nxbr-auth-tab").forEach(x => x.classList.toggle("active", x.dataset.authTab === tab));
+      document.getElementById("nxbr-login-panel").hidden = tab !== "login";
+      document.getElementById("nxbr-register-panel").hidden = tab !== "register";
+      document.getElementById("nxbr-recover-panel").hidden = tab !== "recover";
+    }));
+    const unlock = document.getElementById("nxbr-unlock");
+    if (unlock) unlock.onclick = async () => {
+      unlock.disabled = true;
+      try {
+        const wallet = await window.NxBrWalletStore.unlockWallet(document.getElementById("nxbr-wallet-select").value, document.getElementById("nxbr-unlock-pin").value);
+        state.caPublicKey = wallet.caPublicKey; state.latestCrl = wallet.crl;
+        state.wallets = { current: { wallet, demoPin: null } };
+        state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
+        state.layoutMode = "single"; renderStage(); resetInactivityLock();
+      } catch (e) { showWalletGate(e.message); }
+    };
+    const create = document.getElementById("nxbr-create");
+    if (create) create.onclick = async () => {
+      create.disabled = true;
+      try {
+        if (!navigator.onLine) throw new Error("Conecte-se à internet para criar uma carteira.");
+        const holder_name = document.getElementById("nxbr-name").value.trim();
+        const documentValue = document.getElementById("nxbr-document").value.trim();
+        const role = document.getElementById("nxbr-role").value;
+        const pin = document.getElementById("nxbr-new-pin").value;
+        Crypto.validatePin(pin, true);
+        if (holder_name.length < 2 || documentValue.length < 5) throw new Error("Informe nome e documento válidos.");
+        const kp = Ed.generateKeyPair();
+        const device_id = "DEV-" + Ed.bytesToHex(Ed.randomBytes(12));
+        const reg = await apiFetch("/api/v1/wallets/register", { method: "POST", body: JSON.stringify({ holder_name, document: documentValue, role, device_id, public_key_hex: Ed.bytesToHex(kp.publicKey) }) });
+        const wallet = await Crypto.BrowserOfflineWallet.create({ caPublicKey: reg.ca_public_key, certificate: reg.certificate, crl: reg.crl, privateKeyBytes: kp.privateKey, pin, recoveryCode: reg.recovery_code });
+        kp.privateKey.fill(0);
+        const storage = await window.NxBrWalletStore.createContext(pin);
+        Object.defineProperty(wallet, "__nxbrStorageKey", { value: storage.key });
+        Object.defineProperty(wallet, "__nxbrStorageSalt", { value: storage.saltHex });
+        await wallet.unlockSession(pin);
+        await window.NxBrWalletStore.saveWallet(wallet, storage.key);
+        state.caPublicKey = reg.ca_public_key; state.latestCrl = reg.crl;
+        state.wallets = { current: { wallet, demoPin: null } };
+        state.slots = [{ id: "slotA", walletKey: "current", screen: "pix-load", data: { amount: "50,00" }, hideBalance: false }];
+        state.layoutMode = "single"; renderStage(); resetInactivityLock();
+        alert("Carteira criada. Guarde seu código de recuperação em local seguro: " + reg.recovery_code);
+      } catch (e) { showWalletGate(e.message); }
+    };
+
+    const recover = document.getElementById("nxbr-recover");
+    if (recover) recover.onclick = async () => {
+      recover.disabled = true;
+      let kp = null;
+      try {
+        if (!navigator.onLine) throw new Error("A recuperação contra roubo exige internet.");
+        const walletId = document.getElementById("nxbr-recover-wallet").value.trim();
+        const recoveryCode = document.getElementById("nxbr-recover-code").value.trim();
+        const pin = document.getElementById("nxbr-recover-pin").value;
+        Crypto.validatePin(pin, true);
+        if (!/^NXBR-[A-Z0-9_-]{4,40}$/.test(walletId) || recoveryCode.length < 8) throw new Error("Informe o ID da carteira e o código de recuperação válidos.");
+        kp = Ed.generateKeyPair();
+        const deviceId = "DEV-" + Ed.bytesToHex(Ed.randomBytes(12));
+        const result = await apiFetch("/api/v1/security/report-theft", { method: "POST", body: JSON.stringify({ wallet_id: walletId, recovery_code: recoveryCode, new_device_id: deviceId, new_public_key_hex: Ed.bytesToHex(kp.publicKey), reason: "THEFT" }) });
+        const ca = await apiFetch("/api/v1/ca");
+        const wallet = await Crypto.BrowserOfflineWallet.create({ caPublicKey: ca.ca_public_key, certificate: result.new_certificate, crl: result.crl, privateKeyBytes: kp.privateKey, pin, recoveryCode: result.new_recovery_code });
+        kp.privateKey.fill(0); kp = null;
+        const storage = await window.NxBrWalletStore.createContext(pin);
+        Object.defineProperty(wallet, "__nxbrStorageKey", { value: storage.key });
+        Object.defineProperty(wallet, "__nxbrStorageSalt", { value: storage.saltHex });
+        await wallet.unlockSession(pin);
+        await window.NxBrWalletStore.saveWallet(wallet, storage.key);
+        state.caPublicKey = ca.ca_public_key; state.latestCrl = result.crl;
+        state.wallets = { current: { wallet, demoPin: null } };
+        state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
+        state.layoutMode = "single"; renderStage(); resetInactivityLock();
+        alert("Aparelho antigo revogado no servidor. O saldo sincronizado está em quarentena por segurança. Seu NOVO código de recuperação é: " + result.new_recovery_code + "\nGuarde-o fora do celular. O código anterior foi invalidado.");
+      } catch (e) { if (kp?.privateKey) kp.privateKey.fill(0); showWalletGate(e.message); }
+      finally { const btn = document.getElementById("nxbr-recover"); if (btn) btn.disabled = false; }
+    };
   }
 
   // -------- Navigation & Mode Controls --------
@@ -177,13 +246,6 @@
     renderStage();
   });
 
-  document.getElementById("mode-dual").addEventListener("click", () => {
-    state.layoutMode = "dual";
-    document.getElementById("mode-dual").classList.add("active");
-    document.getElementById("mode-single").classList.remove("active");
-    renderStage();
-  });
-
   document.getElementById("mode-single").addEventListener("click", () => {
     state.layoutMode = "single";
     document.getElementById("mode-single").classList.add("active");
@@ -191,10 +253,12 @@
     renderStage();
   });
 
-  document.getElementById("btn-reset-demo").addEventListener("click", bootstrapDemo);
+  const resetDemoButton = document.getElementById("btn-reset-demo");
+  if (resetDemoButton) resetDemoButton.hidden = true;
 
   // -------- Render Phone Stage --------
   function renderStage() {
+    document.body.classList.remove("nxbr-locked");
     const stage = document.getElementById("phones-stage");
     if (!Object.keys(state.wallets).length) return;
     stage.innerHTML = "";
@@ -377,6 +441,7 @@
         try {
           const cents = parseReaisToCents(inp.value);
           const token1 = await wallet.createCharge(cents);
+          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
           const qrStr = Crypto.encodeQrPacket("NX1", token1);
           state.latestChargeOnScreen = { token: token1, qr: qrStr };
           setScreen(slot, "charge-qr", { token: token1, qr: qrStr });
@@ -401,7 +466,7 @@
           <span class="screen-title">Cobrança Pronta</span>
         </div>
         <div class="qr-card">
-          <div style="font-size:0.84rem;color:#94a3b8;">Mostre o QR Code ou informe a chave</div>
+          <div style="font-size:0.84rem;color:#94a3b8;">Mostre o QR Code ao pagador. A chave curta identifica a cobrança quando há canal local entre os aparelhos.</div>
           <div class="qr-amount-big">${formatBRL(token.amount_cents)}</div>
           <div class="qr-white-frame">${QR.renderSvg(qr)}</div>
           <div class="key-label">Chave Aleatória</div>
@@ -411,6 +476,7 @@
           </div>
           <div style="font-size:0.74rem;color:#64748b;margin-top:0.35rem;">Assinatura Ed25519 ativa · Válido por 5 min</div>
         </div>
+        ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="publish-charge-nfc">Disponibilizar cobrança por NFC</button>' : '<div class="nxbr-pix-status">NFC entre celulares disponível no aplicativo Android NxBr compatível. Sem NFC, use o QR Code — também funciona offline.</div>'}
         <button class="cta-btn" type="button" data-act="go-receive">Cliente pagou? Confirmar Recebimento</button>
         <button class="cta-secondary" type="button" data-act="new-charge">Gerar outra cobrança</button>
       `;
@@ -418,6 +484,15 @@
       el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
       el.querySelector('[data-act="new-charge"]').onclick = () => setScreen(slot, "charge-amount", { amount: "" });
       el.querySelector('[data-act="go-receive"]').onclick = () => setScreen(slot, "receive-input", { code: "" });
+      const publishChargeNfc = el.querySelector('[data-act="publish-charge-nfc"]');
+      if (publishChargeNfc) {
+        publishChargeNfc.onclick = () => {
+          try { publishNfcToken("CHARGE", token); publishChargeNfc.textContent = "Cobrança disponível — aproxime o celular pagador"; }
+          catch (err) { alert(err.message); }
+        };
+        try { publishNfcToken("CHARGE", token); publishChargeNfc.textContent = "NFC pronto — aproxime o pagador"; }
+        catch (_err) { publishChargeNfc.textContent = "Ativar NFC"; }
+      }
       const copyBtn = el.querySelector('[data-act="copy-key"]');
       copyBtn.onclick = () => {
         navigator.clipboard?.writeText(token.short_code);
@@ -442,10 +517,11 @@
         <div class="camera-box">
           <video id="cam-video-${slot.id}" class="camera-video" playsinline muted></video>
           <button class="cta-btn" type="button" data-act="start-scan" style="margin-bottom:0.45rem;">📷 Escanear QR Code</button>
+          ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="read-charge-nfc" style="margin-top:0.2rem;">Aproximar para ler cobrança por NFC</button>' : ''}
           ${
             otherChargeAvailable
               ? `<button class="cta-secondary" type="button" data-act="scan-nearby" style="margin-top:0.2rem;border-color:#10b981;color:#34d399;">
-                   ⚡ Simular leitura do QR da tela ao lado (${escapeHtml(state.latestChargeOnScreen.token.short_code)})
+                   ⚡ Ler cobrança disponível neste aparelho (${escapeHtml(state.latestChargeOnScreen.token.short_code)})
                  </button>`
               : ""
           }
@@ -455,9 +531,11 @@
         </div>
 
         <div class="code-entry-box">
-          <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave aleatória</div>
+          <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave de 8 caracteres</div>
+          <div class="nxbr-pix-status">Para dois celulares offline, digite a chave e confirme aproximando os aparelhos por NFC no Android compatível, ou leia o QR Code completo.</div>
           <input id="pay-code-${slot.id}" class="code-entry-input" type="text" placeholder="XXXX-XXXX" value="${escapeHtml(slot.data.code || "")}" autocomplete="off" />
-          <button class="cta-btn" type="button" data-act="continue-code">Continuar</button>
+          <button class="cta-btn" type="button" data-act="continue-code">Usar código já disponível nesta carteira</button>
+          ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="continue-nfc-code">Confirmar chave aproximando por NFC</button>' : ''}
         </div>
       `;
 
@@ -470,11 +548,29 @@
           const preview = wallet.inspectCharge(rawVal);
           setScreen(slot, "pay-confirm", { preview });
         } catch (err) {
-          setScreen(slot, "pay-input", { code: rawVal, error: err.message });
+          setScreen(slot, "pay-input", { code: typeof rawVal === "string" ? rawVal : "", error: err.message });
         }
+      };
+      const readChargeNfc = el.querySelector('[data-act="read-charge-nfc"]');
+      if (readChargeNfc) readChargeNfc.onclick = async () => {
+        readChargeNfc.disabled = true;
+        readChargeNfc.textContent = "Aproxime os celulares...";
+        try { proceedWithInput(await readNfcToken("CHARGE")); }
+        catch (err) { setScreen(slot, "pay-input", { code: inp.value, error: err.message }); }
       };
 
       el.querySelector('[data-act="continue-code"]').onclick = () => proceedWithInput(inp.value);
+      const keyedChargeNfc = el.querySelector('[data-act="continue-nfc-code"]');
+      if (keyedChargeNfc) keyedChargeNfc.onclick = async () => {
+        const enteredCode = Crypto.normalizeShortCode(inp.value);
+        if (!enteredCode) { setScreen(slot, "pay-input", { code: inp.value, error: "Digite os 8 caracteres da chave de cobrança antes de aproximar." }); return; }
+        keyedChargeNfc.disabled = true;
+        try {
+          const token = await readNfcToken("CHARGE");
+          if (Crypto.normalizeShortCode(token.short_code) !== enteredCode) throw new Error("A chave digitada não corresponde à cobrança transmitida por NFC.");
+          proceedWithInput(token);
+        } catch (err) { setScreen(slot, "pay-input", { code: inp.value, error: err.message }); }
+      };
       inp.addEventListener("keydown", (e) => {
         if (e.key === "Enter") proceedWithInput(inp.value);
       });
@@ -547,7 +643,7 @@
           ${escapeHtml(titleMap[slot.data.action] || "Autorizar operação")}
         </div>
         <div class="pin-dots">${dots}</div>
-        <div class="pin-hint">PIN desta conta demo: <strong>${escapeHtml(demoPin)}</strong> · Protegido por AES-256-GCM</div>
+        <div class="pin-hint">PIN protegido · Digite seu PIN para autorizar a operação</div>
         <div class="keypad">
           ${["1","2","3","4","5","6","7","8","9","","0","⌫"]
             .map((k) =>
@@ -581,6 +677,7 @@
         try {
           if (slot.data.action === "pay") {
             const token2 = await wallet.payCharge(slot.data.charge, next);
+            await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
             const qrStr = Crypto.encodeQrPacket("NX2", token2);
             state.latestPaymentOnScreen = { token: token2, qr: qrStr };
             setScreen(slot, "pay-receipt", { token: token2, qr: qrStr, receiverName: slot.data.charge.receiver_name });
@@ -588,6 +685,7 @@
             const env = await wallet.buildSyncEnvelope(next);
             const res = await apiFetch("/api/v1/sync", { method: "POST", body: JSON.stringify(env) });
             wallet.confirmSync(res);
+            await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
             if (res.latest_crl) state.latestCrl = res.latest_crl;
             setScreen(slot, "success", {
               title: "Sincronizado!",
@@ -598,10 +696,11 @@
             const req = await wallet.buildSignedWithdraw(slot.data.pixKey, slot.data.amountCents, next);
             const res = await apiFetch("/api/v1/pix/withdraw", { method: "POST", body: JSON.stringify(req) });
             wallet.applyLocalWithdrawal(res);
+            await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
             setScreen(slot, "success", {
               title: "Saque Pix Enviado!",
               amount: formatBRL(res.net_cents),
-              subtitle: `Líquido enviado para ${res.pix_key} (taxa Off-Ramp ${formatBRL(res.fee_cents)})`
+              subtitle: `Valor integral enviado para ${res.pix_key}. Tarifa NxBr: R$ 0,00.`
             });
           }
         } catch (err) {
@@ -627,8 +726,9 @@
           <div class="verified-badge">✓ Pagamento Autorizado Offline</div>
           <div style="font-size:0.86rem;color:#cbd5e1;">Para <strong>${escapeHtml(receiverName)}</strong></div>
           <div class="qr-amount-big">${formatBRL(token.amount_cents)}</div>
-          <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:0.55rem;">Apresente ao recebedor para validar:</div>
+          <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:0.55rem;">Mostre este QR Code ao recebedor para validar offline:</div>
           <div class="qr-white-frame">${QR.renderSvg(qr)}</div>
+          ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="publish-payment-nfc">Disponibilizar comprovante por NFC</button>' : ''}
           <div class="key-label">Chave de Confirmação</div>
           <div class="random-key-box pay">
             <span class="random-key-text">${escapeHtml(token.short_code)}</span>
@@ -640,6 +740,17 @@
 
       el.querySelector('[data-act="home"]').onclick = () => setScreen(slot, "home");
       el.querySelector('[data-act="done"]').onclick = () => setScreen(slot, "home");
+      const publishPaymentNfc = el.querySelector('[data-act="publish-payment-nfc"]');
+      if (publishPaymentNfc) publishPaymentNfc.onclick = () => {
+        try {
+          publishNfcToken("PAYMENT", token);
+          publishPaymentNfc.textContent = "Comprovante disponível — aproxime o celular recebedor";
+        } catch (err) { alert(err.message); }
+      };
+      if (publishPaymentNfc) {
+        try { publishNfcToken("PAYMENT", token); publishPaymentNfc.textContent = "NFC pronto — aproxime o cobrador"; }
+        catch (_err) { publishPaymentNfc.textContent = "Ativar NFC"; }
+      }
       const copyBtn = el.querySelector('[data-act="copy-key"]');
       copyBtn.onclick = () => {
         navigator.clipboard?.writeText(token.short_code);
@@ -664,10 +775,11 @@
         <div class="camera-box">
           <video id="cam-video-${slot.id}" class="camera-video" playsinline muted></video>
           <button class="cta-btn" type="button" data-act="start-scan" style="margin-bottom:0.45rem;">📷 Escanear QR do Pagador</button>
+          ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="read-payment-nfc" style="margin-top:0.2rem;">Aproximar para receber por NFC</button>' : ''}
           ${
             hasNearbyPay
               ? `<button class="cta-secondary" type="button" data-act="scan-nearby" style="margin-top:0.2rem;border-color:#10b981;color:#34d399;">
-                   ⚡ Ler comprovante da tela ao lado (${escapeHtml(state.latestPaymentOnScreen.token.short_code)})
+                   ⚡ Ler comprovante disponível neste aparelho (${escapeHtml(state.latestPaymentOnScreen.token.short_code)})
                  </button>`
               : ""
           }
@@ -677,9 +789,11 @@
         </div>
 
         <div class="code-entry-box">
-          <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave de confirmação</div>
+          <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave de confirmação de 8 caracteres</div>
+          <div class="nxbr-pix-status">A chave de 8 caracteres identifica o pagamento. A validação exige o comprovante assinado completo, recebido por NFC no Android compatível ou pelo QR Code offline.</div>
           <input id="rec-code-${slot.id}" class="code-entry-input" type="text" placeholder="XXXX-XXXX" value="${escapeHtml(slot.data.code || "")}" autocomplete="off" />
-          <button class="cta-btn" type="button" data-act="validate-pay">Validar e Receber</button>
+          <button class="cta-btn" type="button" data-act="validate-pay">Usar comprovante já disponível nesta carteira</button>
+          ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="validate-nfc-code">Confirmar chave aproximando por NFC</button>' : ''}
         </div>
       `;
 
@@ -687,19 +801,38 @@
       inp.addEventListener("input", () => { slot.data.code = inp.value; });
       el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
 
-      const acceptInput = (rawVal) => {
+      const acceptInput = async (rawVal) => {
         try {
           const paid = wallet.acceptPayment(rawVal);
+          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
           setScreen(slot, "success", {
             title: "Pagamento Recebido!",
             amount: `+ ${formatBRL(paid.amount_cents)}`,
             subtitle: `De: ${paid.sender_cert.holder_name} · Saldo já disponível para usar offline!`
           });
         } catch (err) {
-          setScreen(slot, "receive-input", { code: rawVal, error: err.message });
+          setScreen(slot, "receive-input", { code: typeof rawVal === "string" ? rawVal : "", error: err.message });
         }
       };
 
+      const readPaymentNfc = el.querySelector('[data-act="read-payment-nfc"]');
+      if (readPaymentNfc) readPaymentNfc.onclick = async () => {
+        readPaymentNfc.disabled = true;
+        readPaymentNfc.textContent = "Aproxime os celulares...";
+        try { await acceptInput(await readNfcToken("PAYMENT")); }
+        catch (err) { setScreen(slot, "receive-input", { code: inp.value, error: err.message }); }
+      };
+      const keyedPaymentNfc = el.querySelector('[data-act="validate-nfc-code"]');
+      if (keyedPaymentNfc) keyedPaymentNfc.onclick = async () => {
+        const enteredCode = Crypto.normalizeShortCode(inp.value);
+        if (!enteredCode) { setScreen(slot, "receive-input", { code: inp.value, error: "Digite os 8 caracteres da chave de confirmação antes de aproximar." }); return; }
+        keyedPaymentNfc.disabled = true;
+        try {
+          const token = await readNfcToken("PAYMENT");
+          if (Crypto.normalizeShortCode(token.short_code) !== enteredCode) throw new Error("A chave digitada não corresponde ao comprovante transmitido por NFC.");
+          await acceptInput(token);
+        } catch (err) { setScreen(slot, "receive-input", { code: inp.value, error: err.message }); }
+      };
       el.querySelector('[data-act="validate-pay"]').onclick = () => acceptInput(inp.value);
       inp.addEventListener("keydown", (e) => {
         if (e.key === "Enter") acceptInput(inp.value);
@@ -714,38 +847,34 @@
     // ===================== 9. DEPOSITAR PIX (ONLINE) =====================
     if (slot.screen === "pix-load") {
       el.innerHTML = `
-        <div class="screen-nav">
-          <button class="back-btn" type="button" data-act="back">← Voltar</button>
-          <span class="screen-title">Depositar via Pix</span>
-        </div>
+        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Adicionar saldo</span></div>
         ${errHtml}
         <div class="amount-stage">
-          <div class="amount-prompt">Quanto deseja adicionar à carteira?</div>
-          <div class="currency-box">
-            <span class="currency-prefix">R$</span>
-            <input id="pix-val-${slot.id}" class="currency-input" type="text" inputmode="decimal" value="${escapeHtml(slot.data.amount || "100,00")}" />
-          </div>
-          <button class="cta-btn" type="button" data-act="confirm-pix">Confirmar Carga Pix (Sandbox)</button>
-        </div>
-      `;
-      const inp = el.querySelector(`#pix-val-${slot.id}`);
+          <div class="amount-prompt">Adicione saldo à sua carteira NxBr</div>
+          <div class="currency-box"><span class="currency-prefix">R$</span><input id="pix-val-${slot.id}" class="currency-input" type="text" inputmode="decimal" value="${escapeHtml(slot.data.amount || "50,00")}" /></div>
+          <div class="nxbr-pix-status">A carteira já está pronta para receber saldo. O crédito só será liberado depois que um provedor Pix real confirmar o pagamento e emitir a confirmação assinada.</div>
+          <div class="nxbr-pix-status">A integração com o provedor Pix ainda não foi configurada neste ambiente. Nenhum valor será creditado por simulação.</div>
+          <button class="cta-btn" type="button" disabled title="Aguardando integração do provedor Pix">Adicionar saldo via Pix — indisponível</button>
+          <div class="nxbr-pix-status">Já tem um voucher NxBr assinado, emitido após um pagamento confirmado? Você pode validá-lo e aplicar o crédito mesmo sem internet. O app não cria saldo offline.</div>
+          <textarea id="load-voucher-${slot.id}" class="nxbr-pix-code" placeholder="Cole aqui o voucher assinado em JSON"></textarea>
+          <button class="cta-btn" type="button" data-act="redeem-offline-voucher">Validar voucher e adicionar saldo</button>
+          <button class="mini-btn" style="width:100%;margin-top:.8rem;" type="button" data-act="continue-empty">Continuar sem saldo</button>
+        </div>`;
       el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
-      el.querySelector('[data-act="confirm-pix"]').onclick = async () => {
+      el.querySelector('[data-act="continue-empty"]').onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="redeem-offline-voucher"]').onclick = async () => {
         try {
-          const cents = parseReaisToCents(inp.value);
-          const created = await apiFetch("/api/v1/pix/load/create", {
-            method: "POST",
-            body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: cents })
-          });
-          const conf = await apiFetch(`/api/v1/pix/load/${created.load_id}/confirm`, { method: "POST" });
-          wallet.applyLoadVoucher(conf.load_voucher);
-          setScreen(slot, "success", {
-            title: "Carga Pix Confirmada!",
-            amount: `+ ${formatBRL(cents)}`,
-            subtitle: "Crédito assinado pela Root CA e liberado para uso offline."
-          });
-        } catch (err) {
-          setScreen(slot, "pix-load", { amount: inp.value, error: err.message });
+          if (!wallet.__nxbrStorageKey) throw new Error("Cofre local não desbloqueado.");
+          const raw = el.querySelector("#load-voucher-" + slot.id).value.trim();
+          if (!raw) throw new Error("Cole o voucher assinado para validar.");
+          const voucher = JSON.parse(raw);
+          wallet.applyLoadVoucher(voucher);
+          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+          alert("Voucher válido. O crédito assinado foi aplicado e salvo nesta carteira.");
+          setScreen(slot, "home");
+        } catch (e) {
+          slot.data.error = e.message;
+          renderSlotScreen(el, slot, wallet, demoPin);
         }
       };
       return;
@@ -762,7 +891,7 @@
         <div class="code-entry-box">
           <div style="font-size:0.8rem;color:#94a3b8;">Chave Pix de destino</div>
           <input id="wdw-key-${slot.id}" class="code-entry-input" style="font-size:0.95rem;letter-spacing:0;text-transform:none;" type="text" value="${escapeHtml(slot.data.pixKey || "")}" />
-          <div style="font-size:0.8rem;color:#94a3b8;">Valor (R$) — Taxa Off-Ramp 0,59%</div>
+          <div style="font-size:0.8rem;color:#94a3b8;">Valor em reais — tarifa NxBr R$ 0,00</div>
           <input id="wdw-val-${slot.id}" class="code-entry-input" style="font-size:1.3rem;" type="text" value="${escapeHtml(slot.data.amount || "50,00")}" />
           <button class="cta-btn" type="button" data-act="go-wdw-pin">Continuar (Digitar PIN)</button>
         </div>
@@ -1071,6 +1200,40 @@
     if (btn) btn.click();
   });
 
+  // -------- Automatic security lock --------
+  let inactivityTimer = null;
+  let backgroundLockTimer = null;
+  async function lockWalletSession(reason = "Sessão bloqueada por segurança. Digite seu PIN para continuar.") {
+    if (!Object.keys(state.wallets).length) { showWalletGate(reason); return; }
+    try {
+      for (const entry of Object.values(state.wallets)) {
+        if (entry.wallet.__nxbrStorageKey) await window.NxBrWalletStore.saveWallet(entry.wallet, entry.wallet.__nxbrStorageKey);
+        if (typeof entry.wallet.lockSession === "function") entry.wallet.lockSession();
+      }
+    } catch (e) {
+      alert("Não foi possível salvar a carteira antes do bloqueio: " + e.message);
+      return;
+    }
+    Object.keys(state.activeCameras).forEach(stopCamera);
+    state.wallets = {};
+    state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
+    showWalletGate(reason);
+  }
+  function resetInactivityLock() {
+    if (inactivityTimer) clearTimeout(inactivityTimer);
+    if (Object.keys(state.wallets).length) inactivityTimer = setTimeout(() => lockWalletSession(), 3 * 60 * 1000);
+  }
+  ["pointerdown", "keydown", "touchstart"].forEach(evt => window.addEventListener(evt, resetInactivityLock, { passive: true }));
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && Object.keys(state.wallets).length) {
+      backgroundLockTimer = setTimeout(() => lockWalletSession("Sessão bloqueada ao sair do aplicativo. Digite seu PIN para continuar."), 30 * 1000);
+    } else if (backgroundLockTimer) {
+      clearTimeout(backgroundLockTimer); backgroundLockTimer = null;
+    }
+  });
+  const lockButton = document.getElementById("btn-lock-wallet");
+  if (lockButton) lockButton.addEventListener("click", () => lockWalletSession());
+
   // -------- Service Worker & Auto-Bootstrap --------
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
@@ -1078,7 +1241,6 @@
     });
   }
 
-  document.getElementById("mode-dual").classList.toggle("active", state.layoutMode === "dual");
-  document.getElementById("mode-single").classList.toggle("active", state.layoutMode === "single");
-  bootstrapDemo();
+  showWalletGate();
+  resetInactivityLock();
 })();

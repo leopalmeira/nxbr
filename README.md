@@ -1,61 +1,80 @@
-# Projeto NxBr — Carteira Digital Offline com Criptografia Ed25519
+# NxBr — moeda digital com pagamentos offline
 
-Implementação das **Fases 1 e 2 (Etapas 1 a 8)** da especificação do ecossistema **NxBr**: carteira digital em circuito fechado lastreada 1:1 em Real (BRL) com carga/resgate via Pix (Sandbox) e transferências presenciais **100% offline** (P2P e P2B), recirculação multi-salto e defesa em profundidade contra fraudes.
+A NxBr é uma carteira de moeda digital pré-paga, com transferência presencial entre carteiras, mesmo sem internet. Este repositório contém o aplicativo web/PWA, API central de cadastro e conciliação e um wrapper Android para NFC.
 
-> **Aviso:** Ambiente Sandbox com créditos fictícios para validação criptográfica e testes de ataque. Operação com dinheiro real exige HSM, atestação de hardware mobile (StrongBox/Secure Enclave), auditoria externa e adequação regulatória junto ao Banco Central do Brasil (Lei nº 12.865/2013).
+> **AMBIENTE DE TESTES. NÃO É DINHEIRO REAL.** O serviço Render definido neste repositório habilita explicitamente o Pix sandbox para que seja possível testar a emissão de créditos fictícios. Não use este ambiente para depósitos, pagamentos ou saques reais. Pix real, PSP, custódia e homologação financeira ainda não estão integrados.
 
-## Arquitetura do Projeto
+## Fluxo de pagamento offline
 
-```text
-nxbr/
-├── docs/
-│   └── SECURITY_ARCHITECTURE.md   # Modelo de Ameaças (STRIDE + 7 Camadas) e protocolo formal
-├── src/nxbr/
-│   ├── core/
-│   │   ├── crypto.py              # Ed25519, AES-256-GCM, Argon2id, JSON canônico, códigos 8 chars
-│   │   ├── models.py              # Schemas estritos (Token 1, Token 2, Cert, CRL, LoadVoucher, Sync)
-│   │   ├── protocol.py            # Verificação criptográfica 100% offline compartilhada
-│   │   ├── vault.py               # Cofre AES-256-GCM + 5 erros=wipe + Âncora Anti-Rollback
-│   │   └── wallet.py              # Motor da Carteira Offline + recirculação + hash-chain
-│   ├── server/
-│   │   ├── security.py            # Root CA Ed25519, Rate Limiter e Security Headers (CSP)
-│   │   ├── database.py            # SQLite WAL + Ledger Mestre Append-Only encadeado por hash
-│   │   ├── service.py             # PKI, Pix On/Off-Ramp, Conciliação Forense, CRL e Quarentena
-│   │   └── app.py                 # API REST FastAPI + PWA Offline auto-hospedado
-│   └── web/                       # WebApp PWA 100% offline (zero CDNs externos)
-│       ├── index.html             # Simulador 3 Celulares + Lab de Ataques + Auditoria
-│       ├── ed25519.js             # RFC 8032 Ed25519 + SHA-256/512 puro em JS
-│       ├── qr.js                  # Gerador ISO/IEC 18004 QR Code SVG puro em JS
-│       ├── crypto-bridge.js       # Motor de carteira offline e cofre AES-256-GCM no navegador
-│       ├── app.js                 # Interface interativa e modo avião
-│       └── sw.js                  # Service Worker Cache-First
-├── tests/
-│   ├── test_core_crypto_and_vault.py
-│   ├── test_offline_protocol_and_recirculation.py
-│   ├── test_fraud_and_attack_simulations.py
-│   └── test_api_e2e_and_security.py
-└── run_server.py
+1. O cobrador informa o valor e gera uma cobrança assinada com QR Code e chave aleatória de oito caracteres.
+2. O pagador escaneia o QR Code **ou digita a chave**. Com NFC compatível, aproxima os aparelhos e a NxBr transmite a cobrança assinada completa; a chave curta é conferida contra o pacote.
+3. A tela do pagador mostra o nome do cobrador e o valor. O pagador confere e autoriza com PIN de seis dígitos.
+4. A carteira debita localmente o saldo e gera um comprovante assinado, com QR Code e chave de confirmação de oito caracteres.
+5. O pagador mostra o QR Code ao cobrador **ou o cobrador digita a chave de confirmação**. Com NFC compatível, aproxima os aparelhos e recebe o comprovante assinado completo.
+6. O cobrador valida assinatura, valor, destino, nonce e replay antes de creditar o saldo local.
+7. As carteiras guardam os registros offline e sincronizam/conferem com o servidor quando a internet voltar.
+
+A chave curta de oito caracteres é um identificador conveniente, não uma assinatura nem prova de pagamento. NFC ou QR transportam o pacote criptográfico completo. Uma chave digitada só é aceita quando corresponde ao pacote recebido e validado.
+
+## Formas de comunicação entre aparelhos
+
+- **NFC:** aplicativo Android nativo, usando Host Card Emulation (HCE) e ISO-DEP. A cobrança e o comprovante são publicados automaticamente para aproximação quando o recurso está disponível. O pagador/cobrador também pode digitar a chave e confirmar por NFC.
+- **QR Code:** alternativa offline para aparelhos sem NFC/HCE compatível. O QR contém o pacote assinado completo.
+- **Bluetooth:** não utilizado.
+
+O NFC telefone-a-telefone depende do suporte de hardware e firmware do fabricante. O wrapper requer Android 8.0+ e HCE/ISO-DEP no aparelho que apresenta o pacote; os dois aparelhos precisam suportar NFC adequado. O NFC exige uma aproximação para receber a cobrança e outra para transmitir o comprovante.
+
+## Testar no Render
+
+O `render.yaml` configura o serviço `nxbr` e habilita `NXBR_ENABLE_SANDBOX_PIX=true` apenas para o ambiente de teste. O aviso de sandbox aparece no aplicativo.
+
+1. Aguarde o deploy do branch `main` no Render.
+2. Abra o endereço do serviço e atualize o aplicativo. Se a tela antiga persistir, feche e reabra o navegador/PWA para renovar o Service Worker.
+3. Em cada aparelho, crie uma carteira separada com nome, documento e PIN. O primeiro cadastro exige internet.
+4. Na carteira, use **Adicionar saldo** para criar uma cobrança Pix sandbox e confirmar o crédito de teste.
+5. No aparelho do cobrador, gere uma cobrança e mostre o QR ou compartilhe a chave de oito caracteres.
+6. No aparelho do pagador, escaneie o QR ou digite a chave e confirme por NFC quando disponível.
+7. Autorize com o PIN; no aparelho do cobrador, valide o QR do comprovante ou digite a chave e confirme por NFC.
+8. Ative o modo offline e repita as transferências presenciais. Reconecte depois para sincronizar.
+
+Cada aparelho deve ter sua própria carteira. A carteira local existente pode ser desbloqueada sem internet no mesmo aparelho, depois do cadastro inicial.
+
+### Configuração obrigatória do Render
+
+- Configure `NXBR_CA_ENCRYPTION_KEY` no painel do Render como secret de 64 caracteres hexadecimais (32 bytes). Gere com `python -c "import secrets; print(secrets.token_hex(32))"`. Não coloque a chave no Git.
+- O plano gratuito do Render usa armazenamento efêmero: banco SQLite e dados do servidor podem ser perdidos em reinícios/deploys. Este serviço é apenas para teste; use PostgreSQL e armazenamento persistente antes de qualquer operação financeira.
+- `NXBR_ENABLE_SANDBOX_PIX=true` habilita confirmações manuais fictícias. Nunca habilite em ambiente de produção.
+
+## Executar localmente
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python run_server.py
 ```
 
-## Como Executar
+Abra `http://127.0.0.1:8000`. Para habilitar créditos fictícios localmente, defina `NXBR_ENABLE_SANDBOX_PIX=true` e configure `NXBR_CA_ENCRYPTION_KEY` quando usar banco persistente.
 
-### 1. Rodar a Suíte de Testes (Funcionais + Ataques Adversariais)
-```powershell
-.\.venv\Scripts\python.exe -m pytest
+## Aplicativo Android NFC
+
+O projeto Android está em `android/`. O CI compila o APK de depuração e publica o artefato `nxbr-android-debug` na execução do GitHub Actions.
+
+Para gerar um APK local, com Android SDK e Gradle instalados:
+
+```bash
+gradle -p android -PnxbrWebUrl=https://SEU-DOMINIO-HTTPS/ :app:assembleDebug
 ```
 
-### 2. Iniciar o Servidor + PWA Offline
-```powershell
-.\.venv\Scripts\python.exe run_server.py
-```
-Acesse no navegador: `http://127.0.0.1:8000` (Documentação interativa da API em `http://127.0.0.1:8000/api/docs`).
+O APK precisa ser instalado e testado fisicamente em dois aparelhos NFC compatíveis. O build de CI não substitui o teste real de aproximação.
 
-## Roteiro de Demonstração no Navegador
-1. Clique em **"Inicializar 3 Carteiras Demo"** (gera chaves Ed25519 locais, cifra cofres com PIN de 6 dígitos e carrega R$ 100 em João e R$ 200 na Loja Exemplo via Pix simulado).
-2. Ative o botão **"MODO AVIÃO (OFFLINE)"** no topo (bloqueia todas as requisições de rede ao servidor).
-3. Na **Loja Exemplo**, clique em **"Cobrar (Token 1)"** (R$ 50,00) → gera QR Code SVG + código curto de 8 caracteres.
-4. No celular de **João**, leia a cobrança e autorize com o PIN `482917` → gera **Token 2** assinado em Ed25519.
-5. Na **Loja Exemplo**, valide o Token 2 offline → saldo sobe para R$ 250,00 na hora.
-6. Ainda em **Modo Avião**, gere uma cobrança de R$ 50,00 no **Fornecedor Central** e pague diretamente pela **Loja Exemplo** (recirculação multi-salto).
-7. Desative o Modo Avião, sincronize as carteiras e consulte a aba **"3. Auditoria & Ledger Central"**.
-8. Explore a aba **"2. Laboratório de Ataques"** para disparar simulações reais de MITM, Replay, Clonagem/Gasto Duplo, Força Bruta de PIN, Rollback e Roubo + Quarentena + CRL.
+## Segurança e limites atuais
+
+- Criptografia de carteira AES-256-GCM, PIN local e tokens assinados Ed25519.
+- Transferências offline apenas movimentam saldo já carregado por voucher assinado; não criam lastro.
+- Recirculação entre carteiras e conciliação posterior estão cobertas pelos testes de protocolo.
+- A prevenção de gasto duplo entre dispositivos totalmente desconectados tem limites; há exposição offline, anti-replay e conciliação, mas ainda não há âncora anti-rollback baseada em hardware.
+- Pix real/PSP, PostgreSQL persistente, KMS/HSM gerenciado, auditoria independente, testes físicos NFC e homologação regulatória ainda não estão concluídos.
+- A tarifa própria NxBr para transferências internas e saques está zerada no código; eventuais custos do PSP externo dependem do contrato.
+
+**Não utilizar para movimentar dinheiro real.**

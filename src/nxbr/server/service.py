@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 import json
+import os
 import secrets
 import time
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from typing import Any
 
 from ..core.crypto import (
@@ -36,7 +40,7 @@ from ..core.protocol import verify_payment_token, verify_sync_envelope
 from .database import NxBrDatabase
 from .security import RootCA
 
-WITHDRAW_FEE_BPS = 59  # 0,59% no saque Pix Off-Ramp (0% na circulação local offline)
+WITHDRAW_FEE_BPS = 0  # A NxBr não cobra tarifa própria de saque.
 
 
 class NxBrServerService:
@@ -54,22 +58,72 @@ class NxBrServerService:
         self.ca = self._load_or_init_ca(ca)
         self._ensure_initial_crl()
 
+    @staticmethod
+    def _ca_encryption_key() -> bytes | None:
+        raw = os.environ.get("NXBR_CA_ENCRYPTION_KEY", "").strip()
+        if not raw:
+            return None
+        try:
+            key = bytes.fromhex(raw)
+        except ValueError as exc:
+            raise RuntimeError("NXBR_CA_ENCRYPTION_KEY deve ser uma chave hexadecimal de 64 caracteres.") from exc
+        if len(key) != 32:
+            raise RuntimeError("NXBR_CA_ENCRYPTION_KEY deve conter exatamente 32 bytes (64 caracteres hex).")
+        return key
+
+    @classmethod
+    def _seal_ca_key(cls, private_key: bytes, key: bytes) -> str:
+        nonce = secrets.token_bytes(12)
+        ciphertext = AESGCM(key).encrypt(nonce, private_key, b"NXBR:ROOT_CA:V1")
+        return "enc:v1:" + base64.urlsafe_b64encode(nonce + ciphertext).decode("ascii")
+
+    @classmethod
+    def _unseal_ca_key(cls, stored: str, key: bytes) -> bytes:
+        try:
+            payload = base64.urlsafe_b64decode(stored.removeprefix("enc:v1:"))
+            return AESGCM(key).decrypt(payload[:12], payload[12:], b"NXBR:ROOT_CA:V1")
+        except Exception as exc:
+            raise RuntimeError("Não foi possível abrir a chave Root CA. Verifique NXBR_CA_ENCRYPTION_KEY; inicialização bloqueada.") from exc
+
     def _load_or_init_ca(self, ca: RootCA | None) -> RootCA:
+        encryption_key = self._ca_encryption_key()
+        persistent = self.db.db_path != ":memory:"
+        if persistent and encryption_key is None:
+            raise RuntimeError(
+                "Banco persistente bloqueado: configure NXBR_CA_ENCRYPTION_KEY (32 bytes em hexadecimal). "
+                "A chave privada Root CA não será gravada em texto puro."
+            )
         with self.db._lock:
             row = self.db.conn.execute("SELECT * FROM ca_state WHERE id = 1").fetchone()
-            if row is not None and ca is None:
-                return RootCA(bytes.fromhex(row["private_key_hex"]))
+            if row is not None:
+                if ca is not None:
+                    return ca
+                stored = row["private_key_hex"]
+                if stored.startswith("enc:v1:"):
+                    if encryption_key is None:
+                        raise RuntimeError("NXBR_CA_ENCRYPTION_KEY é obrigatória para abrir a Root CA.")
+                    private_key = self._unseal_ca_key(stored, encryption_key)
+                else:
+                    # Migra o formato legado em texto puro assim que a chave de proteção for configurada.
+                    private_key = bytes.fromhex(stored)
+                    if encryption_key is not None:
+                        self.db.conn.execute(
+                            "UPDATE ca_state SET private_key_hex = ? WHERE id = 1",
+                            (self._seal_ca_key(private_key, encryption_key),),
+                        )
+                        self.db.conn.commit()
+                return RootCA(private_key)
             instance = ca or RootCA()
-            if row is None:
-                self.db.conn.execute(
-                    "INSERT INTO ca_state (id, public_key_hex, private_key_hex, created_at) VALUES (1, ?, ?, ?)",
-                    (
-                        instance.public_key_hex,
-                        instance.private_key_hex_for_sealed_storage,
-                        int(time.time()),
-                    ),
-                )
-                self.db.conn.commit()
+            stored_key = (
+                self._seal_ca_key(bytes.fromhex(instance.private_key_hex_for_sealed_storage), encryption_key)
+                if encryption_key is not None
+                else instance.private_key_hex_for_sealed_storage
+            )
+            self.db.conn.execute(
+                "INSERT OR REPLACE INTO ca_state (id, public_key_hex, private_key_hex, created_at) VALUES (1, ?, ?, ?)",
+                (instance.public_key_hex, stored_key, int(time.time())),
+            )
+            self.db.conn.commit()
             return instance
 
     def _ensure_initial_crl(self) -> None:
@@ -274,6 +328,26 @@ class NxBrServerService:
                 "amount_cents": amount_cents,
                 "status": "PENDING_PIX",
                 "pix_copy_paste": pix_copy_paste,
+            }
+
+    def get_pix_load_status(self, load_id: str) -> dict[str, Any]:
+        with self.db._lock:
+            row = self.db.conn.execute(
+                "SELECT load_id, pix_txid, wallet_id, amount_cents, status, pix_copy_paste, voucher_json, created_at, confirmed_at FROM pix_loads WHERE load_id = ?",
+                (load_id,),
+            ).fetchone()
+            if row is None:
+                raise ProtocolError("Cobrança Pix não encontrada.")
+            return {
+                "load_id": row["load_id"],
+                "pix_txid": row["pix_txid"],
+                "wallet_id": row["wallet_id"],
+                "amount_cents": row["amount_cents"],
+                "status": row["status"],
+                "pix_copy_paste": row["pix_copy_paste"],
+                "load_voucher": json.loads(row["voucher_json"]) if row["voucher_json"] else None,
+                "created_at": row["created_at"],
+                "confirmed_at": row["confirmed_at"],
             }
 
     def confirm_pix_load(self, load_id: str, *, now: int | None = None) -> LoadVoucher:
@@ -730,6 +804,10 @@ class NxBrServerService:
             if not constant_time_equals(provided_hash, wallet["recovery_secret_hash"]):
                 raise AuthenticationError("Código de recuperação KYC inválido.")
 
+            # Código de recuperação é de uso único: rotaciona antes de concluir a recuperação.
+            new_recovery_code = f"REC-{secrets.token_hex(4).upper()}-{secrets.token_hex(4).upper()}"
+            new_recovery_hash = sha256_hex(f"NXBR:REC:{wallet_id}:{new_recovery_code}".encode("utf-8"))
+
             # Pilar 2: Revogação imediata do certificado/aparelho roubado + nova CRL assinada
             old_cert_serial = wallet["active_cert_serial"]
             old_device_id = wallet["active_device_id"]
@@ -793,6 +871,10 @@ class NxBrServerService:
                     wallet_id,
                 ),
             )
+            self.db.conn.execute(
+                "UPDATE wallets SET recovery_secret_hash = ? WHERE wallet_id = ?",
+                (new_recovery_hash, wallet_id),
+            )
             self.db.append_audit(
                 event_type="THEFT_REVOKED_AND_QUARANTINED",
                 wallet_id=wallet_id,
@@ -811,6 +893,7 @@ class NxBrServerService:
                 "wallet_id": wallet_id,
                 "revoked_cert_serial": old_cert_serial,
                 "new_certificate": new_cert,
+                "new_recovery_code": new_recovery_code,
                 "crl": new_crl,
                 "quarantined_cents": quarantined_amount,
                 "quarantine_release_at": release_at,
@@ -929,8 +1012,10 @@ class NxBrServerService:
                     "Sincronize suas transações offline antes de sacar."
                 )
 
-            fee_cents = max(1, (amount_cents * WITHDRAW_FEE_BPS) // 10_000)
-            net_cents = amount_cents - fee_cents
+            # Tarifa própria NxBr zerada: o destinatário recebe o valor integral solicitado.
+            # Eventuais custos cobrados pelo PSP externo não são tarifa NxBr e dependem do contrato do provedor.
+            fee_cents = 0
+            net_cents = amount_cents
             withdraw_id = f"wdw_{secrets.token_hex(8)}"
 
             self.db.conn.execute(

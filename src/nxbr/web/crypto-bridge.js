@@ -137,7 +137,7 @@
     }
   }
 
-  // -------- Local Offline Proximity Bus (Simula BLE / NFC / Wi-Fi Direct entre aparelhos/abas) --------
+  // -------- Local Offline Proximity Bus (somente abas/contextos do mesmo navegador; não é transporte entre celulares) --------
   const BUS_STORAGE_KEY = "nxbr_offline_proximity_bus_v1";
   const busMemory = { charges: {}, payments: {} };
   let bc = null;
@@ -171,7 +171,7 @@
 
   function _writeBusStore(data) {
     try {
-      // Mantém apenas os 40 pacotes mais recentes
+      // Cache local de demonstração/mesmo navegador; não substitui BLE/NFC nativo entre aparelhos.
       const trim = (obj) => {
         const keys = Object.keys(obj);
         if (keys.length <= 40) return obj;
@@ -261,7 +261,7 @@
       ["deriveKey"]
     );
     return global.crypto.subtle.deriveKey(
-      { name: "PBKDF2", salt: saltBytes, iterations: 150000, hash: "SHA-256" },
+      { name: "PBKDF2", salt: saltBytes, iterations: 310000, hash: "SHA-256" },
       keyMat,
       { name: "AES-GCM", length: 256 },
       false,
@@ -285,17 +285,7 @@
         ctHex: Ed.bytesToHex(ct)
       };
     }
-    const mask = Ed.sha512Sync(Ed.concatBytes(enc.encode(pin), salt, aad));
-    const ct = new Uint8Array(32);
-    for (let i = 0; i < 32; i++) ct[i] = privBytes[i] ^ mask[i];
-    const tag = Ed.sha256Sync(Ed.concatBytes(mask.slice(32), ct, aad));
-    return {
-      mode: "FALLBACK-STREAM-MAC",
-      saltHex: Ed.bytesToHex(salt),
-      nonceHex: Ed.bytesToHex(nonce),
-      ctHex: Ed.bytesToHex(ct),
-      tagHex: Ed.bytesToHex(tag)
-    };
+    throw new Error("WebCrypto indisponível. Criação de carteira bloqueada por segurança.");
   }
 
   async function decryptPrivateKey(pin, vaultBlob, walletId, deviceId) {
@@ -316,14 +306,7 @@
         throw new Error("PIN incorreto ou cofre adulterado.");
       }
     }
-    const mask = Ed.sha512Sync(Ed.concatBytes(enc.encode(pin), salt, aad));
-    const expectedTag = Ed.bytesToHex(Ed.sha256Sync(Ed.concatBytes(mask.slice(32), ct, aad)));
-    if (expectedTag !== vaultBlob.tagHex) {
-      throw new Error("PIN incorreto ou cofre adulterado.");
-    }
-    const out = new Uint8Array(32);
-    for (let i = 0; i < 32; i++) out[i] = ct[i] ^ mask[i];
-    return out;
+    throw new Error("Formato de cofre legado não suportado. Migre o cofre em um ambiente seguro.");
   }
 
   // -------- Protocol Verifiers (100% Offline) --------
@@ -523,6 +506,20 @@
       } finally {
         if (priv) priv.fill(0);
       }
+    }
+
+    lockSession() {
+      const memKey = volatileChargeSigners.get(this);
+      if (memKey) memKey.fill(0);
+      volatileChargeSigners.delete(this);
+      return true;
+    }
+
+    async unlockSession(pin) {
+      const privateBytes = await decryptPrivateKey(pin, this.vaultBlob, this.walletId, this.deviceId);
+      volatileChargeSigners.set(this, new Uint8Array(privateBytes));
+      privateBytes.fill(0);
+      return true;
     }
 
     async verifyPinAttempt(pin) {
