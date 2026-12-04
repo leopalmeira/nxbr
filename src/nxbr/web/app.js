@@ -110,7 +110,7 @@
   }
 
   async function showWalletGate(message = "") {
-    document.body.classList.add("nxbr-locked");
+    document.body.classList.add("nxbr-locked", "nxbr-splash-home");
     const stage = document.getElementById("phones-stage");
     let saved = [];
     try { saved = await window.NxBrWalletStore.listWallets(); } catch (e) { message = e.message; }
@@ -159,6 +159,7 @@
       </section>`;
     document.querySelectorAll("[data-auth-tab]").forEach(btn => btn.addEventListener("click", () => {
       const tab = btn.dataset.authTab;
+      document.body.classList.toggle("nxbr-splash-home", tab === "home");
       const entry = document.getElementById("nxbr-entry-actions");
       if (entry) entry.hidden = tab !== "home";
       document.getElementById("nxbr-login-panel").hidden = tab !== "login";
