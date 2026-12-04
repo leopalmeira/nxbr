@@ -53,7 +53,7 @@ class MainActivity : Activity() {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val target = request?.url ?: return true
-                return target.scheme != "https" || target.host != trustedHost
+                return target.scheme != "https" || target.host != trustedWebHost
             }
         }
         webView.addJavascriptInterface(NxBrNfcJavascriptBridge(), "NxBrNfcNative")
