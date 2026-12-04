@@ -40,7 +40,7 @@ from ..core.protocol import verify_payment_token, verify_sync_envelope
 from .database import NxBrDatabase
 from .security import RootCA
 
-WITHDRAW_FEE_BPS = 59  # 0,59% no saque Pix Off-Ramp (0% na circulação local offline)
+WITHDRAW_FEE_BPS = 0  # A NxBr não cobra tarifa própria de saque.
 
 
 class NxBrServerService:
@@ -1012,8 +1012,10 @@ class NxBrServerService:
                     "Sincronize suas transações offline antes de sacar."
                 )
 
-            fee_cents = max(1, (amount_cents * WITHDRAW_FEE_BPS) // 10_000)
-            net_cents = amount_cents - fee_cents
+            # Tarifa própria NxBr zerada: o destinatário recebe o valor integral solicitado.
+            # Eventuais custos cobrados pelo PSP externo não são tarifa NxBr e dependem do contrato do provedor.
+            fee_cents = 0
+            net_cents = amount_cents
             withdraw_id = f"wdw_{secrets.token_hex(8)}"
 
             self.db.conn.execute(
