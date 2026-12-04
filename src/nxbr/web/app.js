@@ -537,9 +537,9 @@
 
         <div class="code-entry-box">
           <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave de 8 caracteres</div>
-          <div class="nxbr-pix-status">Digite a chave de 8 caracteres quando o comprovante estiver disponível por um canal compatível. Para dois celulares offline, use NFC no aplicativo Android NxBr ou escaneie o QR Code.</div>
+          <div class="nxbr-pix-status">Para dois celulares offline, digite a chave e confirme aproximando os aparelhos por NFC no Android compatível, ou leia o QR Code completo.</div>
           <input id="pay-code-${slot.id}" class="code-entry-input" type="text" placeholder="XXXX-XXXX" value="${escapeHtml(slot.data.code || "")}" autocomplete="off" />
-          <button class="cta-btn" type="button" data-act="continue-code">Continuar</button>
+          <button class="cta-btn" type="button" data-act="continue-code">Buscar código já recebido neste aparelho</button>
           ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="continue-nfc-code">Confirmar chave aproximando por NFC</button>' : ''}
         </div>
       `;
@@ -793,7 +793,7 @@
           <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave de confirmação de 8 caracteres</div>
           <div class="nxbr-pix-status">A chave de 8 caracteres identifica o pagamento. A validação exige o comprovante assinado completo, recebido por NFC no Android compatível ou pelo QR Code offline.</div>
           <input id="rec-code-${slot.id}" class="code-entry-input" type="text" placeholder="XXXX-XXXX" value="${escapeHtml(slot.data.code || "")}" autocomplete="off" />
-          <button class="cta-btn" type="button" data-act="validate-pay">Validar e Receber</button>
+          <button class="cta-btn" type="button" data-act="validate-pay">Validar comprovante já recebido neste aparelho</button>
           ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="validate-nfc-code">Confirmar chave aproximando por NFC</button>' : ''}
         </div>
       `;
