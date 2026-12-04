@@ -117,38 +117,50 @@
     const walletOptions = saved.map(w => '<option value="' + escapeHtml(w.walletId) + '">' + 'Carteira local · ' + escapeHtml(w.walletId) + '</option>').join("");
     stage.innerHTML = `
       <section class="nxbr-splash">
-        <div class="nxbr-splash-brand"><div class="nxbr-splash-logo">NxBr</div><span>CARTEIRA DIGITAL</span></div>
+        <div class="nxbr-splash-brand"><div class="nxbr-splash-logo">NxBr</div><span>NXBR FINANCE</span></div>
+        <div class="nxbr-splash-kicker">SUA CARTEIRA DIGITAL</div>
         <h1>Seu dinheiro.<br><em>Sua liberdade.</em></h1>
-        <p class="nxbr-splash-copy">Uma carteira digital preparada para pagamentos presenciais, inclusive quando a conexão falhar.</p>
+        <p class="nxbr-splash-copy">Pagamentos digitais, com liberdade para usar até quando a internet falhar.</p>
         ${message ? '<div class="error-toast">' + escapeHtml(message) + '</div>' : ''}
         <div class="nxbr-auth-card">
-          <div class="nxbr-auth-tabs"><button type="button" class="nxbr-auth-tab active" data-auth-tab="login">CONECTAR</button><button type="button" class="nxbr-auth-tab" data-auth-tab="register">CADASTRAR</button></div>
-          <div id="nxbr-login-panel" class="nxbr-auth-panel">
-            ${saved.length ? '<label for="nxbr-wallet-select">Sua carteira</label><select id="nxbr-wallet-select" class="code-entry-input">' + walletOptions + '</select><label for="nxbr-unlock-pin">PIN de acesso</label><input id="nxbr-unlock-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Digite sua senha de acesso"><button id="nxbr-unlock" class="cta-btn" type="button">Entrar na carteira</button>' : '<p class="nxbr-empty">Você ainda não tem uma carteira salva neste aparelho.</p><button type="button" class="cta-btn" data-auth-tab="register">Criar minha carteira</button>'}
-            <p class="nxbr-auth-note">A carteira salva pode ser desbloqueada sem internet neste dispositivo.</p><button type="button" class="nxbr-recover-link" data-auth-tab="recover">Precisa recuperar uma carteira?</button>
+          <div id="nxbr-entry-actions" class="nxbr-entry-actions">
+            <button type="button" class="nxbr-auth-tab" data-auth-tab="login">CONECTAR</button>
+            <button type="button" class="nxbr-auth-tab nxbr-auth-primary" data-auth-tab="register">CADASTRAR</button>
+          </div>
+          <div id="nxbr-login-panel" class="nxbr-auth-panel" hidden>
+            <button type="button" class="nxbr-back-link" data-auth-tab="home">← Voltar</button>
+            <h2>Bem-vindo de volta</h2>
+            ${saved.length ? '<label for="nxbr-wallet-select">Sua carteira</label><select id="nxbr-wallet-select" class="code-entry-input">' + walletOptions + '</select><label for="nxbr-unlock-pin">Senha de acesso</label><input id="nxbr-unlock-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Digite sua senha de 6 dígitos"><button id="nxbr-unlock" class="cta-btn" type="button">Acessar minha carteira</button>' : '<p class="nxbr-empty">Ainda não existe uma carteira salva neste aparelho.</p><button type="button" class="cta-btn" data-auth-tab="register">Criar minha carteira</button>'}
+            <p class="nxbr-auth-note">Sua carteira local pode ser desbloqueada mesmo sem internet.</p>
+            <button type="button" class="nxbr-recover-link" data-auth-tab="recover">Recuperar carteira em outro aparelho</button>
           </div>
           <div id="nxbr-register-panel" class="nxbr-auth-panel" hidden>
-            <label for="nxbr-name">Nome completo</label><input id="nxbr-name" class="code-entry-input" autocomplete="name" placeholder="Como devemos chamar você?">
-            <label for="nxbr-document">CPF ou CNPJ</label><input id="nxbr-document" class="code-entry-input" autocomplete="off" placeholder="Somente para cadastro e validação">
+            <button type="button" class="nxbr-back-link" data-auth-tab="home">← Voltar</button>
+            <h2>Abra sua carteira NXBR</h2>
+            <label for="nxbr-name">Nome completo</label><input id="nxbr-name" class="code-entry-input" autocomplete="name" placeholder="Seu nome completo">
+            <label for="nxbr-document">CPF ou CNPJ</label><input id="nxbr-document" class="code-entry-input" autocomplete="off" placeholder="Digite seu documento">
             <input id="nxbr-role" type="hidden" value="CLIENT">
-            <label for="nxbr-new-pin">Crie sua senha de acesso (6 dígitos)</label><input id="nxbr-new-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Não use datas ou sequências">
+            <label for="nxbr-new-pin">Crie sua senha de acesso (6 dígitos)</label><input id="nxbr-new-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Escolha uma senha de 6 dígitos">
             <button id="nxbr-create" class="cta-btn" type="button">Criar carteira segura</button>
-            <p class="nxbr-auth-note">O primeiro cadastro exige internet. Após cadastrar, seus dados locais ficam criptografados neste aparelho.</p>
+            <p class="nxbr-auth-note">O cadastro inicial exige internet. Depois, sua carteira fica protegida neste aparelho.</p>
           </div>
           <div id="nxbr-recover-panel" class="nxbr-auth-panel" hidden>
-            <p class="nxbr-auth-note">Use em um aparelho novo, com internet. O código de recuperação revoga o certificado do aparelho antigo e coloca o saldo sincronizado em quarentena para análise.</p>
+            <button type="button" class="nxbr-back-link" data-auth-tab="login">← Voltar ao acesso</button>
+            <h2>Recuperar carteira</h2>
+            <p class="nxbr-auth-note">Use esta opção em um novo aparelho, com internet.</p>
             <label for="nxbr-recover-wallet">Identificador da carteira</label><input id="nxbr-recover-wallet" class="code-entry-input" autocomplete="off" placeholder="NXBR-USER-...">
-            <label for="nxbr-recover-code">Código de recuperação</label><input id="nxbr-recover-code" class="code-entry-input" type="password" autocomplete="off" placeholder="REC-....">
-            <label for="nxbr-recover-pin">Novo PIN de 6 dígitos</label><input id="nxbr-recover-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Crie um PIN forte">
-            <button id="nxbr-recover" class="cta-btn" type="button">Revogar aparelho antigo e recuperar</button>
-            <p class="nxbr-auth-note">A revogação é registrada no servidor quando houver conexão. Um aparelho roubado que permaneça totalmente offline só será bloqueado ao receber a nova lista de revogação; limites offline continuam necessários.</p>
+            <label for="nxbr-recover-code">Código de recuperação</label><input id="nxbr-recover-code" class="code-entry-input" type="password" autocomplete="off" placeholder="Seu código de recuperação">
+            <label for="nxbr-recover-pin">Nova senha de 6 dígitos</label><input id="nxbr-recover-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Crie uma nova senha">
+            <button id="nxbr-recover" class="cta-btn" type="button">Recuperar carteira</button>
+            <p class="nxbr-auth-note">O aparelho anterior será revogado no servidor quando a recuperação for concluída online. Limites de segurança offline continuam necessários.</p>
           </div>
         </div>
-        <div class="nxbr-splash-foot"><span>CRIPTOGRAFIA LOCAL AES-256-GCM</span><span>•</span><span>ACESSO OFFLINE APÓS CADASTRO</span></div>
+        <div class="nxbr-splash-foot"><span>SEGURANÇA CRIPTOGRÁFICA</span><span>•</span><span>PRONTA PARA USO OFFLINE</span></div>
       </section>`;
     document.querySelectorAll("[data-auth-tab]").forEach(btn => btn.addEventListener("click", () => {
       const tab = btn.dataset.authTab;
-      document.querySelectorAll(".nxbr-auth-tab").forEach(x => x.classList.toggle("active", x.dataset.authTab === tab));
+      const entry = document.getElementById("nxbr-entry-actions");
+      if (entry) entry.hidden = tab !== "home";
       document.getElementById("nxbr-login-panel").hidden = tab !== "login";
       document.getElementById("nxbr-register-panel").hidden = tab !== "register";
       document.getElementById("nxbr-recover-panel").hidden = tab !== "recover";
