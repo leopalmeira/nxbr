@@ -202,7 +202,7 @@
         state.wallets = { current: { wallet, demoPin: null } };
         state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
         state.layoutMode = "single"; renderStage();
-        alert("Aparelho antigo revogado no servidor. O saldo sincronizado está em quarentena por segurança; a liberação depende da conciliação.");
+        alert("Aparelho antigo revogado no servidor. O saldo sincronizado está em quarentena por segurança. Seu NOVO código de recuperação é: " + result.new_recovery_code + "\\nGuarde-o fora do celular. O código anterior foi invalidado.");
       } catch (e) { if (kp?.privateKey) kp.privateKey.fill(0); showWalletGate(e.message); }
       finally { const btn = document.getElementById("nxbr-recover"); if (btn) btn.disabled = false; }
     };
