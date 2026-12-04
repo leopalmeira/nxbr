@@ -455,7 +455,7 @@
           <span class="screen-title">Cobrança Pronta</span>
         </div>
         <div class="qr-card">
-          <div style="font-size:0.84rem;color:#94a3b8;">Mostre o QR Code ou informe a chave</div>
+          <div style="font-size:0.84rem;color:#94a3b8;">Mostre o QR Code ao pagador. A chave curta identifica a cobrança quando há canal local entre os aparelhos.</div>
           <div class="qr-amount-big">${formatBRL(token.amount_cents)}</div>
           <div class="qr-white-frame">${QR.renderSvg(qr)}</div>
           <div class="key-label">Chave Aleatória</div>
@@ -509,7 +509,8 @@
         </div>
 
         <div class="code-entry-box">
-          <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave aleatória</div>
+          <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave de 8 caracteres</div>
+          <div class="nxbr-pix-status">Em dois celulares separados e sem internet, a chave precisa ser transmitida por Bluetooth/NFC nativo. Nesta versão PWA, use o QR Code para transferir o token completo; o pareamento por rádio ainda não está integrado.</div>
           <input id="pay-code-${slot.id}" class="code-entry-input" type="text" placeholder="XXXX-XXXX" value="${escapeHtml(slot.data.code || "")}" autocomplete="off" />
           <button class="cta-btn" type="button" data-act="continue-code">Continuar</button>
         </div>
@@ -684,7 +685,7 @@
           <div class="verified-badge">✓ Pagamento Autorizado Offline</div>
           <div style="font-size:0.86rem;color:#cbd5e1;">Para <strong>${escapeHtml(receiverName)}</strong></div>
           <div class="qr-amount-big">${formatBRL(token.amount_cents)}</div>
-          <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:0.55rem;">Apresente ao recebedor para validar:</div>
+          <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:0.55rem;">Mostre este QR Code ao recebedor para validar offline:</div>
           <div class="qr-white-frame">${QR.renderSvg(qr)}</div>
           <div class="key-label">Chave de Confirmação</div>
           <div class="random-key-box pay">
@@ -734,7 +735,8 @@
         </div>
 
         <div class="code-entry-box">
-          <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave de confirmação</div>
+          <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave de confirmação de 8 caracteres</div>
+          <div class="nxbr-pix-status">Em celulares diferentes, a chave exige transferência do comprovante pelo canal local entre aparelhos. Nesta versão PWA, o caminho offline entre dois celulares é a leitura do QR Code.</div>
           <input id="rec-code-${slot.id}" class="code-entry-input" type="text" placeholder="XXXX-XXXX" value="${escapeHtml(slot.data.code || "")}" autocomplete="off" />
           <button class="cta-btn" type="button" data-act="validate-pay">Validar e Receber</button>
         </div>
