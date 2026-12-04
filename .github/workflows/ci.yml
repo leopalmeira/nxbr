@@ -62,3 +62,9 @@ jobs:
           gradle-version: "8.9"
       - name: Compile Android NFC wrapper
         run: gradle -p android -PnxbrWebUrl=https://nxbr.example.com/ :app:assembleDebug
+      - name: Upload Android debug APK for device testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: nxbr-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
