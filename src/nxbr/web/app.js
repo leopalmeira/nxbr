@@ -11,7 +11,7 @@
 
   const state = {
     airplaneMode: false,
-    layoutMode: window.innerWidth < 860 ? "single" : "dual", // 'dual' | 'single'
+    layoutMode: "single",
     caPublicKey: null,
     latestCrl: null,
     wallets: {}, // 'loja' | 'joao' | 'fornecedor' -> { wallet, demoPin }
@@ -243,13 +243,6 @@
     document.getElementById("btn-airplane").classList.toggle("offline", state.airplaneMode);
     document.getElementById("offline-strip").classList.toggle("show", state.airplaneMode);
     document.getElementById("airplane-text").textContent = state.airplaneMode ? "✈ MODO AVIÃO" : "● ONLINE";
-    renderStage();
-  });
-
-  document.getElementById("mode-dual").addEventListener("click", () => {
-    state.layoutMode = "dual";
-    document.getElementById("mode-dual").classList.add("active");
-    document.getElementById("mode-single").classList.remove("active");
     renderStage();
   });
 
@@ -498,6 +491,10 @@
       el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
       el.querySelector('[data-act="new-charge"]').onclick = () => setScreen(slot, "charge-amount", { amount: "" });
       el.querySelector('[data-act="go-receive"]').onclick = () => setScreen(slot, "receive-input", { code: "" });
+      if (publishChargeNfc) {
+        try { publishNfcToken("CHARGE", token); publishChargeNfc.textContent = "NFC pronto — aproxime o pagador"; }
+        catch (_err) { publishChargeNfc.textContent = "Ativar NFC"; }
+      }
       const copyBtn = el.querySelector('[data-act="copy-key"]');
       copyBtn.onclick = () => {
         navigator.clipboard?.writeText(token.short_code);
@@ -539,7 +536,7 @@
           <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave de 8 caracteres</div>
           <div class="nxbr-pix-status">Para dois celulares offline, digite a chave e confirme aproximando os aparelhos por NFC no Android compatível, ou leia o QR Code completo.</div>
           <input id="pay-code-${slot.id}" class="code-entry-input" type="text" placeholder="XXXX-XXXX" value="${escapeHtml(slot.data.code || "")}" autocomplete="off" />
-          <button class="cta-btn" type="button" data-act="continue-code">Buscar código já recebido neste aparelho</button>
+          <button class="cta-btn" type="button" data-act="continue-code">Usar código já disponível nesta carteira</button>
           ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="continue-nfc-code">Confirmar chave aproximando por NFC</button>' : ''}
         </div>
       `;
@@ -752,6 +749,10 @@
           publishPaymentNfc.textContent = "Comprovante disponível — aproxime o celular recebedor";
         } catch (err) { alert(err.message); }
       };
+      if (publishPaymentNfc) {
+        try { publishNfcToken("PAYMENT", token); publishPaymentNfc.textContent = "NFC pronto — aproxime o cobrador"; }
+        catch (_err) { publishPaymentNfc.textContent = "Ativar NFC"; }
+      }
       const copyBtn = el.querySelector('[data-act="copy-key"]');
       copyBtn.onclick = () => {
         navigator.clipboard?.writeText(token.short_code);
@@ -793,7 +794,7 @@
           <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave de confirmação de 8 caracteres</div>
           <div class="nxbr-pix-status">A chave de 8 caracteres identifica o pagamento. A validação exige o comprovante assinado completo, recebido por NFC no Android compatível ou pelo QR Code offline.</div>
           <input id="rec-code-${slot.id}" class="code-entry-input" type="text" placeholder="XXXX-XXXX" value="${escapeHtml(slot.data.code || "")}" autocomplete="off" />
-          <button class="cta-btn" type="button" data-act="validate-pay">Validar comprovante já recebido neste aparelho</button>
+          <button class="cta-btn" type="button" data-act="validate-pay">Usar comprovante já disponível nesta carteira</button>
           ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="validate-nfc-code">Confirmar chave aproximando por NFC</button>' : ''}
         </div>
       `;
@@ -1242,8 +1243,6 @@
     });
   }
 
-  document.getElementById("mode-dual").classList.toggle("active", state.layoutMode === "dual");
-  document.getElementById("mode-single").classList.toggle("active", state.layoutMode === "single");
   showWalletGate();
   resetInactivityLock();
 })();
