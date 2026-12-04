@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NxBr</string>
+    <string name="nfc_service_description">Comunicação offline segura NxBr</string>
+    <string name="nfc_aid_description">Transferência de cobrança e comprovante NxBr</string>
+</resources>
