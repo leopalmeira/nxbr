@@ -394,13 +394,6 @@
       el.querySelector('[data-act="go-charge"]').onclick = () => setScreen(slot, "charge-amount", { amount: "" });
       el.querySelector('[data-act="go-pay"]').onclick = () => setScreen(slot, "pay-input", { code: "" });
       el.querySelector('[data-act="go-receive"]').onclick = () => setScreen(slot, "receive-input", { code: "" });
-      const publishChargeNfc = el.querySelector('[data-act="publish-charge-nfc"]');
-      if (publishChargeNfc) publishChargeNfc.onclick = () => {
-        try {
-          publishNfcToken("CHARGE", token);
-          publishChargeNfc.textContent = "Cobrança disponível — aproxime o celular pagador";
-        } catch (err) { alert(err.message); }
-      };
       el.querySelector('[data-act="go-pix-load"]').onclick = () => setScreen(slot, "pix-load", { amount: "100,00" });
       el.querySelector('[data-act="go-sync"]').onclick = () => setScreen(slot, "pin", { action: "sync", pin: "" });
       const wBtn = el.querySelector('[data-act="go-withdraw"]');
@@ -491,7 +484,12 @@
       el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
       el.querySelector('[data-act="new-charge"]').onclick = () => setScreen(slot, "charge-amount", { amount: "" });
       el.querySelector('[data-act="go-receive"]').onclick = () => setScreen(slot, "receive-input", { code: "" });
+      const publishChargeNfc = el.querySelector('[data-act="publish-charge-nfc"]');
       if (publishChargeNfc) {
+        publishChargeNfc.onclick = () => {
+          try { publishNfcToken("CHARGE", token); publishChargeNfc.textContent = "Cobrança disponível — aproxime o celular pagador"; }
+          catch (err) { alert(err.message); }
+        };
         try { publishNfcToken("CHARGE", token); publishChargeNfc.textContent = "NFC pronto — aproxime o pagador"; }
         catch (_err) { publishChargeNfc.textContent = "Ativar NFC"; }
       }
