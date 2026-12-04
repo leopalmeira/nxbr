@@ -246,12 +246,18 @@
     renderStage();
   });
 
-  document.getElementById("mode-single").addEventListener("click", () => {
-    state.layoutMode = "single";
-    document.getElementById("mode-single").classList.add("active");
-    document.getElementById("mode-dual").classList.remove("active");
-    renderStage();
-  });
+  // Os controles de layout sao opcionais na interface mobile.
+  // Um botao ausente nao pode interromper o bootstrap da carteira.
+  const modeSingleButton = document.getElementById("mode-single");
+  if (modeSingleButton) {
+    modeSingleButton.addEventListener("click", () => {
+      state.layoutMode = "single";
+      modeSingleButton.classList.add("active");
+      const modeDualButton = document.getElementById("mode-dual");
+      if (modeDualButton) modeDualButton.classList.remove("active");
+      renderStage();
+    });
+  }
 
   const resetDemoButton = document.getElementById("btn-reset-demo");
   if (resetDemoButton) resetDemoButton.hidden = true;
