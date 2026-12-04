@@ -804,6 +804,10 @@ class NxBrServerService:
             if not constant_time_equals(provided_hash, wallet["recovery_secret_hash"]):
                 raise AuthenticationError("Código de recuperação KYC inválido.")
 
+            # Código de recuperação é de uso único: rotaciona antes de concluir a recuperação.
+            new_recovery_code = f"REC-{secrets.token_hex(4).upper()}-{secrets.token_hex(4).upper()}"
+            new_recovery_hash = sha256_hex(f"NXBR:REC:{wallet_id}:{new_recovery_code}".encode("utf-8"))
+
             # Pilar 2: Revogação imediata do certificado/aparelho roubado + nova CRL assinada
             old_cert_serial = wallet["active_cert_serial"]
             old_device_id = wallet["active_device_id"]
@@ -867,6 +871,10 @@ class NxBrServerService:
                     wallet_id,
                 ),
             )
+            self.db.conn.execute(
+                "UPDATE wallets SET recovery_secret_hash = ? WHERE wallet_id = ?",
+                (new_recovery_hash, wallet_id),
+            )
             self.db.append_audit(
                 event_type="THEFT_REVOKED_AND_QUARANTINED",
                 wallet_id=wallet_id,
@@ -885,6 +893,7 @@ class NxBrServerService:
                 "wallet_id": wallet_id,
                 "revoked_cert_serial": old_cert_serial,
                 "new_certificate": new_cert,
+                "new_recovery_code": new_recovery_code,
                 "crl": new_crl,
                 "quarantined_cents": quarantined_amount,
                 "quarantine_release_at": release_at,
