@@ -773,6 +773,7 @@
     if (slot.screen === "pix-load") {
       el.innerHTML = `
         <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Adicionar saldo</span></div>
+        ${errHtml}
         <div class="amount-stage">
           <div class="amount-prompt">Adicione saldo à sua carteira NxBr</div>
           <div class="currency-box"><span class="currency-prefix">R$</span><input id="pix-val-${slot.id}" class="currency-input" type="text" inputmode="decimal" value="${escapeHtml(slot.data.amount || "50,00")}" /></div>
@@ -794,7 +795,8 @@
           const voucher = JSON.parse(raw);
           wallet.applyLoadVoucher(voucher);
           await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
-          setScreen(slot, "home", { notice: "Voucher validado. Crédito assinado aplicado à carteira." });
+          alert("Voucher válido. O crédito assinado foi aplicado e salvo nesta carteira.");
+          setScreen(slot, "home");
         } catch (e) {
           slot.data.error = e.message;
           renderSlotScreen(el, slot, wallet, demoPin);
