@@ -122,16 +122,16 @@
         <p class="nxbr-splash-copy">Uma carteira digital preparada para pagamentos presenciais, inclusive quando a conexão falhar.</p>
         ${message ? '<div class="error-toast">' + escapeHtml(message) + '</div>' : ''}
         <div class="nxbr-auth-card">
-          <div class="nxbr-auth-tabs"><button type="button" class="nxbr-auth-tab active" data-auth-tab="login">Entrar</button><button type="button" class="nxbr-auth-tab" data-auth-tab="register">Criar</button><button type="button" class="nxbr-auth-tab" data-auth-tab="recover">Celular roubado</button></div>
+          <div class="nxbr-auth-tabs"><button type="button" class="nxbr-auth-tab active" data-auth-tab="login">CONECTAR</button><button type="button" class="nxbr-auth-tab" data-auth-tab="register">CADASTRAR</button></div>
           <div id="nxbr-login-panel" class="nxbr-auth-panel">
-            ${saved.length ? '<label for="nxbr-wallet-select">Sua carteira</label><select id="nxbr-wallet-select" class="code-entry-input">' + walletOptions + '</select><label for="nxbr-unlock-pin">PIN de acesso</label><input id="nxbr-unlock-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Digite seu PIN de 6 dígitos"><button id="nxbr-unlock" class="cta-btn" type="button">Entrar na carteira</button>' : '<p class="nxbr-empty">Você ainda não tem uma carteira salva neste aparelho.</p><button type="button" class="cta-btn" data-auth-tab="register">Criar minha carteira</button>'}
-            <p class="nxbr-auth-note">A carteira salva pode ser desbloqueada sem internet neste dispositivo.</p>
+            ${saved.length ? '<label for="nxbr-wallet-select">Sua carteira</label><select id="nxbr-wallet-select" class="code-entry-input">' + walletOptions + '</select><label for="nxbr-unlock-pin">PIN de acesso</label><input id="nxbr-unlock-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Digite sua senha de acesso"><button id="nxbr-unlock" class="cta-btn" type="button">Entrar na carteira</button>' : '<p class="nxbr-empty">Você ainda não tem uma carteira salva neste aparelho.</p><button type="button" class="cta-btn" data-auth-tab="register">Criar minha carteira</button>'}
+            <p class="nxbr-auth-note">A carteira salva pode ser desbloqueada sem internet neste dispositivo.</p><button type="button" class="nxbr-recover-link" data-auth-tab="recover">Precisa recuperar uma carteira?</button>
           </div>
           <div id="nxbr-register-panel" class="nxbr-auth-panel" hidden>
             <label for="nxbr-name">Nome completo</label><input id="nxbr-name" class="code-entry-input" autocomplete="name" placeholder="Como devemos chamar você?">
             <label for="nxbr-document">CPF ou CNPJ</label><input id="nxbr-document" class="code-entry-input" autocomplete="off" placeholder="Somente para cadastro e validação">
-            <label for="nxbr-role">Tipo de carteira</label><select id="nxbr-role" class="code-entry-input"><option value="CLIENT">Pessoal</option><option value="MERCHANT">Comercial</option><option value="SUPPLIER">Fornecedor</option></select>
-            <label for="nxbr-new-pin">Crie seu PIN de 6 dígitos</label><input id="nxbr-new-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Não use datas ou sequências">
+            <input id="nxbr-role" type="hidden" value="CLIENT">
+            <label for="nxbr-new-pin">Crie sua senha de acesso (6 dígitos)</label><input id="nxbr-new-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Não use datas ou sequências">
             <button id="nxbr-create" class="cta-btn" type="button">Criar carteira segura</button>
             <p class="nxbr-auth-note">O primeiro cadastro exige internet. Após cadastrar, seus dados locais ficam criptografados neste aparelho.</p>
           </div>
