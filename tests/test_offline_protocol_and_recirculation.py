@@ -151,8 +151,8 @@ def test_full_spec_journey_load_offline_pay_recirculate_sync_withdraw() -> None:
         now=t0 + 90,
     )
     assert wdw["gross_cents"] == 5_000
-    assert wdw["fee_cents"] == 29  # 0,59% de R$ 50,00 = R$ 0,29
-    assert wdw["net_cents"] == 4_971
+    assert wdw["fee_cents"] == 0  # Tarifa NxBr zerada
+    assert wdw["net_cents"] == 5_000  # Valor integral, sem desconto da plataforma
     forn.apply_server_withdrawal(wdw["withdraw_id"], wdw["gross_cents"], now=t0 + 90)
     assert forn.balance_cents == 0
 
