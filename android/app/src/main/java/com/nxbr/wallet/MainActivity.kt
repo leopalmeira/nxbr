@@ -170,4 +170,5 @@ class MainActivity : Activity() {
             webView.evaluateJavascript("window.NxBrNfc && window.NxBrNfc._complete($idJs,$payloadJs,$errorJs);", null)
         }
     }
+    companion object { private const val CAMERA_REQUEST_CODE = 8102 }
 }
