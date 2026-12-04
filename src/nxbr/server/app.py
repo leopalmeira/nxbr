@@ -165,8 +165,19 @@ def create_app(
         data["qr_svg"] = buf.getvalue().decode("utf-8")
         return data
 
+    @app.get("/api/v1/pix/load/{load_id}")
+    def get_pix_load_status(load_id: str) -> dict[str, Any]:
+        return service.get_pix_load_status(load_id)
+
     @app.post("/api/v1/pix/load/{load_id}/confirm")
     def confirm_pix_load(load_id: str) -> dict[str, Any]:
+        # Manual confirmation is a development-only switch. Production credit
+        # must be triggered by a verified payment-provider webhook.
+        if os.environ.get("NXBR_ENABLE_SANDBOX_PIX", "").lower() != "true":
+            raise HTTPException(
+                status_code=404,
+                detail="Confirmação manual desativada. O crédito depende de confirmação do provedor Pix.",
+            )
         voucher = service.confirm_pix_load(load_id)
         return {"status": "CONFIRMED", "load_voucher": voucher.model_dump()}
 
