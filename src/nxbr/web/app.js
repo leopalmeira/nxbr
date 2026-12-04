@@ -540,6 +540,7 @@
           <div class="nxbr-pix-status">Digite a chave de 8 caracteres quando o comprovante estiver disponível por um canal compatível. Para dois celulares offline, use NFC no aplicativo Android NxBr ou escaneie o QR Code.</div>
           <input id="pay-code-${slot.id}" class="code-entry-input" type="text" placeholder="XXXX-XXXX" value="${escapeHtml(slot.data.code || "")}" autocomplete="off" />
           <button class="cta-btn" type="button" data-act="continue-code">Continuar</button>
+          ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="continue-nfc-code">Confirmar chave aproximando por NFC</button>' : ''}
         </div>
       `;
 
@@ -564,6 +565,17 @@
       };
 
       el.querySelector('[data-act="continue-code"]').onclick = () => proceedWithInput(inp.value);
+      const keyedChargeNfc = el.querySelector('[data-act="continue-nfc-code"]');
+      if (keyedChargeNfc) keyedChargeNfc.onclick = async () => {
+        const enteredCode = Crypto.normalizeShortCode(inp.value);
+        if (!enteredCode) { setScreen(slot, "pay-input", { code: inp.value, error: "Digite os 8 caracteres da chave de cobrança antes de aproximar." }); return; }
+        keyedChargeNfc.disabled = true;
+        try {
+          const token = await readNfcToken("CHARGE");
+          if (Crypto.normalizeShortCode(token.short_code) !== enteredCode) throw new Error("A chave digitada não corresponde à cobrança transmitida por NFC.");
+          proceedWithInput(token);
+        } catch (err) { setScreen(slot, "pay-input", { code: inp.value, error: err.message }); }
+      };
       inp.addEventListener("keydown", (e) => {
         if (e.key === "Enter") proceedWithInput(inp.value);
       });
@@ -782,6 +794,7 @@
           <div class="nxbr-pix-status">A chave de 8 caracteres identifica o pagamento. A validação exige o comprovante assinado completo, recebido por NFC no Android compatível ou pelo QR Code offline.</div>
           <input id="rec-code-${slot.id}" class="code-entry-input" type="text" placeholder="XXXX-XXXX" value="${escapeHtml(slot.data.code || "")}" autocomplete="off" />
           <button class="cta-btn" type="button" data-act="validate-pay">Validar e Receber</button>
+          ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="validate-nfc-code">Confirmar chave aproximando por NFC</button>' : ''}
         </div>
       `;
 
@@ -809,6 +822,17 @@
         readPaymentNfc.textContent = "Aproxime os celulares...";
         try { await acceptInput(await readNfcToken("PAYMENT")); }
         catch (err) { setScreen(slot, "receive-input", { code: inp.value, error: err.message }); }
+      };
+      const keyedPaymentNfc = el.querySelector('[data-act="validate-nfc-code"]');
+      if (keyedPaymentNfc) keyedPaymentNfc.onclick = async () => {
+        const enteredCode = Crypto.normalizeShortCode(inp.value);
+        if (!enteredCode) { setScreen(slot, "receive-input", { code: inp.value, error: "Digite os 8 caracteres da chave de confirmação antes de aproximar." }); return; }
+        keyedPaymentNfc.disabled = true;
+        try {
+          const token = await readNfcToken("PAYMENT");
+          if (Crypto.normalizeShortCode(token.short_code) !== enteredCode) throw new Error("A chave digitada não corresponde ao comprovante transmitido por NFC.");
+          await acceptInput(token);
+        } catch (err) { setScreen(slot, "receive-input", { code: inp.value, error: err.message }); }
       };
       el.querySelector('[data-act="validate-pay"]').onclick = () => acceptInput(inp.value);
       inp.addEventListener("keydown", (e) => {
