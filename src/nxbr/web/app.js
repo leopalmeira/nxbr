@@ -499,7 +499,7 @@
           ${
             otherChargeAvailable
               ? `<button class="cta-secondary" type="button" data-act="scan-nearby" style="margin-top:0.2rem;border-color:#10b981;color:#34d399;">
-                   ⚡ Simular leitura do QR da tela ao lado (${escapeHtml(state.latestChargeOnScreen.token.short_code)})
+                   ⚡ Ler cobrança disponível neste aparelho (${escapeHtml(state.latestChargeOnScreen.token.short_code)})
                  </button>`
               : ""
           }
@@ -658,7 +658,7 @@
             setScreen(slot, "success", {
               title: "Saque Pix Enviado!",
               amount: formatBRL(res.net_cents),
-              subtitle: `Líquido enviado para ${res.pix_key} (taxa Off-Ramp ${formatBRL(res.fee_cents)})`
+              subtitle: `Valor integral enviado para ${res.pix_key}. Tarifa NxBr: R$ 0,00.`
             });
           }
         } catch (err) {
@@ -724,7 +724,7 @@
           ${
             hasNearbyPay
               ? `<button class="cta-secondary" type="button" data-act="scan-nearby" style="margin-top:0.2rem;border-color:#10b981;color:#34d399;">
-                   ⚡ Ler comprovante da tela ao lado (${escapeHtml(state.latestPaymentOnScreen.token.short_code)})
+                   ⚡ Ler comprovante disponível neste aparelho (${escapeHtml(state.latestPaymentOnScreen.token.short_code)})
                  </button>`
               : ""
           }
@@ -816,7 +816,7 @@
         <div class="code-entry-box">
           <div style="font-size:0.8rem;color:#94a3b8;">Chave Pix de destino</div>
           <input id="wdw-key-${slot.id}" class="code-entry-input" style="font-size:0.95rem;letter-spacing:0;text-transform:none;" type="text" value="${escapeHtml(slot.data.pixKey || "")}" />
-          <div style="font-size:0.8rem;color:#94a3b8;">Valor (R$) — Taxa Off-Ramp 0,59%</div>
+          <div style="font-size:0.8rem;color:#94a3b8;">Valor em reais — tarifa NxBr R$ 0,00</div>
           <input id="wdw-val-${slot.id}" class="code-entry-input" style="font-size:1.3rem;" type="text" value="${escapeHtml(slot.data.amount || "50,00")}" />
           <button class="cta-btn" type="button" data-act="go-wdw-pin">Continuar (Digitar PIN)</button>
         </div>
