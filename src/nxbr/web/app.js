@@ -569,7 +569,7 @@
           ${escapeHtml(titleMap[slot.data.action] || "Autorizar operação")}
         </div>
         <div class="pin-dots">${dots}</div>
-        <div class="pin-hint">PIN desta conta demo: <strong>${escapeHtml(demoPin)}</strong> · Protegido por AES-256-GCM</div>
+        <div class="pin-hint">PIN protegido · Digite seu PIN para autorizar a operação</div>
         <div class="keypad">
           ${["1","2","3","4","5","6","7","8","9","","0","⌫"]
             .map((k) =>
