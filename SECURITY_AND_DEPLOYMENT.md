@@ -54,3 +54,10 @@ Até isso estar concluído, o aplicativo não credita saldo por simulação.
 O protocolo atual ainda usa Ed25519; ele **não é pós-quântico**. A migração requer desenho e versionamento de protocolo híbrido (por exemplo, ML-KEM-768 para estabelecimento de segredo e ML-DSA-65 para assinaturas), bibliotecas auditadas, vetores oficiais de teste, compatibilidade entre clientes e estratégia de rotação/recuperação. Não substitua algoritmos isoladamente nem declare proteção quântica antes dessa validação.
 
 IndexedDB não oferece âncora monotônica de hardware. A detecção forte de rollback precisa de Secure Enclave/TEE ou serviço confiável. Entre aparelhos desconectados, não existe prevenção matemática absoluta de gasto duplo sem uma fonte comum de confiança; o sistema precisa de limites de exposição e conciliação posterior.
+
+
+## Política de tarifas NxBr
+
+- A tarifa própria da NxBr para saques Pix foi removida: `fee_cents=0` e o valor líquido da resposta é igual ao valor solicitado.
+- Transferências entre carteiras NxBr (P2P/P2B), inclusive offline, não cobram tarifa da plataforma.
+- Eventuais custos do provedor externo no recebimento ou envio de Pix tradicional são custos contratuais do PSP, não tarifas NxBr. A promessa de custo zero no Pix de entrada/saída depende de um contrato que efetivamente ofereça essa condição.
