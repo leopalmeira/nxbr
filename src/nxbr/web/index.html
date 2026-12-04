@@ -18,8 +18,8 @@
     </div>
     <nav class="shell-nav">
       <button class="nav-pill active" data-view="app" type="button">Aplicativo</button>
-      <button class="nav-pill" data-view="attacks" type="button">Lab de Ataques</button>
-      <button class="nav-pill" data-view="audit" type="button">Auditoria</button>
+      <button class="nav-pill" data-view="attacks" type="button" hidden>Lab de Ataques</button>
+      <button class="nav-pill" data-view="audit" type="button" hidden>Auditoria</button>
       <button id="btn-airplane" class="airplane-btn" type="button">
         <span id="airplane-text">● ONLINE</span>
       </button>
@@ -38,7 +38,7 @@
           <button id="mode-dual" class="seg-btn active" type="button">2 Celulares (Testar Cobrar → Pagar)</button>
           <button id="mode-single" class="seg-btn" type="button">1 Celular (Tela do App)</button>
         </div>
-        <button id="btn-reset-demo" class="nav-pill" type="button" style="border-color:#273449;">Reiniciar Contas Demo</button>
+        
       </div>
 
       <div id="phones-stage" class="phones-stage">
@@ -148,6 +148,7 @@
   <script src="/static/ed25519.js"></script>
   <script src="/static/qr.js"></script>
   <script src="/static/crypto-bridge.js"></script>
+  <script src="/static/wallet-store.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
