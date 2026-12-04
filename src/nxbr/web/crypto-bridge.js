@@ -137,7 +137,7 @@
     }
   }
 
-  // -------- Local Offline Proximity Bus (Simula BLE / NFC / Wi-Fi Direct entre aparelhos/abas) --------
+  // -------- Local Offline Proximity Bus (somente abas/contextos do mesmo navegador; não é transporte entre celulares) --------
   const BUS_STORAGE_KEY = "nxbr_offline_proximity_bus_v1";
   const busMemory = { charges: {}, payments: {} };
   let bc = null;
@@ -171,7 +171,7 @@
 
   function _writeBusStore(data) {
     try {
-      // Mantém apenas os 40 pacotes mais recentes
+      // Cache local de demonstração/mesmo navegador; não substitui BLE/NFC nativo entre aparelhos.
       const trim = (obj) => {
         const keys = Object.keys(obj);
         if (keys.length <= 40) return obj;
