@@ -1048,3 +1048,32 @@ body.nxbr-locked .nxbr-splash{width:min(100%,560px);padding:clamp(28px,7vw,54px)
 .nxbr-auth-panel .cta-btn{background:linear-gradient(135deg,#42dfb0,#0ca77d);color:#05261e}
 .nxbr-splash-foot{margin-top:34px;padding-top:18px;border-top:1px solid rgba(174,199,215,.12);color:#8298aa;font-size:.62rem;letter-spacing:.1em}
 @media(max-width:520px){body.nxbr-locked .main-wrap{padding:16px;align-items:center}.nxbr-splash{padding:30px 22px!important;border-radius:26px!important}.nxbr-splash-kicker{margin-top:34px}.nxbr-entry-actions{gap:10px}.nxbr-entry-actions .nxbr-auth-tab{min-height:56px;font-size:.75rem}}
+
+/* Compact, premium authentication panels; keep entry screens fixed on mobile. */
+body.nxbr-locked.nxbr-auth-form,html:has(body.nxbr-locked.nxbr-auth-form){height:100%;overflow:hidden!important;overscroll-behavior:none}
+body.nxbr-locked.nxbr-auth-form .main-wrap{height:100vh;height:100svh;height:100dvh;min-height:0;max-height:100dvh;box-sizing:border-box;overflow:hidden!important;padding:clamp(10px,2vh,22px)!important}
+body.nxbr-locked.nxbr-auth-form #view-app,body.nxbr-locked.nxbr-auth-form #phones-stage{height:100%;min-height:0;max-height:100%;overflow:hidden}
+body.nxbr-locked.nxbr-auth-form .nxbr-splash{width:min(100%,500px);height:auto;max-height:100%;box-sizing:border-box;overflow:hidden;padding:clamp(14px,2.4vh,24px) clamp(18px,4vw,30px);display:flex;flex-direction:column;justify-content:center;gap:clamp(4px,.8vh,9px)}
+body.nxbr-locked.nxbr-auth-form .nxbr-splash-brand{font-size:.68rem}
+body.nxbr-locked.nxbr-auth-form .nxbr-splash-logo{width:40px;height:40px;border-radius:13px}
+body.nxbr-locked.nxbr-auth-form .nxbr-splash-kicker{margin:3px 0 0;font-size:.6rem}
+body.nxbr-locked.nxbr-auth-form .nxbr-splash h1{font-size:clamp(1.65rem,6vw,2.4rem);margin:2px 0;line-height:1}
+body.nxbr-locked.nxbr-auth-form .nxbr-splash-copy{font-size:.78rem;line-height:1.35;margin:0}
+body.nxbr-locked.nxbr-auth-form .nxbr-splash-foot{display:none}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-card{margin:4px 0 0;padding:0}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel{display:flex;flex-direction:column;gap:5px;min-height:0}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel[hidden]{display:none!important}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel h2{font-size:1.08rem;margin:0 0 2px}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel label{font-size:.68rem;line-height:1.1;margin:0}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel .code-entry-input{min-height:40px;height:40px;padding:8px 12px;border-radius:11px;font-size:.88rem;margin:0}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel .cta-btn{min-height:44px;height:44px;margin-top:5px;border-radius:12px;font-size:.86rem}
+body.nxbr-locked.nxbr-auth-form .nxbr-back-link{align-self:flex-start;padding:2px 0;font-size:.75rem}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-note{font-size:.65rem;line-height:1.25;margin:3px 0}
+body.nxbr-locked.nxbr-auth-form .nxbr-recover-link{font-size:.68rem;margin:2px auto 0;padding:2px}
+body.nxbr-locked.nxbr-auth-form .nxbr-empty{font-size:.8rem;margin:4px 0}
+@media(max-height:680px){
+ body.nxbr-locked.nxbr-auth-form .nxbr-splash{padding:10px 16px;gap:3px}
+ body.nxbr-locked.nxbr-auth-form .nxbr-splash-brand{display:none}
+ body.nxbr-locked.nxbr-auth-form .nxbr-splash h1{font-size:1.55rem}
+ body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel .code-entry-input{height:36px;min-height:36px}
+}
