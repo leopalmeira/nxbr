@@ -138,7 +138,7 @@
             <button type="button" class="nxbr-back-link" data-auth-tab="home">← Voltar</button>
             <h2>Abra sua carteira NXBR</h2>
             <label for="nxbr-name">Nome completo</label><input id="nxbr-name" class="code-entry-input" autocomplete="name" placeholder="Seu nome completo">
-            <label for="nxbr-document">CPF ou CNPJ</label><input id="nxbr-document" class="code-entry-input" autocomplete="off" placeholder="Digite seu documento">
+            <label for="nxbr-document">CPF</label><input id="nxbr-document" class="code-entry-input" inputmode="numeric" autocomplete="off" placeholder="Seu CPF"><label for="nxbr-email">E-mail</label><input id="nxbr-email" class="code-entry-input" type="email" autocomplete="email" placeholder="seuemail@exemplo.com">
             <input id="nxbr-role" type="hidden" value="CLIENT">
             <label for="nxbr-new-pin">Crie sua senha de acesso (6 dígitos)</label><input id="nxbr-new-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Escolha uma senha de 6 dígitos">
             <button id="nxbr-create" class="cta-btn" type="button">Criar carteira segura</button>
@@ -164,6 +164,7 @@
       if (entry) entry.hidden = tab !== "home";
       document.getElementById("nxbr-login-panel").hidden = tab !== "login";
       document.getElementById("nxbr-register-panel").hidden = tab !== "register";
+      document.body.classList.toggle("nxbr-auth-form", tab === "login" || tab === "register");
       document.getElementById("nxbr-recover-panel").hidden = tab !== "recover";
     }));
     const unlock = document.getElementById("nxbr-unlock");
@@ -184,13 +185,15 @@
         if (!navigator.onLine) throw new Error("Conecte-se à internet para criar uma carteira.");
         const holder_name = document.getElementById("nxbr-name").value.trim();
         const documentValue = document.getElementById("nxbr-document").value.trim();
+        const email = document.getElementById("nxbr-email").value.trim();
         const role = document.getElementById("nxbr-role").value;
         const pin = document.getElementById("nxbr-new-pin").value;
         Crypto.validatePin(pin, true);
-        if (holder_name.length < 2 || documentValue.length < 5) throw new Error("Informe nome e documento válidos.");
+        if (holder_name.length < 2 || documentValue.length < 5) throw new Error("Informe nome e CPF válidos.");
+        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error("Informe um e-mail válido.");
         const kp = Ed.generateKeyPair();
         const device_id = "DEV-" + Ed.bytesToHex(Ed.randomBytes(12));
-        const reg = await apiFetch("/api/v1/wallets/register", { method: "POST", body: JSON.stringify({ holder_name, document: documentValue, role, device_id, public_key_hex: Ed.bytesToHex(kp.publicKey) }) });
+        const reg = await apiFetch("/api/v1/wallets/register", { method: "POST", body: JSON.stringify({ holder_name, document: documentValue, email, role, device_id, public_key_hex: Ed.bytesToHex(kp.publicKey) }) });
         const wallet = await Crypto.BrowserOfflineWallet.create({ caPublicKey: reg.ca_public_key, certificate: reg.certificate, crl: reg.crl, privateKeyBytes: kp.privateKey, pin, recoveryCode: reg.recovery_code });
         kp.privateKey.fill(0);
         const storage = await window.NxBrWalletStore.createContext(pin);
