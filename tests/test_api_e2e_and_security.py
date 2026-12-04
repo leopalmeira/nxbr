@@ -201,3 +201,21 @@ def test_api_full_e2e_register_pix_offline_sync_and_signed_withdraw(tmp_path: Pa
     assert audit.status_code == 200
     assert audit.json()["audit_chain_valid"] is True
     assert audit.json()["custody_invariant_valid"] is True
+
+
+
+def test_persistent_root_ca_is_encrypted_and_pix_sandbox_is_opt_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    app = create_app(db_path=tmp_path / "secure.db")
+    stored = app.state.nxbr_db.conn.execute(
+        "SELECT private_key_hex FROM ca_state WHERE id = 1"
+    ).fetchone()["private_key_hex"]
+    assert stored.startswith("enc:v1:")
+
+    monkeypatch.delenv("NXBR_ENABLE_SANDBOX_PIX", raising=False)
+    client = TestClient(app)
+    response = client.post(
+        "/api/v1/pix/load/create",
+        json={"wallet_id": "NXBR-USER-000001", "amount_cents": 1000},
+    )
+    assert response.status_code == 503
+    assert "provedor Pix real" in response.json()["detail"]
