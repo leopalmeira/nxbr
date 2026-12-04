@@ -779,10 +779,27 @@
           <div class="nxbr-pix-status">A carteira já está pronta para receber saldo. O crédito só será liberado depois que um provedor Pix real confirmar o pagamento e emitir a confirmação assinada.</div>
           <div class="nxbr-pix-status">A integração com o provedor Pix ainda não foi configurada neste ambiente. Nenhum valor será creditado por simulação.</div>
           <button class="cta-btn" type="button" disabled title="Aguardando integração do provedor Pix">Adicionar saldo via Pix — indisponível</button>
+          <div class="nxbr-pix-status">Já tem um voucher NxBr assinado, emitido após um pagamento confirmado? Você pode validá-lo e aplicar o crédito mesmo sem internet. O app não cria saldo offline.</div>
+          <textarea id="load-voucher-${slot.id}" class="nxbr-pix-code" placeholder="Cole aqui o voucher assinado em JSON"></textarea>
+          <button class="cta-btn" type="button" data-act="redeem-offline-voucher">Validar voucher e adicionar saldo</button>
           <button class="mini-btn" style="width:100%;margin-top:.8rem;" type="button" data-act="continue-empty">Continuar sem saldo</button>
         </div>`;
       el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
       el.querySelector('[data-act="continue-empty"]').onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="redeem-offline-voucher"]').onclick = async () => {
+        try {
+          if (!wallet.__nxbrStorageKey) throw new Error("Cofre local não desbloqueado.");
+          const raw = el.querySelector("#load-voucher-" + slot.id).value.trim();
+          if (!raw) throw new Error("Cole o voucher assinado para validar.");
+          const voucher = JSON.parse(raw);
+          wallet.applyLoadVoucher(voucher);
+          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+          setScreen(slot, "home", { notice: "Voucher validado. Crédito assinado aplicado à carteira." });
+        } catch (e) {
+          slot.data.error = e.message;
+          renderSlotScreen(el, slot, wallet, demoPin);
+        }
+      };
       return;
     }
 
