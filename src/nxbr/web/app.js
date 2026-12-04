@@ -118,9 +118,14 @@
     stage.innerHTML = `
       <section class="nxbr-splash">
         <div class="nxbr-splash-brand"><div class="nxbr-splash-logo">NxBr</div><span>NXBR FINANCE</span></div>
-        <div class="nxbr-splash-kicker">SUA CARTEIRA DIGITAL</div>
-        <h1>Seu dinheiro.<br><em>Sua liberdade.</em></h1>
-        <p class="nxbr-splash-copy">Pagamentos digitais, com liberdade para usar até quando a internet falhar.</p>
+        <div class="nxbr-splash-kicker">ATIVO DIGITAL • REDE NXBR</div>
+        <h1>Uma nova forma<br><em>de transferir valor.</em></h1>
+        <p class="nxbr-splash-copy">NXBR é uma criptomoeda de circulação na própria rede. Transfira, receba e pague outras pessoas e estabelecimentos participantes — inclusive sem internet, usando QR Code, NFC ou código de 8 caracteres.</p>
+        <div class="nxbr-product-points">
+          <div><span class="nxbr-point-icon">↗</span><span><strong>Dentro da rede</strong><small>Enviar, receber e pagar em NXBR entre carteiras.</small></span></div>
+          <div><span class="nxbr-point-icon">⇄</span><span><strong>Entrada e saída</strong><small>A conversão para reais e o envio por Pix são operações externas, fora da carteira NXBR.</small></span></div>
+        </div>
+        <p class="nxbr-disclaimer">NXBR não é conta bancária nem saldo Pix. Conversão para reais e operações Pix dependem de integração externa habilitada. Este ambiente é de testes e não movimenta dinheiro real.</p>
         ${message ? '<div class="error-toast">' + escapeHtml(message) + '</div>' : ''}
         <div class="nxbr-auth-card">
           <div id="nxbr-entry-actions" class="nxbr-entry-actions">
