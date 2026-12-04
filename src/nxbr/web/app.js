@@ -156,6 +156,27 @@
     }
   }
 
+  async function showWalletGate(message) {
+    const stage = document.getElementById('phones-stage');
+    let saved = [];
+    try { saved = await window.NxBrWalletStore.listWallets(); } catch (e) { message = e.message; }
+    let options = '';
+    for (const item of saved) options += '<option value="' + escapeHtml(item.walletId) + '">' + escapeHtml(item.holderName) + ' — ' + escapeHtml(item.walletId) + '</option>';
+    stage.innerHTML = '<div class="card-box" style="max-width:560px;margin:1rem auto"><h2>Carteira NxBr</h2>' + (message ? '<div class="error-toast">' + escapeHtml(message) + '</div>' : '') + (saved.length ? '<label>Carteira salva</label><select id="nxbr-wallet-select" class="code-entry-input">' + options + '</select><input id="nxbr-unlock-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" placeholder="PIN de 6 dígitos"><button id="nxbr-unlock" class="cta-btn" type="button">Desbloquear carteira</button>' : '<p>Nenhuma carteira salva neste dispositivo.</p>') + '<hr><h3>Cadastrar carteira</h3><p>O cadastro inicial exige internet. Depois, a carteira pode ser usada offline neste aparelho.</p><input id="nxbr-name" class="code-entry-input" placeholder="Nome completo"><input id="nxbr-document" class="code-entry-input" placeholder="CPF/CNPJ"><select id="nxbr-role" class="code-entry-input"><option value="CLIENT">Conta pessoal</option><option value="MERCHANT">Conta comercial</option><option value="SUPPLIER">Conta fornecedor</option></select><input id="nxbr-new-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" placeholder="Crie um PIN de 6 dígitos"><button id="nxbr-create" class="cta-btn" type="button">Cadastrar e salvar</button></div>';
+    const unlock = document.getElementById('nxbr-unlock');
+    if (unlock) unlock.onclick = async () => { unlock.disabled = true; try { const wallet = await window.NxBrWalletStore.unlockWallet(document.getElementById('nxbr-wallet-select').value, document.getElementById('nxbr-unlock-pin').value); state.wallets = { current: { wallet: wallet, demoPin: null } }; state.slots = [{ id: 'slotA', walletKey: 'current', screen: 'home', data: {}, hideBalance: false }]; state.layoutMode = 'single'; renderStage(); } catch (e) { showWalletGate(e.message); } };
+    document.getElementById('nxbr-create').onclick = async () => { const btn = document.getElementById('nxbr-create'); btn.disabled = true; try {
+      if (state.airplaneMode || !navigator.onLine) throw new Error('Conecte-se para cadastrar uma carteira.');
+      const holder_name = document.getElementById('nxbr-name').value.trim(), documentValue = document.getElementById('nxbr-document').value.trim(), role = document.getElementById('nxbr-role').value, pin = document.getElementById('nxbr-new-pin').value;
+      Crypto.validatePin(pin, true); if (holder_name.length < 2 || documentValue.length < 5) throw new Error('Informe nome e documento válidos.');
+      const kp = Ed.generateKeyPair(), device_id = 'DEV-' + Ed.bytesToHex(Ed.randomBytes(12));
+      const reg = await apiFetch('/api/v1/wallets/register', { method: 'POST', body: JSON.stringify({ holder_name, document: documentValue, role, device_id, public_key_hex: Ed.bytesToHex(kp.publicKey) }) });
+      const wallet = await Crypto.BrowserOfflineWallet.create({ caPublicKey: reg.ca_public_key, certificate: reg.certificate, crl: reg.crl, privateKeyBytes: kp.privateKey, pin, recoveryCode: reg.recovery_code }); kp.privateKey.fill(0);
+      const storage = await window.NxBrWalletStore.createContext(pin); Object.defineProperty(wallet, '__nxbrStorageKey', { value: storage.key }); Object.defineProperty(wallet, '__nxbrStorageSalt', { value: storage.saltHex });
+      await wallet.unlockSession(pin); await window.NxBrWalletStore.saveWallet(wallet, storage.key); state.wallets = { current: { wallet: wallet, demoPin: null } }; state.slots = [{ id: 'slotA', walletKey: 'current', screen: 'home', data: {}, hideBalance: false }]; state.layoutMode = 'single'; renderStage();
+      alert('Carteira cadastrada. Guarde seu código de recuperação: ' + reg.recovery_code);
+    } catch (e) { showWalletGate(e.message); } };
+  }
   // -------- Navigation & Mode Controls --------
   document.querySelectorAll(".nav-pill[data-view]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1080,5 +1101,5 @@
 
   document.getElementById("mode-dual").classList.toggle("active", state.layoutMode === "dual");
   document.getElementById("mode-single").classList.toggle("active", state.layoutMode === "single");
-  bootstrapDemo();
+  showWalletGate();
 })();
