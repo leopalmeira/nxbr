@@ -7,7 +7,7 @@
 - O primeiro cadastro exige internet. O desbloqueio de uma carteira já cadastrada no mesmo aparelho funciona localmente.
 - A interface apresenta login, cadastro e tela de adição de saldo.
 - O crédito Pix está **desativado por padrão**. O projeto ainda não tem um PSP/provedor Pix real integrado; não é seguro creditar saldo apenas porque o cliente chamou uma rota HTTP.
-- A confirmação manual do Pix só pode ser habilitada explicitamente em ambiente de desenvolvimento com `NXBR_ENABLE_SANDBOX_PIX=true`. Nunca configure essa variável em produção.
+- A confirmação manual de Pix não é uma função disponível no produto. Créditos só poderão ser emitidos após integração e confirmação autenticada de um provedor Pix real.
 
 ## Segredo da Root CA
 

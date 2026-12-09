@@ -14,7 +14,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       NXBR_CA_ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
-      NXBR_ENABLE_SANDBOX_PIX: "true"
     steps:
       - name: Checkout
         uses: actions/checkout@v4

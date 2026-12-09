@@ -26,7 +26,7 @@ O NFC telefone-a-telefone depende do suporte de hardware e firmware do fabricant
 
 ## Testar no Render
 
-O `render.yaml` configura o serviço `nxbr` com `NXBR_ENABLE_SANDBOX_PIX=false`. O Pix sandbox fica desabilitado no serviço hospedado; não há provedor Pix real integrado. Para testes locais isolados, habilite `NXBR_ENABLE_SANDBOX_PIX=true` explicitamente.
+O serviço hospedado não oferece modo de demonstração, créditos fictícios ou confirmação Pix simulada. A integração com um provedor Pix real ainda não foi concluída; por isso, entrada e saída por Pix permanecem indisponíveis.
 
 1. Aguarde o deploy do branch `main` no Render.
 2. Abra o endereço do serviço e atualize o aplicativo. Se a tela antiga persistir, feche e reabra o navegador/PWA para renovar o Service Worker.
@@ -54,7 +54,7 @@ pip install -r requirements.txt
 python run_server.py
 ```
 
-Abra `http://127.0.0.1:8000`. Para habilitar créditos fictícios localmente, defina `NXBR_ENABLE_SANDBOX_PIX=true` e configure `NXBR_CA_ENCRYPTION_KEY` quando usar banco persistente. Essa opção deve permanecer desabilitada em qualquer ambiente público.
+Abra `http://127.0.0.1:8000`. Para desenvolvimento e testes automatizados, utilize exclusivamente dados descartáveis e os testes isolados do projeto. Não habilite emissão de créditos fictícios em ambientes públicos.
 
 ## Aplicativo Android NFC
 
