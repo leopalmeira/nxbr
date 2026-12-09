@@ -1239,3 +1239,17 @@ body:not(.nxbr-locked) .device-screen{width:100%;min-height:0;padding:calc(env(s
 .settings-logout{width:100%;margin:22px 0 8px;padding:12px;border:1px solid #aaa;border-radius:999px;background:transparent;color:#eee;font-weight:750}
 @media(max-height:720px){body:not(.nxbr-locked) .device-screen{padding-top:calc(env(safe-area-inset-top) + 13px);padding-bottom:calc(env(safe-area-inset-bottom) + 8px)}.wallet-card{padding:1rem}.quick-grid{margin-bottom:.7rem}.action-tile{padding:.75rem}.secondary-row{margin-bottom:.7rem}}
 @media(min-width:600px){body:not(.nxbr-locked) #phones-stage{max-width:430px;margin:0 auto;border-left:1px solid #252525;border-right:1px solid #252525}}
+
+/* Cadastro e login conforme o mockup NXBR preto/prata */
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel h2{text-align:center;font-size:1.45rem;margin:4px 0 2px}
+.nxbr-auth-brand{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 auto 4px;font-size:1.45rem;font-weight:950;letter-spacing:.06em;color:#eee}
+.nxbr-auth-mark{width:43px;height:43px;display:grid;place-items:center;border:1px solid #aaa;border-radius:50%;font-size:2rem;line-height:1;background:linear-gradient(120deg,#fff,#777);-webkit-background-clip:text;background-clip:text;color:transparent}
+.nxbr-auth-intro{text-align:center;color:#c9c9c9;font-size:.78rem;margin:0 0 7px}
+.nxbr-input-wrap{display:flex!important;align-items:center;gap:11px;width:100%;height:47px;min-height:47px;padding:0 13px!important;margin:0!important;border:1px solid #505050;border-radius:15px;background:linear-gradient(110deg,#202020,#0c0c0c);color:#eee!important}
+.nxbr-input-wrap>span{width:20px;flex:none;text-align:center;font-size:1.05rem;color:#eee}
+.nxbr-input-wrap input{width:100%;min-width:0;height:100%;padding:0!important;border:0!important;outline:0!important;background:transparent!important;color:#fff!important;font:inherit;font-size:.87rem!important}
+.nxbr-input-wrap input::placeholder{color:#c8c8c8;opacity:1}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel .cta-btn{margin-top:7px;min-height:49px;border-radius:999px}
+.nxbr-security-note{text-align:center;margin:7px 0 0!important;color:#d0d0d0!important;font-size:.7rem!important}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel .nxbr-recover-link{align-self:center;text-align:center}
+@media(max-height:720px){.nxbr-input-wrap{height:42px;min-height:42px}body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel .cta-btn{min-height:44px}}
