@@ -26,7 +26,7 @@ O NFC telefone-a-telefone depende do suporte de hardware e firmware do fabricant
 
 ## Testar no Render
 
-O `render.yaml` configura o serviço `nxbr` e habilita `NXBR_ENABLE_SANDBOX_PIX=true` apenas para o ambiente de teste. O aviso de sandbox aparece no aplicativo.
+O `render.yaml` configura o serviço `nxbr` com `NXBR_ENABLE_SANDBOX_PIX=false`. O Pix sandbox fica desabilitado no serviço hospedado; não há provedor Pix real integrado. Para testes locais isolados, habilite `NXBR_ENABLE_SANDBOX_PIX=true` explicitamente.
 
 1. Aguarde o deploy do branch `main` no Render.
 2. Abra o endereço do serviço e atualize o aplicativo. Se a tela antiga persistir, feche e reabra o navegador/PWA para renovar o Service Worker.
@@ -54,7 +54,7 @@ pip install -r requirements.txt
 python run_server.py
 ```
 
-Abra `http://127.0.0.1:8000`. Para habilitar créditos fictícios localmente, defina `NXBR_ENABLE_SANDBOX_PIX=true` e configure `NXBR_CA_ENCRYPTION_KEY` quando usar banco persistente.
+Abra `http://127.0.0.1:8000`. Para habilitar créditos fictícios localmente, defina `NXBR_ENABLE_SANDBOX_PIX=true` e configure `NXBR_CA_ENCRYPTION_KEY` quando usar banco persistente. Essa opção deve permanecer desabilitada em qualquer ambiente público.
 
 ## Aplicativo Android NFC
 
@@ -77,4 +77,4 @@ O APK precisa ser instalado e testado fisicamente em dois aparelhos NFC compatí
 - Pix real/PSP, PostgreSQL persistente, KMS/HSM gerenciado, auditoria independente, testes físicos NFC e homologação regulatória ainda não estão concluídos.
 - A tarifa própria NxBr para transferências internas e saques está zerada no código; eventuais custos do PSP externo dependem do contrato.
 
-**Não utilizar para movimentar dinheiro real.**
+**Não utilizar para movimentar dinheiro real.** O ambiente hospedado permanece sem emissão Pix sandbox e sem integração Pix real.
