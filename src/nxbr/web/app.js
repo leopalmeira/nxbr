@@ -143,21 +143,25 @@
           </div>
           <div id="nxbr-login-panel" class="nxbr-auth-panel" hidden>
             <button type="button" class="nxbr-back-link" data-auth-tab="home">← Voltar</button>
-            <h2>Bem-vindo de volta</h2>
-            ${saved.length ? '<label for="nxbr-login-email">E-mail</label><input id="nxbr-login-email" class="code-entry-input" type="email" autocomplete="email" placeholder="Seu e-mail cadastrado"><label for="nxbr-unlock-pin">Senha</label><input id="nxbr-unlock-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Sua senha de 6 dígitos"><button id="nxbr-unlock" class="cta-btn" type="button">Entrar</button><button id="nxbr-biometric" class="cta-secondary" type="button" hidden>Entrar com Biometria</button>' : '<p class="nxbr-empty">Ainda não existe uma carteira salva neste aparelho.</p><button type="button" class="cta-btn" data-auth-tab="register">Criar minha carteira</button>'}
-            <p class="nxbr-auth-note">Sua carteira local pode ser desbloqueada mesmo sem internet.</p>
+            <div class="nxbr-auth-brand"><span class="nxbr-auth-mark">N</span><strong>NXBR</strong></div>
+            <h2>Entrar</h2>
+            <p class="nxbr-auth-intro">Acesse sua carteira NXBR.</p>
+            ${saved.length ? '<label class="nxbr-input-wrap"><span>✉</span><input id="nxbr-login-email" type="email" autocomplete="email" placeholder="E-mail" aria-label="E-mail" required></label><label class="nxbr-input-wrap"><span>♙</span><input id="nxbr-unlock-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Senha de 6 dígitos" aria-label="Senha"></label><button id="nxbr-unlock" class="cta-btn" type="button">Entrar</button><button id="nxbr-biometric" class="cta-secondary" type="button" hidden>◉ Entrar com Biometria</button>' : '<p class="nxbr-empty">Ainda não existe uma carteira salva neste aparelho.</p><button type="button" class="cta-btn" data-auth-tab="register">Criar minha carteira</button>'}
+            <button type="button" class="nxbr-recover-link" data-auth-tab="recover">Esqueci minha senha / Recuperar carteira</button>
             <button type="button" class="nxbr-recover-link" data-auth-tab="recover">Recuperar carteira em outro aparelho</button>
           </div>
           <div id="nxbr-register-panel" class="nxbr-auth-panel" hidden>
             <button type="button" class="nxbr-back-link" data-auth-tab="home">← Voltar</button>
-            <h2>Abra sua carteira NXBR</h2>
-            <label for="nxbr-name">Nome completo</label><input id="nxbr-name" class="code-entry-input" autocomplete="name" placeholder="Seu nome completo">
-            <label for="nxbr-whatsapp">WhatsApp</label><input id="nxbr-whatsapp" class="code-entry-input" type="tel" inputmode="tel" autocomplete="tel" placeholder="(DDD) 99999-9999">
-            <label for="nxbr-email">E-mail</label><input id="nxbr-email" class="code-entry-input" type="email" autocomplete="email" placeholder="seuemail@exemplo.com">
+            <div class="nxbr-auth-brand"><span class="nxbr-auth-mark">N</span><strong>NXBR</strong></div>
+            <p class="nxbr-auth-intro">Crie sua conta de forma simples e segura.</p>
+            <label class="nxbr-input-wrap"><span>♙</span><input id="nxbr-name" autocomplete="name" placeholder="Nome completo" aria-label="Nome completo"></label>
+            <label class="nxbr-input-wrap"><span>◉</span><input id="nxbr-whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="WhatsApp" aria-label="WhatsApp"></label>
+            <label class="nxbr-input-wrap"><span>✉</span><input id="nxbr-email" type="email" autocomplete="email" placeholder="E-mail" aria-label="E-mail"></label>
+            <label class="nxbr-input-wrap"><span>♙</span><input id="nxbr-new-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Senha (6 dígitos)" aria-label="Senha"></label>
+            <label class="nxbr-input-wrap"><span>♙</span><input id="nxbr-confirm-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Confirmar senha" aria-label="Confirmar senha"></label>
             <input id="nxbr-role" type="hidden" value="CLIENT">
-            <label for="nxbr-new-pin">Crie sua senha de acesso (6 dígitos)</label><input id="nxbr-new-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Escolha uma senha de 6 dígitos">
-            <button id="nxbr-create" class="cta-btn" type="button">Criar carteira segura</button>
-            <p class="nxbr-auth-note">O cadastro inicial exige internet. Depois, sua carteira fica protegida neste aparelho.</p>
+            <button id="nxbr-create" class="cta-btn" type="button">Cadastrar</button>
+            <p class="nxbr-auth-note nxbr-security-note">♢ Seus dados são protegidos com criptografia avançada.</p>
           </div>
           <div id="nxbr-recover-panel" class="nxbr-auth-panel" hidden>
             <button type="button" class="nxbr-back-link" data-auth-tab="login">← Voltar ao acesso</button>
@@ -202,7 +206,9 @@
         const email = document.getElementById("nxbr-email").value.trim().toLowerCase();
         const role = document.getElementById("nxbr-role").value;
         const pin = document.getElementById("nxbr-new-pin").value;
+        const confirmPin = document.getElementById("nxbr-confirm-pin").value;
         Crypto.validatePin(pin, true);
+        if (pin !== confirmPin) throw new Error("As senhas não coincidem.");
         if (holder_name.length < 2) throw new Error("Informe seu nome completo.");
         if (whatsapp.replace(/\\D/g, "").length < 10) throw new Error("Informe um WhatsApp com DDD válido.");
         if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error("Informe um e-mail válido.");
