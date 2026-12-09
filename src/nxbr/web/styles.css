@@ -1091,3 +1091,85 @@ body.nxbr-splash-home .nxbr-splash-copy{font-size:clamp(.84rem,2.3vw,1rem);line-
 .nxbr-disclaimer{margin:0;color:#8095a7;font-size:.62rem;line-height:1.42}
 @media(max-width:520px){body.nxbr-splash-home .nxbr-splash{padding:clamp(16px,2.5vh,25px) 18px;gap:7px}.nxbr-product-points{grid-template-columns:1fr;gap:7px}.nxbr-product-points>div{padding:9px 11px}.nxbr-product-points small{font-size:.65rem}.nxbr-disclaimer{font-size:.58rem}}
 @media(max-height:700px){body.nxbr-splash-home .nxbr-product-points>div{padding:8px}.body.nxbr-splash-home .nxbr-disclaimer{font-size:.55rem}}
+
+
+/* NXBR — splash preto e prata fiel à referência aprovada */
+html:has(body.nxbr-locked), body.nxbr-locked {
+  width:100%;height:100%;min-height:100%;margin:0;overflow:hidden!important;
+  background:#050505!important;color:#f7f7f7;
+}
+body.nxbr-locked .main-wrap {
+  width:100%;max-width:none;height:100vh;height:100svh;height:100dvh;min-height:0;
+  margin:0;padding:0!important;display:flex;align-items:stretch;justify-content:stretch;
+  overflow:hidden;background:#050505!important;
+}
+body.nxbr-locked #view-app,body.nxbr-locked #phones-stage {
+  display:flex;width:100%;height:100%;min-height:0;max-height:none;flex:1;
+  margin:0;padding:0;overflow:hidden;align-items:stretch;justify-content:stretch;
+}
+body.nxbr-locked .nxbr-splash {
+  --nxbr-silver:#e8e8e8;
+  position:relative;isolation:isolate;overflow:hidden;
+  display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+  width:100%;max-width:none;height:100%;min-height:100%;margin:0;padding:
+    calc(env(safe-area-inset-top) + 18px) 25px calc(env(safe-area-inset-bottom) + 26px);
+  border:0;border-radius:0;background:
+    radial-gradient(ellipse at 52% 43%,rgba(255,255,255,.07),transparent 38%),
+    linear-gradient(155deg,#111 0%,#030303 48%,#090909 100%);
+  box-shadow:none;color:#f7f7f7;
+}
+.nxbr-wave{position:absolute;z-index:-1;pointer-events:none;left:-25%;width:150%;border:1px solid rgba(240,240,240,.34);border-radius:50%;filter:drop-shadow(0 0 6px rgba(255,255,255,.12))}
+.nxbr-wave:after{content:"";position:absolute;inset:12px -2px;border:1px solid rgba(220,220,220,.13);border-radius:50%}
+.nxbr-wave-top-a{height:25%;top:5%;transform:rotate(-25deg);border-color:rgba(245,245,245,.62)}
+.nxbr-wave-top-b{height:20%;top:11%;transform:rotate(-25deg);border-color:rgba(190,190,190,.26)}
+.nxbr-wave-bottom-a{height:18%;bottom:10%;left:-26%;transform:rotate(-12deg);border-color:rgba(235,235,235,.48)}
+.nxbr-wave-bottom-b{height:13%;bottom:13%;left:-27%;transform:rotate(-12deg);border-color:rgba(190,190,190,.24)}
+.nxbr-splash-center{position:relative;z-index:1;flex:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:12px 0 10px}
+.nxbr-metal-mark{position:relative;width:138px;height:138px;display:grid;place-items:center;margin-bottom:15px}
+.nxbr-metal-mark:before{content:"";position:absolute;inset:9px;border:1px solid rgba(255,255,255,.38);border-radius:50%;box-shadow:0 0 30px rgba(255,255,255,.09),inset 0 0 20px rgba(255,255,255,.06)}
+.nxbr-metal-mark:after{content:"";position:absolute;width:155px;height:39px;border:1px solid rgba(255,255,255,.78);border-radius:50%;transform:rotate(-27deg);box-shadow:0 0 14px rgba(255,255,255,.18)}
+.nxbr-metal-mark span{font-size:105px;line-height:.9;font-weight:950;letter-spacing:-.13em;padding-right:.12em;
+  background:linear-gradient(120deg,#fff 5%,#999 34%,#f7f7f7 51%,#777 74%,#fff 96%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 5px 9px rgba(255,255,255,.2))}
+body.nxbr-locked .nxbr-splash h1{margin:0;font-size:clamp(48px,14vw,62px);line-height:1;font-weight:950;letter-spacing:.055em;
+  background:linear-gradient(180deg,#fff 0%,#c9c9c9 54%,#888 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.nxbr-splash-subtitle{margin:12px 0 0;color:#eee;font-size:16px;letter-spacing:.025em}
+.nxbr-splash-claim{margin:7px 0 0;color:#cfcfcf;font-size:11px;letter-spacing:.045em;white-space:nowrap}
+.nxbr-splash-claim i{font-style:normal;color:#f5f5f5;padding:0 2px}
+.nxbr-splash-motto{margin:55px 0 0;color:#f5f5f5;font-size:17px;line-height:1.42;font-weight:450}
+body.nxbr-locked .nxbr-auth-card{position:relative;z-index:2;width:100%;max-width:560px;margin:0;padding:0;border:0;background:transparent}
+body.nxbr-locked .nxbr-entry-actions{display:grid;grid-template-columns:1fr;gap:12px;width:100%;margin:0}
+body.nxbr-locked .nxbr-entry-actions[hidden]{display:none!important}
+body.nxbr-locked .nxbr-entry-actions .nxbr-auth-tab{width:100%;min-height:57px;padding:12px 20px;border-radius:999px;border:1px solid #eee;font-size:17px;font-weight:750;letter-spacing:.01em;text-transform:none}
+body.nxbr-locked .nxbr-entry-actions .nxbr-connect-button{background:linear-gradient(180deg,#fff 0%,#c9c9c9 100%);color:#080808;border-color:#f5f5f5;box-shadow:0 7px 24px rgba(255,255,255,.09)}
+body.nxbr-locked .nxbr-entry-actions .nxbr-register-button{background:rgba(0,0,0,.55);color:#f5f5f5;border-color:#d7d7d7}
+body.nxbr-locked .nxbr-splash-foot,.nxbr-splash-brand,.nxbr-splash-kicker,.nxbr-splash-copy,.nxbr-product-points,.nxbr-disclaimer{display:none!important}
+body.nxbr-locked .nxbr-splash-error{position:absolute;z-index:4;bottom:145px;left:20px;right:20px;margin:0}
+body.nxbr-locked .nxbr-auth-panel{width:100%;max-width:560px;margin:0 auto}
+body.nxbr-locked .nxbr-auth-panel[hidden]{display:none!important}
+body.nxbr-locked.nxbr-auth-form .nxbr-splash{justify-content:center;gap:14px;overflow-y:auto}
+body.nxbr-locked.nxbr-auth-form .nxbr-splash-center{flex:0 0 auto;padding:0}
+body.nxbr-locked.nxbr-auth-form .nxbr-metal-mark{width:65px;height:65px;margin-bottom:5px}
+body.nxbr-locked.nxbr-auth-form .nxbr-metal-mark:after{width:75px;height:20px}
+body.nxbr-locked.nxbr-auth-form .nxbr-metal-mark span{font-size:49px}
+body.nxbr-locked.nxbr-auth-form .nxbr-splash h1{font-size:32px}
+body.nxbr-locked.nxbr-auth-form .nxbr-splash-subtitle,body.nxbr-locked.nxbr-auth-form .nxbr-splash-claim,body.nxbr-locked.nxbr-auth-form .nxbr-splash-motto{display:none}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-card{margin:0}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel{display:flex;flex-direction:column;gap:7px;min-height:0}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel h2{margin:5px 0 9px;color:#f4f4f4}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel label{margin:3px 0 0;color:#d0d0d0}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel .code-entry-input{margin:0;background:#101010;border:1px solid #555;color:#fff}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel .cta-btn{margin-top:8px;background:linear-gradient(180deg,#fff,#c9c9c9);color:#080808}
+body.nxbr-locked.nxbr-auth-form .nxbr-back-link,body.nxbr-locked.nxbr-auth-form .nxbr-recover-link{color:#ddd}
+@media(max-height:720px){
+ body.nxbr-locked .nxbr-metal-mark{width:105px;height:105px;margin-bottom:10px}
+ body.nxbr-locked .nxbr-metal-mark:after{width:118px;height:30px}
+ body.nxbr-locked .nxbr-metal-mark span{font-size:79px}
+ body.nxbr-locked .nxbr-splash-motto{margin-top:28px}
+ body.nxbr-locked .nxbr-entry-actions .nxbr-auth-tab{min-height:52px}
+}
+@media(max-width:380px){
+ body.nxbr-locked .nxbr-splash{padding-left:19px;padding-right:19px}
+ body.nxbr-locked .nxbr-splash-claim{font-size:10px}
+}
