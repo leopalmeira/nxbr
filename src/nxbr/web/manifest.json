@@ -4,8 +4,8 @@
   "description": "Carteira digital de pagamentos presenciais 100% offline com criptografia Ed25519 e lastro Pix.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0b1120",
-  "theme_color": "#10b981",
+  "background_color": "#050505",
+  "theme_color": "#050505",
   "lang": "pt-BR",
   "icons": [
     {
