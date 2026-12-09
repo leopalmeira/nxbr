@@ -83,7 +83,7 @@ def create_app(
 ) -> FastAPI:
     resolved_db = db_path or os.environ.get(
         "NXBR_DB_PATH",
-        str(Path.cwd() / "data" / "nxbr_sandbox.db"),
+        str(Path.cwd() / "data" / "nxbr.db"),
     )
     database = NxBrDatabase(resolved_db)
     service = NxBrServerService(database, quarantine_seconds=quarantine_seconds)

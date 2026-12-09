@@ -31,8 +31,6 @@
     ✈ MODO AVIÃO ATIVO — 100% OFFLINE (Sem acesso ao servidor · Criptografia Ed25519 local)
   </div>
 
-  <div class="sandbox-banner" role="status"><strong>AMBIENTE DE TESTES — NÃO É DINHEIRO REAL</strong><span>Créditos de teste e confirmações Pix simuladas. Use apenas para validar o aplicativo.</span></div>
-
   <main class="main-wrap">
     <!-- VISÃO 1: APLICATIVO MOBILE -->
     <section id="view-app" class="view-panel active">
@@ -43,65 +41,6 @@
       </div>
     </section>
 
-    <!-- VISÃO 2: LAB DE ATAQUES -->
-    <section id="view-attacks" class="view-panel">
-      <div class="card-box">
-        <h2>Laboratório de Segurança (Teste das 7 Camadas)</h2>
-        <p style="color:#94a3b8;font-size:0.86rem;margin-bottom:1rem;">
-          Dispare ataques reais contra a criptografia Ed25519, o cofre AES-256-GCM, a âncora anti-rollback e o servidor de conciliação.
-        </p>
-        <div class="attack-grid">
-          <div class="attack-card">
-            <div>
-              <h3>1. Adulteração de Valor (MITM)</h3>
-              <p>Altera uma cobrança assinada de R$ 50 para R$ 500 sem a chave privada da loja.</p>
-            </div>
-            <button id="atk-tamper-t1" class="btn-danger" type="button">Testar Adulteração</button>
-          </div>
-          <div class="attack-card">
-            <div>
-              <h3>2. Replay de Comprovante</h3>
-              <p>Reapresenta um código/QR já pago para tentar creditar o valor duas vezes.</p>
-            </div>
-            <button id="atk-replay-t2" class="btn-danger" type="button">Testar Replay</button>
-          </div>
-          <div class="attack-card">
-            <div>
-              <h3>3. Clonagem + Gasto Duplo</h3>
-              <p>Clona um aparelho, gasta o mesmo <code>seq_counter</code> em 2 lojas offline e sincroniza.</p>
-            </div>
-            <button id="atk-double-spend" class="btn-danger" type="button">Testar Gasto Duplo</button>
-          </div>
-          <div class="attack-card">
-            <div>
-              <h3>4. Força Bruta de PIN (5 erros → Wipe)</h3>
-              <p>Erra o PIN 5 vezes seguidas para comprovar a autodestruição do cofre AES-256-GCM.</p>
-            </div>
-            <button id="atk-pin-brute" class="btn-danger" type="button">Testar 5 Erros de PIN</button>
-          </div>
-          <div class="attack-card">
-            <div>
-              <h3>5. Roubo em Modo Avião + CRL</h3>
-              <p>Revoga o celular roubado na CRL, coloca saldo em quarentena e bloqueia reconexão.</p>
-            </div>
-            <button id="atk-theft" class="btn-danger" type="button">Testar Roubo &amp; CRL</button>
-          </div>
-          <div class="attack-card">
-            <div>
-              <h3>6. Rollback de Backup</h3>
-              <p>Tenta restaurar um backup anterior ao gasto contra a âncora monotônica.</p>
-            </div>
-            <button id="atk-rollback" class="btn-danger" type="button">Testar Rollback</button>
-          </div>
-        </div>
-      </div>
-      <div class="card-box">
-        <h2>Relatório Forense</h2>
-        <div id="attack-log" class="log-box">
-          <div class="log-line log-info">[Attack Lab] Pronto para simular ataques.</div>
-        </div>
-      </div>
-    </section>
 
     <!-- VISÃO 3: AUDITORIA DO SERVIDOR -->
     <section id="view-audit" class="view-panel">
