@@ -12,4 +12,4 @@ services:
       - key: NXBR_CA_ENCRYPTION_KEY
         sync: false
       - key: NXBR_ENABLE_SANDBOX_PIX
-        value: "true"
+        value: "false"
