@@ -115,27 +115,29 @@
     let saved = [];
     try { saved = await window.NxBrWalletStore.listWallets(); } catch (e) { message = e.message; }
     const walletOptions = saved.map(w => '<option value="' + escapeHtml(w.walletId) + '">' + 'Carteira local · ' + escapeHtml(w.walletId) + '</option>').join("");
-    stage.innerHTML = `
-      <section class="nxbr-splash">
-        <div class="nxbr-splash-brand"><div class="nxbr-splash-logo">NxBr</div><span>NXBR FINANCE</span></div>
-        <div class="nxbr-splash-kicker">ATIVO DIGITAL • REDE NXBR</div>
-        <h1>Uma nova forma<br><em>de transferir valor.</em></h1>
-        <p class="nxbr-splash-copy">NXBR é uma criptomoeda de circulação na própria rede. Transfira, receba e pague outras pessoas e estabelecimentos participantes — inclusive sem internet, usando QR Code, NFC ou código de 8 caracteres.</p>
-        <div class="nxbr-product-points">
-          <div><span class="nxbr-point-icon">↗</span><span><strong>Dentro da rede</strong><small>Enviar, receber e pagar em NXBR entre carteiras.</small></span></div>
-          <div><span class="nxbr-point-icon">⇄</span><span><strong>Entrada e saída</strong><small>A conversão para reais e o envio por Pix são operações externas, fora da carteira NXBR.</small></span></div>
+    stage.innerHTML = \`
+      <section class="nxbr-splash" aria-label="Tela inicial NXBR">
+        <div class="nxbr-wave nxbr-wave-top-a" aria-hidden="true"></div>
+        <div class="nxbr-wave nxbr-wave-top-b" aria-hidden="true"></div>
+        <div class="nxbr-wave nxbr-wave-bottom-a" aria-hidden="true"></div>
+        <div class="nxbr-wave nxbr-wave-bottom-b" aria-hidden="true"></div>
+        <div class="nxbr-splash-center">
+          <div class="nxbr-metal-mark" aria-hidden="true"><span>N</span></div>
+          <h1>NXBR</h1>
+          <p class="nxbr-splash-subtitle">Moeda Digital Offline</p>
+          <p class="nxbr-splash-claim">Segura <i>•</i> Descentralizada <i>•</i> Sem Internet</p>
+          <p class="nxbr-splash-motto">Sua liberdade financeira<br>em suas mãos!</p>
         </div>
-        <p class="nxbr-disclaimer">NXBR não é conta bancária nem saldo Pix. Conversão para reais e operações Pix dependem de integração externa habilitada. Este ambiente é de testes e não movimenta dinheiro real.</p>
-        ${message ? '<div class="error-toast">' + escapeHtml(message) + '</div>' : ''}
+        \${message ? '<div class="error-toast nxbr-splash-error">' + escapeHtml(message) + '</div>' : ''}
         <div class="nxbr-auth-card">
           <div id="nxbr-entry-actions" class="nxbr-entry-actions">
-            <button type="button" class="nxbr-auth-tab" data-auth-tab="login">CONECTAR</button>
-            <button type="button" class="nxbr-auth-tab nxbr-auth-primary" data-auth-tab="register">CADASTRAR</button>
+            <button type="button" class="nxbr-auth-tab nxbr-connect-button" data-auth-tab="login">Conectar</button>
+            <button type="button" class="nxbr-auth-tab nxbr-register-button" data-auth-tab="register">Cadastrar</button>
           </div>
           <div id="nxbr-login-panel" class="nxbr-auth-panel" hidden>
             <button type="button" class="nxbr-back-link" data-auth-tab="home">← Voltar</button>
             <h2>Bem-vindo de volta</h2>
-            ${saved.length ? '<label for="nxbr-wallet-select">Sua carteira</label><select id="nxbr-wallet-select" class="code-entry-input">' + walletOptions + '</select><label for="nxbr-unlock-pin">Senha de acesso</label><input id="nxbr-unlock-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Digite sua senha de 6 dígitos"><button id="nxbr-unlock" class="cta-btn" type="button">Acessar minha carteira</button>' : '<p class="nxbr-empty">Ainda não existe uma carteira salva neste aparelho.</p><button type="button" class="cta-btn" data-auth-tab="register">Criar minha carteira</button>'}
+            \${saved.length ? '<label for="nxbr-wallet-select">Sua carteira</label><select id="nxbr-wallet-select" class="code-entry-input">' + walletOptions + '</select><label for="nxbr-unlock-pin">Senha de acesso</label><input id="nxbr-unlock-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Digite sua senha de 6 dígitos"><button id="nxbr-unlock" class="cta-btn" type="button">Acessar minha carteira</button>' : '<p class="nxbr-empty">Ainda não existe uma carteira salva neste aparelho.</p><button type="button" class="cta-btn" data-auth-tab="register">Criar minha carteira</button>'}
             <p class="nxbr-auth-note">Sua carteira local pode ser desbloqueada mesmo sem internet.</p>
             <button type="button" class="nxbr-recover-link" data-auth-tab="recover">Recuperar carteira em outro aparelho</button>
           </div>
@@ -143,7 +145,8 @@
             <button type="button" class="nxbr-back-link" data-auth-tab="home">← Voltar</button>
             <h2>Abra sua carteira NXBR</h2>
             <label for="nxbr-name">Nome completo</label><input id="nxbr-name" class="code-entry-input" autocomplete="name" placeholder="Seu nome completo">
-            <label for="nxbr-document">CPF</label><input id="nxbr-document" class="code-entry-input" inputmode="numeric" autocomplete="off" placeholder="Seu CPF"><label for="nxbr-email">E-mail</label><input id="nxbr-email" class="code-entry-input" type="email" autocomplete="email" placeholder="seuemail@exemplo.com">
+            <label for="nxbr-document">CPF</label><input id="nxbr-document" class="code-entry-input" inputmode="numeric" autocomplete="off" placeholder="Seu CPF">
+            <label for="nxbr-email">E-mail</label><input id="nxbr-email" class="code-entry-input" type="email" autocomplete="email" placeholder="seuemail@exemplo.com">
             <input id="nxbr-role" type="hidden" value="CLIENT">
             <label for="nxbr-new-pin">Crie sua senha de acesso (6 dígitos)</label><input id="nxbr-new-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Escolha uma senha de 6 dígitos">
             <button id="nxbr-create" class="cta-btn" type="button">Criar carteira segura</button>
@@ -160,8 +163,7 @@
             <p class="nxbr-auth-note">O aparelho anterior será revogado no servidor quando a recuperação for concluída online. Limites de segurança offline continuam necessários.</p>
           </div>
         </div>
-        <div class="nxbr-splash-foot"><span>SEGURANÇA CRIPTOGRÁFICA</span><span>•</span><span>PRONTA PARA USO OFFLINE</span></div>
-      </section>`;
+      </section>\`;
     document.querySelectorAll("[data-auth-tab]").forEach(btn => btn.addEventListener("click", () => {
       const tab = btn.dataset.authTab;
       document.body.classList.toggle("nxbr-splash-home", tab === "home");
