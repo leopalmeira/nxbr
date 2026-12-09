@@ -1253,3 +1253,5 @@ body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel .cta-btn{margin-top:7px;min-hei
 .nxbr-security-note{text-align:center;margin:7px 0 0!important;color:#d0d0d0!important;font-size:.7rem!important}
 body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel .nxbr-recover-link{align-self:center;text-align:center}
 @media(max-height:720px){.nxbr-input-wrap{height:42px;min-height:42px}body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel .cta-btn{min-height:44px}}
+
+body.nxbr-locked.nxbr-auth-form .nxbr-splash-center{display:none!important}
