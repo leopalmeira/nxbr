@@ -40,6 +40,13 @@
     return `${neg ? "- " : ""}R$ ${val}`;
   }
 
+  function formatNXBR(cents) {
+    const neg = cents < 0;
+    const val = (Math.abs(cents) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return `${neg ? "- " : ""}NXBR ${val}`;
+  }
+  function formatEquivalentBRL(cents) { return `≈ ${formatBRL(cents)}`; }
+
   function parseReaisToCents(input) {
     const clean = String(input || "").trim().replace(/\s+/g, "").replace(/\./g, "").replace(",", ".");
     if (!/^\d+(\.\d{1,2})?$/.test(clean)) {
@@ -137,7 +144,7 @@
           <div id="nxbr-login-panel" class="nxbr-auth-panel" hidden>
             <button type="button" class="nxbr-back-link" data-auth-tab="home">← Voltar</button>
             <h2>Bem-vindo de volta</h2>
-            ${saved.length ? '<label for="nxbr-wallet-select">Sua carteira</label><select id="nxbr-wallet-select" class="code-entry-input">' + walletOptions + '</select><label for="nxbr-unlock-pin">Senha de acesso</label><input id="nxbr-unlock-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Digite sua senha de 6 dígitos"><button id="nxbr-unlock" class="cta-btn" type="button">Acessar minha carteira</button>' : '<p class="nxbr-empty">Ainda não existe uma carteira salva neste aparelho.</p><button type="button" class="cta-btn" data-auth-tab="register">Criar minha carteira</button>'}
+            ${saved.length ? '<label for="nxbr-login-email">E-mail</label><input id="nxbr-login-email" class="code-entry-input" type="email" autocomplete="email" placeholder="Seu e-mail cadastrado"><label for="nxbr-unlock-pin">Senha</label><input id="nxbr-unlock-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Sua senha de 6 dígitos"><button id="nxbr-unlock" class="cta-btn" type="button">Entrar</button><button id="nxbr-biometric" class="cta-secondary" type="button" hidden>Entrar com Biometria</button>' : '<p class="nxbr-empty">Ainda não existe uma carteira salva neste aparelho.</p><button type="button" class="cta-btn" data-auth-tab="register">Criar minha carteira</button>'}
             <p class="nxbr-auth-note">Sua carteira local pode ser desbloqueada mesmo sem internet.</p>
             <button type="button" class="nxbr-recover-link" data-auth-tab="recover">Recuperar carteira em outro aparelho</button>
           </div>
@@ -145,7 +152,7 @@
             <button type="button" class="nxbr-back-link" data-auth-tab="home">← Voltar</button>
             <h2>Abra sua carteira NXBR</h2>
             <label for="nxbr-name">Nome completo</label><input id="nxbr-name" class="code-entry-input" autocomplete="name" placeholder="Seu nome completo">
-            <label for="nxbr-document">CPF</label><input id="nxbr-document" class="code-entry-input" inputmode="numeric" autocomplete="off" placeholder="Seu CPF">
+            <label for="nxbr-whatsapp">WhatsApp</label><input id="nxbr-whatsapp" class="code-entry-input" type="tel" inputmode="tel" autocomplete="tel" placeholder="(DDD) 99999-9999">
             <label for="nxbr-email">E-mail</label><input id="nxbr-email" class="code-entry-input" type="email" autocomplete="email" placeholder="seuemail@exemplo.com">
             <input id="nxbr-role" type="hidden" value="CLIENT">
             <label for="nxbr-new-pin">Crie sua senha de acesso (6 dígitos)</label><input id="nxbr-new-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Escolha uma senha de 6 dígitos">
@@ -178,7 +185,7 @@
     if (unlock) unlock.onclick = async () => {
       unlock.disabled = true;
       try {
-        const wallet = await window.NxBrWalletStore.unlockWallet(document.getElementById("nxbr-wallet-select").value, document.getElementById("nxbr-unlock-pin").value);
+        const wallet = await window.NxBrWalletStore.unlockWalletByEmail(document.getElementById("nxbr-login-email").value, document.getElementById("nxbr-unlock-pin").value);
         state.caPublicKey = wallet.caPublicKey; state.latestCrl = wallet.crl;
         state.wallets = { current: { wallet, demoPin: null } };
         state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
@@ -191,23 +198,24 @@
       try {
         if (!navigator.onLine) throw new Error("Conecte-se à internet para criar uma carteira.");
         const holder_name = document.getElementById("nxbr-name").value.trim();
-        const documentValue = document.getElementById("nxbr-document").value.trim();
-        const email = document.getElementById("nxbr-email").value.trim();
+        const whatsapp = document.getElementById("nxbr-whatsapp").value.trim();
+        const email = document.getElementById("nxbr-email").value.trim().toLowerCase();
         const role = document.getElementById("nxbr-role").value;
         const pin = document.getElementById("nxbr-new-pin").value;
         Crypto.validatePin(pin, true);
-        if (holder_name.length < 2 || documentValue.length < 5) throw new Error("Informe nome e CPF válidos.");
+        if (holder_name.length < 2) throw new Error("Informe seu nome completo.");
+        if (whatsapp.replace(/\\D/g, "").length < 10) throw new Error("Informe um WhatsApp com DDD válido.");
         if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error("Informe um e-mail válido.");
         const kp = Ed.generateKeyPair();
         const device_id = "DEV-" + Ed.bytesToHex(Ed.randomBytes(12));
-        const reg = await apiFetch("/api/v1/wallets/register", { method: "POST", body: JSON.stringify({ holder_name, document: documentValue, email, role, device_id, public_key_hex: Ed.bytesToHex(kp.publicKey) }) });
+        const reg = await apiFetch("/api/v1/wallets/register", { method: "POST", body: JSON.stringify({ holder_name, whatsapp, email, role, device_id, public_key_hex: Ed.bytesToHex(kp.publicKey) }) });
         const wallet = await Crypto.BrowserOfflineWallet.create({ caPublicKey: reg.ca_public_key, certificate: reg.certificate, crl: reg.crl, privateKeyBytes: kp.privateKey, pin, recoveryCode: reg.recovery_code });
         kp.privateKey.fill(0);
         const storage = await window.NxBrWalletStore.createContext(pin);
         Object.defineProperty(wallet, "__nxbrStorageKey", { value: storage.key });
         Object.defineProperty(wallet, "__nxbrStorageSalt", { value: storage.saltHex });
         await wallet.unlockSession(pin);
-        await window.NxBrWalletStore.saveWallet(wallet, storage.key);
+        await window.NxBrWalletStore.saveWallet(wallet, storage.key, { email, whatsapp });
         state.caPublicKey = reg.ca_public_key; state.latestCrl = reg.crl;
         state.wallets = { current: { wallet, demoPin: null } };
         state.slots = [{ id: "slotA", walletKey: "current", screen: "pix-load", data: { amount: "50,00" }, hideBalance: false }];
@@ -355,10 +363,11 @@
         ${errHtml}
         <div class="wallet-card">
           <div class="wallet-card-top">
-            <span>Saldo disponível</span>
+            <span>Meu Saldo</span>
             <button class="eye-btn" type="button" data-act="toggle-eye">${slot.hideBalance ? "Mostrar" : "Ocultar"}</button>
           </div>
-          <div class="wallet-balance">${slot.hideBalance ? "R$ •••••" : formatBRL(wallet.balanceCents)}</div>
+          <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : formatNXBR(wallet.balanceCents)}</div>
+          <div class="wallet-equivalent">${slot.hideBalance ? "≈ R$ •••••" : formatEquivalentBRL(wallet.balanceCents)}</div>
           <div class="wallet-card-foot">
             <span>Carteira protegida · Ed25519</span>
             <span>${state.airplaneMode ? "Pronta offline" : "Sincronizável"}</span>
@@ -366,21 +375,21 @@
         </div>
 
         <div class="quick-grid">
-          <button class="action-tile primary" type="button" data-act="go-charge">
-            <span class="tile-icon">⬇</span>
-            <span class="tile-label">Cobrar</span>
-            <span class="tile-sub">Gerar QR e chave</span>
-          </button>
-          <button class="action-tile accent" type="button" data-act="go-pay">
-            <span class="tile-icon">⬆</span>
+          <button class="action-tile primary" type="button" data-act="go-pay">
+            <span class="tile-icon">➤</span>
             <span class="tile-label">Pagar</span>
-            <span class="tile-sub">QR ou código</span>
+            <span class="tile-sub">QR Code ou chave</span>
+          </button>
+          <button class="action-tile accent" type="button" data-act="go-charge">
+            <span class="tile-icon">▦</span>
+            <span class="tile-label">Receber</span>
+            <span class="tile-sub">Gerar QR e chave</span>
           </button>
         </div>
 
         <div class="secondary-row">
-          <button class="mini-btn" type="button" data-act="go-receive">Validar Receb.</button>
-          <button class="mini-btn" type="button" data-act="go-pix-load" ${state.airplaneMode ? "disabled" : ""}>+ Depositar Pix</button>
+          <button class="mini-btn" type="button" data-act="go-history">Histórico</button>
+          <button class="mini-btn" type="button" data-act="go-settings">Configurações</button>
           <button class="mini-btn" type="button" data-act="go-sync" ${state.airplaneMode ? "disabled" : ""}>Sincronizar (${pendingCount})</button>
         </div>
 
@@ -414,14 +423,28 @@
                   .join("")
           }
         </div>
+        <div class="nxbr-bottom-nav">
+          <button class="active" type="button" data-nav="home"><span>⌂</span>Início</button>
+          <button type="button" data-nav="history"><span>⇄</span>Transações</button>
+          <button type="button" data-nav="wallet"><span>▣</span>Carteira</button>
+          <button type="button" data-nav="settings"><span>☷</span>Mais</button>
+        </div>
       `;
 
+      el.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
+        if (b.dataset.nav === "history") setScreen(slot, "history");
+        else if (b.dataset.nav === "settings") setScreen(slot, "settings");
+        else if (b.dataset.nav === "wallet") setScreen(slot, "charge-amount", { amount: "" });
+        else setScreen(slot, "home");
+      });
       el.querySelector('[data-act="toggle-eye"]').onclick = () => {
         slot.hideBalance = !slot.hideBalance;
         renderStage();
       };
       el.querySelector('[data-act="go-charge"]').onclick = () => setScreen(slot, "charge-amount", { amount: "" });
       el.querySelector('[data-act="go-pay"]').onclick = () => setScreen(slot, "pay-input", { code: "" });
+      el.querySelector('[data-act="go-history"]').onclick = () => setScreen(slot, "history");
+      el.querySelector('[data-act="go-settings"]').onclick = () => setScreen(slot, "settings");
       el.querySelector('[data-act="go-receive"]').onclick = () => setScreen(slot, "receive-input", { code: "" });
       el.querySelector('[data-act="go-pix-load"]').onclick = () => setScreen(slot, "pix-load", { amount: "100,00" });
       el.querySelector('[data-act="go-sync"]').onclick = () => setScreen(slot, "pin", { action: "sync", pin: "" });
@@ -439,9 +462,9 @@
         </div>
         ${errHtml}
         <div class="amount-stage">
-          <div class="amount-prompt">Qual valor você deseja cobrar?</div>
+          <div class="amount-prompt">Qual valor deseja receber?</div>
           <div class="currency-box">
-            <span class="currency-prefix">R$</span>
+            <span class="currency-prefix">NXBR</span>
             <input id="charge-val-${slot.id}" class="currency-input" type="text" inputmode="decimal" placeholder="0,00" value="${escapeHtml(slot.data.amount || "")}" autocomplete="off" />
           </div>
           <div class="chips-row">
@@ -495,8 +518,8 @@
           <span class="screen-title">Cobrança Pronta</span>
         </div>
         <div class="qr-card">
-          <div style="font-size:0.84rem;color:#94a3b8;">Mostre o QR Code ao pagador. A chave curta identifica a cobrança quando há canal local entre os aparelhos.</div>
-          <div class="qr-amount-big">${formatBRL(token.amount_cents)}</div>
+          <div style="font-size:0.84rem;color:#94a3b8;">Compartilhe seu QR Code para receber NXBR. A chave curta identifica a cobrança quando há canal local entre os aparelhos.</div>
+          <div class="qr-amount-big">${formatNXBR(token.amount_cents)}</div>
           <div class="qr-white-frame">${QR.renderSvg(qr)}</div>
           <div class="key-label">Chave Aleatória</div>
           <div class="random-key-box">
@@ -629,10 +652,10 @@
           <div class="recipient-label">Você está pagando para</div>
           <div class="recipient-name">${escapeHtml(charge.receiver_name)}</div>
           <div class="recipient-label">Valor</div>
-          <div class="confirm-amount">${formatBRL(charge.amount_cents)}</div>
+          <div class="confirm-amount">${formatNXBR(charge.amount_cents)}</div>
           <div class="confirm-balance-diff">
-            Saldo atual: <strong>${formatBRL(wallet.balanceCents)}</strong><br/>
-            Saldo após pagar: <strong style="color:${sufficientFunds ? "#34d399" : "#f87171"}">${formatBRL(balanceAfterCents)}</strong>
+            Saldo atual: <strong>${formatNXBR(wallet.balanceCents)}</strong><br/>
+            Saldo após pagar: <strong style="color:${sufficientFunds ? "#34d399" : "#f87171"}">${formatNXBR(balanceAfterCents)}</strong>
           </div>
         </div>
         ${
@@ -658,7 +681,7 @@
       const titleMap = {
         pay: `Pagar ${formatBRL(slot.data.charge.amount_cents)} para ${slot.data.charge.receiver_name}`,
         sync: "Sincronizar carteira com servidor",
-        withdraw: `Sacar ${formatBRL(slot.data.amountCents)} via Pix`
+        withdraw: `Sacar ${formatNXBR(slot.data.amountCents)} via Pix`
       };
       const dots = Array.from({ length: 6 }, (_, i) => `<span class="pin-dot ${i < pinVal.length ? "filled" : ""}"></span>`).join("");
 
@@ -754,7 +777,7 @@
         <div class="qr-card">
           <div class="verified-badge">✓ Pagamento Autorizado Offline</div>
           <div style="font-size:0.86rem;color:#cbd5e1;">Para <strong>${escapeHtml(receiverName)}</strong></div>
-          <div class="qr-amount-big">${formatBRL(token.amount_cents)}</div>
+          <div class="qr-amount-big">${formatNXBR(token.amount_cents)}</div>
           <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:0.55rem;">Mostre este QR Code ao recebedor para validar offline:</div>
           <div class="qr-white-frame">${QR.renderSvg(qr)}</div>
           ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="publish-payment-nfc">Disponibilizar comprovante por NFC</button>' : ''}
@@ -797,7 +820,7 @@
       el.innerHTML = `
         <div class="screen-nav">
           <button class="back-btn" type="button" data-act="back">← Voltar</button>
-          <span class="screen-title">Receber Pagamento</span>
+          <span class="screen-title">Confirmar Cobrança</span>
         </div>
         ${errHtml}
 
@@ -835,8 +858,8 @@
           const paid = wallet.acceptPayment(rawVal);
           await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
           setScreen(slot, "success", {
-            title: "Pagamento Recebido!",
-            amount: `+ ${formatBRL(paid.amount_cents)}`,
+            title: "Pagamento Realizado!",
+            amount: `+ ${formatNXBR(paid.amount_cents)}`,
             subtitle: `De: ${paid.sender_cert.holder_name} · Saldo já disponível para usar offline!`
           });
         } catch (err) {
@@ -873,14 +896,67 @@
       return;
     }
 
+    // ===================== HISTÓRICO DE TRANSAÇÕES =====================
+    if (slot.screen === "history") {
+      const rows = wallet.ledger.slice().reverse();
+      const labelMap = { LOAD: "Adição de saldo", CREDIT: "Recebimento", DEBIT: "Pagamento", WITHDRAW: "Saque Pix" };
+      el.innerHTML = `
+        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">←</button><span class="screen-title">Histórico de Transações</span></div>
+        <div class="history-summary"><span>Total de movimentações</span><strong>${rows.length}</strong></div>
+        <div class="tx-list history-list">
+          ${rows.length ? rows.map(item => {
+            const incoming = item.amountCents >= 0;
+            return `<div class="tx-item"><div class="tx-direction ${incoming ? "incoming" : "outgoing"}">${incoming ? "↓" : "↑"}</div><div class="tx-description"><div class="tx-title">${escapeHtml(item.counterparty)}</div><div class="tx-meta">${escapeHtml(labelMap[item.type] || item.type)} · ${formatTime(item.ts)}</div></div><div class="tx-val ${incoming ? "val-in" : "val-out"}">${incoming ? "+" : ""}${formatNXBR(item.amountCents)}</div></div>`;
+          }).join("") : '<div class="empty-state">Nenhuma transação registrada ainda.</div>'}
+        </div>
+        <div class="nxbr-bottom-nav">
+          <button type="button" data-nav="home"><span>⌂</span>Início</button><button class="active" type="button" data-nav="history"><span>⇄</span>Transações</button><button type="button" data-nav="wallet"><span>▣</span>Carteira</button><button type="button" data-nav="settings"><span>☷</span>Mais</button>
+        </div>`;
+      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
+      el.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
+        if (b.dataset.nav === "home") setScreen(slot, "home");
+        else if (b.dataset.nav === "settings") setScreen(slot, "settings");
+        else if (b.dataset.nav === "wallet") setScreen(slot, "charge-amount", { amount: "" });
+      });
+      return;
+    }
+
+    // ===================== CONFIGURAÇÕES =====================
+    if (slot.screen === "settings") {
+      el.innerHTML = `
+        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">←</button><span class="screen-title">Configurações</span></div>
+        <div class="settings-profile"><div class="settings-avatar">♙</div><div><strong>${escapeHtml(wallet.holderName)}</strong><small>Carteira NXBR · ${escapeHtml(wallet.walletId)}</small></div></div>
+        <div class="settings-list">
+          <button type="button" data-setting="profile"><span class="settings-icon">♙</span><span><strong>Perfil</strong><small>Seus dados e preferências</small></span><b>›</b></button>
+          <button type="button" data-setting="notifications"><span class="settings-icon">♧</span><span><strong>Notificações</strong><small>Alertas importantes</small></span><b>›</b></button>
+          <button type="button" data-setting="language"><span class="settings-icon">◎</span><span><strong>Idioma</strong><small>Português (Brasil)</small></span><b>›</b></button>
+          <button type="button" data-setting="support"><span class="settings-icon">?</span><span><strong>Ajuda e Suporte</strong><small>Tire suas dúvidas</small></span><b>›</b></button>
+          <button type="button" data-setting="about"><span class="settings-icon">ⓘ</span><span><strong>Sobre o NXBR</strong><small>Carteira digital offline</small></span><b>›</b></button>
+        </div>
+        <button class="settings-logout" type="button" data-act="lock">Sair da carteira</button>
+        <div class="nxbr-bottom-nav"><button type="button" data-nav="home"><span>⌂</span>Início</button><button type="button" data-nav="history"><span>⇄</span>Transações</button><button type="button" data-nav="wallet"><span>▣</span>Carteira</button><button class="active" type="button" data-nav="settings"><span>☷</span>Mais</button></div>`;
+      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="lock"]').onclick = () => lockWalletSession();
+      el.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
+        if (b.dataset.nav === "home") setScreen(slot, "home");
+        else if (b.dataset.nav === "history") setScreen(slot, "history");
+        else if (b.dataset.nav === "wallet") setScreen(slot, "charge-amount", { amount: "" });
+      });
+      el.querySelectorAll("[data-setting]").forEach(b => b.onclick = () => {
+        const messages = {profile:"Os dados de perfil são vinculados à carteira local.",notifications:"As notificações serão exibidas quando o sistema permitir.",language:"O idioma atual é Português (Brasil).",support:"O suporte NXBR estará disponível pelos canais oficiais.",about:"NXBR — carteira digital com pagamentos presenciais offline."};
+        alert(messages[b.dataset.setting]);
+      });
+      return;
+    }
+
     // ===================== 9. DEPOSITAR PIX (ONLINE) =====================
     if (slot.screen === "pix-load") {
       el.innerHTML = `
         <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Adicionar saldo</span></div>
         ${errHtml}
         <div class="amount-stage">
-          <div class="amount-prompt">Adicione saldo à sua carteira NxBr</div>
-          <div class="currency-box"><span class="currency-prefix">R$</span><input id="pix-val-${slot.id}" class="currency-input" type="text" inputmode="decimal" value="${escapeHtml(slot.data.amount || "50,00")}" /></div>
+          <div class="amount-prompt">Adicione saldo à sua carteira NXBR</div>
+          <div class="currency-box"><span class="currency-prefix">NXBR</span><input id="pix-val-${slot.id}" class="currency-input" type="text" inputmode="decimal" value="${escapeHtml(slot.data.amount || "50,00")}" /></div>
           <div class="nxbr-pix-status">A carteira já está pronta para receber saldo. O crédito só será liberado depois que um provedor Pix real confirmar o pagamento e emitir a confirmação assinada.</div>
           <div class="nxbr-pix-status">A integração com o provedor Pix ainda não foi configurada neste ambiente. Nenhum valor será creditado por simulação.</div>
           <button class="cta-btn" type="button" disabled title="Aguardando integração do provedor Pix">Adicionar saldo via Pix — indisponível</button>
@@ -920,7 +996,7 @@
         <div class="code-entry-box">
           <div style="font-size:0.8rem;color:#94a3b8;">Chave Pix de destino</div>
           <input id="wdw-key-${slot.id}" class="code-entry-input" style="font-size:0.95rem;letter-spacing:0;text-transform:none;" type="text" value="${escapeHtml(slot.data.pixKey || "")}" />
-          <div style="font-size:0.8rem;color:#94a3b8;">Valor em reais — tarifa NxBr R$ 0,00</div>
+          <div style="font-size:0.8rem;color:#94a3b8;">Valor em NXBR — equivalência de 1 NXBR = R$ 1,00</div>
           <input id="wdw-val-${slot.id}" class="code-entry-input" style="font-size:1.3rem;" type="text" value="${escapeHtml(slot.data.amount || "50,00")}" />
           <button class="cta-btn" type="button" data-act="go-wdw-pin">Continuar (Digitar PIN)</button>
         </div>
@@ -1187,7 +1263,7 @@
       </div>
       <div class="stat-card">
         <div class="label">Lastro Circulante</div>
-        <div class="val">${formatBRL(data.circulating_supply_cents)}</div>
+        <div class="val">${formatNXBR(data.circulating_supply_cents)}</div>
       </div>
       <div class="stat-card">
         <div class="label">CRL &amp; Fraudes</div>
