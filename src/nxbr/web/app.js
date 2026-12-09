@@ -224,7 +224,7 @@
         await window.NxBrWalletStore.saveWallet(wallet, storage.key, { email, whatsapp });
         state.caPublicKey = reg.ca_public_key; state.latestCrl = reg.crl;
         state.wallets = { current: { wallet, demoPin: null } };
-        state.slots = [{ id: "slotA", walletKey: "current", screen: "pix-load", data: { amount: "50,00" }, hideBalance: false }];
+        state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
         state.layoutMode = "single"; renderStage(); resetInactivityLock();
         alert("Carteira criada. Guarde seu código de recuperação em local seguro: " + reg.recovery_code);
       } catch (e) { showWalletGate(e.message); }
@@ -440,7 +440,7 @@
       el.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
         if (b.dataset.nav === "history") setScreen(slot, "history");
         else if (b.dataset.nav === "settings") setScreen(slot, "settings");
-        else if (b.dataset.nav === "wallet") setScreen(slot, "charge-amount", { amount: "" });
+        else if (b.dataset.nav === "wallet") setScreen(slot, "home");
         else setScreen(slot, "home");
       });
       el.querySelector('[data-act="toggle-eye"]').onclick = () => {
@@ -922,7 +922,7 @@
       el.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
         if (b.dataset.nav === "home") setScreen(slot, "home");
         else if (b.dataset.nav === "settings") setScreen(slot, "settings");
-        else if (b.dataset.nav === "wallet") setScreen(slot, "charge-amount", { amount: "" });
+        else if (b.dataset.nav === "wallet") setScreen(slot, "home");
       });
       return;
     }
@@ -946,7 +946,7 @@
       el.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
         if (b.dataset.nav === "home") setScreen(slot, "home");
         else if (b.dataset.nav === "history") setScreen(slot, "history");
-        else if (b.dataset.nav === "wallet") setScreen(slot, "charge-amount", { amount: "" });
+        else if (b.dataset.nav === "wallet") setScreen(slot, "home");
       });
       el.querySelectorAll("[data-setting]").forEach(b => b.onclick = () => {
         const messages = {profile:"Os dados de perfil são vinculados à carteira local.",notifications:"As notificações serão exibidas quando o sistema permitir.",language:"O idioma atual é Português (Brasil).",support:"O suporte NXBR estará disponível pelos canais oficiais.",about:"NXBR — carteira digital com pagamentos presenciais offline."};
