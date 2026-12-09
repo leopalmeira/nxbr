@@ -210,8 +210,8 @@
         Crypto.validatePin(pin, true);
         if (pin !== confirmPin) throw new Error("As senhas não coincidem.");
         if (holder_name.length < 2) throw new Error("Informe seu nome completo.");
-        if (whatsapp.replace(/\\D/g, "").length < 10) throw new Error("Informe um WhatsApp com DDD válido.");
-        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error("Informe um e-mail válido.");
+        if (whatsapp.replace(/\D/g, "").length < 10) throw new Error("Informe um WhatsApp com DDD válido.");
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Informe um e-mail válido.");
         const kp = Ed.generateKeyPair();
         const device_id = "DEV-" + Ed.bytesToHex(Ed.randomBytes(12));
         const reg = await apiFetch("/api/v1/wallets/register", { method: "POST", body: JSON.stringify({ holder_name, whatsapp, email, role, device_id, public_key_hex: Ed.bytesToHex(kp.publicKey) }) });
