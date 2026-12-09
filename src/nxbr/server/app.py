@@ -32,7 +32,7 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 class RegisterWalletRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     holder_name: str = Field(min_length=2, max_length=80)
-    email: str = Field(min_length=5, max_length=254, pattern=r"^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+    email: str = Field(min_length=5, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
     whatsapp: str = Field(min_length=10, max_length=24)
     role: Literal["CLIENT", "MERCHANT", "SUPPLIER"]
     device_id: str = Field(min_length=8, max_length=128)
