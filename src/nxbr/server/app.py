@@ -32,8 +32,9 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 class RegisterWalletRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     holder_name: str = Field(min_length=2, max_length=80)
-    email: str = Field(min_length=5, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
-    whatsapp: str = Field(min_length=10, max_length=24)
+    email: str | None = Field(default=None, min_length=5, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+    whatsapp: str | None = Field(default=None, min_length=10, max_length=24)
+    document: str | None = Field(default=None, min_length=5, max_length=32)
     role: Literal["CLIENT", "MERCHANT", "SUPPLIER"]
     device_id: str = Field(min_length=8, max_length=128)
     public_key_hex: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -133,9 +134,12 @@ def create_app(
 
     @app.post("/api/v1/wallets/register", status_code=201)
     def register_wallet(req: RegisterWalletRequest) -> dict[str, Any]:
+        identity_token = req.email.strip().lower() if req.email else req.document
+        if not identity_token:
+            raise HTTPException(status_code=422, detail="Informe o e-mail para cadastro.")
         result = service.register_wallet(
             holder_name=req.holder_name,
-            document=req.email.strip().lower(),
+            document=identity_token,
             role=req.role,
             device_id=req.device_id,
             public_key_hex=req.public_key_hex,
