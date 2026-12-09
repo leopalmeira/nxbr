@@ -115,7 +115,7 @@
     let saved = [];
     try { saved = await window.NxBrWalletStore.listWallets(); } catch (e) { message = e.message; }
     const walletOptions = saved.map(w => '<option value="' + escapeHtml(w.walletId) + '">' + 'Carteira local · ' + escapeHtml(w.walletId) + '</option>').join("");
-    stage.innerHTML = \`
+    stage.innerHTML = `
       <section class="nxbr-splash" aria-label="Tela inicial NXBR">
         <div class="nxbr-wave nxbr-wave-top-a" aria-hidden="true"></div>
         <div class="nxbr-wave nxbr-wave-top-b" aria-hidden="true"></div>
@@ -128,7 +128,7 @@
           <p class="nxbr-splash-claim">Segura <i>•</i> Descentralizada <i>•</i> Sem Internet</p>
           <p class="nxbr-splash-motto">Sua liberdade financeira<br>em suas mãos!</p>
         </div>
-        \${message ? '<div class="error-toast nxbr-splash-error">' + escapeHtml(message) + '</div>' : ''}
+        ${message ? '<div class="error-toast nxbr-splash-error">' + escapeHtml(message) + '</div>' : ''}
         <div class="nxbr-auth-card">
           <div id="nxbr-entry-actions" class="nxbr-entry-actions">
             <button type="button" class="nxbr-auth-tab nxbr-connect-button" data-auth-tab="login">Conectar</button>
@@ -137,7 +137,7 @@
           <div id="nxbr-login-panel" class="nxbr-auth-panel" hidden>
             <button type="button" class="nxbr-back-link" data-auth-tab="home">← Voltar</button>
             <h2>Bem-vindo de volta</h2>
-            \${saved.length ? '<label for="nxbr-wallet-select">Sua carteira</label><select id="nxbr-wallet-select" class="code-entry-input">' + walletOptions + '</select><label for="nxbr-unlock-pin">Senha de acesso</label><input id="nxbr-unlock-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Digite sua senha de 6 dígitos"><button id="nxbr-unlock" class="cta-btn" type="button">Acessar minha carteira</button>' : '<p class="nxbr-empty">Ainda não existe uma carteira salva neste aparelho.</p><button type="button" class="cta-btn" data-auth-tab="register">Criar minha carteira</button>'}
+            ${saved.length ? '<label for="nxbr-wallet-select">Sua carteira</label><select id="nxbr-wallet-select" class="code-entry-input">' + walletOptions + '</select><label for="nxbr-unlock-pin">Senha de acesso</label><input id="nxbr-unlock-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Digite sua senha de 6 dígitos"><button id="nxbr-unlock" class="cta-btn" type="button">Acessar minha carteira</button>' : '<p class="nxbr-empty">Ainda não existe uma carteira salva neste aparelho.</p><button type="button" class="cta-btn" data-auth-tab="register">Criar minha carteira</button>'}
             <p class="nxbr-auth-note">Sua carteira local pode ser desbloqueada mesmo sem internet.</p>
             <button type="button" class="nxbr-recover-link" data-auth-tab="recover">Recuperar carteira em outro aparelho</button>
           </div>
@@ -163,7 +163,7 @@
             <p class="nxbr-auth-note">O aparelho anterior será revogado no servidor quando a recuperação for concluída online. Limites de segurança offline continuam necessários.</p>
           </div>
         </div>
-      </section>\`;
+      </section>`;
     document.querySelectorAll("[data-auth-tab]").forEach(btn => btn.addEventListener("click", () => {
       const tab = btn.dataset.authTab;
       document.body.classList.toggle("nxbr-splash-home", tab === "home");
