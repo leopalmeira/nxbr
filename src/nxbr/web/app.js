@@ -598,7 +598,7 @@
         readChargeNfc.disabled = true;
         readChargeNfc.textContent = "Aproxime os celulares...";
         try { proceedWithInput(await readNfcToken("CHARGE")); }
-        catch (err) { setScreen(slot, "pay-input", { code: inp.value, error: err.message }); }
+        catch (err) { setScreen(slot, "pay-input", { error: err.message }); }
       };
 
 
@@ -827,7 +827,7 @@
         readPaymentNfc.disabled = true;
         readPaymentNfc.textContent = "Aproxime os celulares...";
         try { await acceptInput(await readNfcToken("PAYMENT")); }
-        catch (err) { setScreen(slot, "receive-input", { code: inp.value, error: err.message }); }
+        catch (err) { setScreen(slot, "receive-input", { error: err.message }); }
       };
       const nearbyBtn = el.querySelector('[data-act="scan-nearby"]');
       if (nearbyBtn) nearbyBtn.onclick = () => acceptInput(state.latestPaymentOnScreen.qr);
@@ -1215,7 +1215,7 @@
       ? data.settled_transactions
           .map(
             (tx) => `<tr>
-              <td style="font-family:Consolas,monospace;font-weight:800;color:#38bdf8;">${escapeHtml(tx.short_code)}</td>
+              <td style="font-family:Consolas,monospace;font-weight:800;color:#38bdf8;">${escapeHtml((tx.tx_id || "").slice(0, 14))}</td>
               <td>${escapeHtml(tx.sender_id)} → ${escapeHtml(tx.receiver_id)}</td>
               <td style="font-weight:700;color:#34d399;">${formatBRL(tx.amount_cents)}</td>
               <td>#${tx.seq_counter}</td>
