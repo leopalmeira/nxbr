@@ -731,6 +731,11 @@
       if (!expected) {
         throw new Error("Cobrança não encontrada ou não emitida por esta carteira.");
       }
+      // Defesa em profundidade: Token 2 só pode creditar a carteira destinatária.
+      // O receiver_id é coberto pela assinatura do pagador e comparado com a cobrança local.
+      if (payment.receiver_id !== this.walletId || expected.receiver_id !== this.walletId) {
+        throw new Error("RECIPIENT_MISMATCH: Comprovante destinado a outra carteira; crédito bloqueado.");
+      }
       const seenSeqs = this.seenSenderSeqs[payment.sender_id] || [];
       if (seenSeqs.includes(payment.seq_counter)) {
         throw new Error(`DOUBLE_SPEND_DETECTED: Pagador reutilizou seq_counter=${payment.seq_counter} offline!`);
