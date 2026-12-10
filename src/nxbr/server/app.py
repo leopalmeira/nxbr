@@ -256,7 +256,18 @@ def create_app(
     if WEB_DIR.exists():
         @app.get("/", include_in_schema=False)
         def serve_landing() -> FileResponse:
-            return FileResponse(WEB_DIR / "landing.html")
+            return FileResponse(
+                WEB_DIR / "landing.html",
+                headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache"},
+            )
+
+        @app.get("/static/landing.css", include_in_schema=False)
+        def serve_landing_css() -> FileResponse:
+            return FileResponse(
+                WEB_DIR / "landing.css",
+                media_type="text/css",
+                headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+            )
 
         @app.get("/carteira", include_in_schema=False)
         @app.get("/carteira/", include_in_schema=False)
