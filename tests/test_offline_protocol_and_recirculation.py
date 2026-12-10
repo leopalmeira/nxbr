@@ -8,7 +8,7 @@ import time
 import pytest
 
 from nxbr.core.crypto import DOMAIN_API, KdfParams, generate_nonce_hex
-from nxbr.core.exceptions import InsufficientFundsError, PolicyLimitError
+from nxbr.core.exceptions import InsufficientFundsError, PolicyLimitError, ProtocolError
 from nxbr.core.models import OfflinePolicyLimits
 from nxbr.core.vault import EncryptedKeyVault
 from nxbr.core.wallet import OfflineWallet
@@ -287,3 +287,35 @@ def test_immutable_offline_settlement_occurs_before_any_server_sync() -> None:
     assert payer.balance_cents + merchant.balance_cents == 12_500
     assert payer.verify_local_chain_integrity()
     assert merchant.verify_local_chain_integrity()
+
+
+def test_receipt_is_bound_to_original_merchant_and_cannot_be_reused_elsewhere() -> None:
+    """Token 2 destinado à Loja A não credita Loja B, mesmo com o código copiado."""
+    server = NxBrServerService()
+    t0 = int(time.time())
+    payer, _ = make_wallet(server, holder_name="Pagador", doc="10101010101", role="CLIENT", pin="482917", now=t0)
+    merchant_a, _ = make_wallet(server, holder_name="Cobrador A", doc="20202020000120", role="MERCHANT", pin="739154", now=t0)
+    merchant_b, _ = make_wallet(server, holder_name="Cobrador B", doc="30303030000130", role="MERCHANT", pin="618293", now=t0)
+    load_pix(server, payer, 10_000, now=t0)
+
+    charge_a = merchant_a.create_charge(3_000, "739154", now=t0 + 5)
+    token_a = payer.pay_charge(charge_a, "482917", now=t0 + 6)
+    assert payer.balance_cents == 7_000
+
+    # O código/QR de A não representa uma cobrança aberta na carteira B.
+    with pytest.raises(ProtocolError, match="Cobrança inexistente"):
+        merchant_b.accept_payment(token_a, now=t0 + 7)
+    assert merchant_b.balance_cents == 0
+
+    # Alterar o destinatário do Token 2 invalida a assinatura do pagador.
+    altered = token_a.model_copy(update={"receiver_id": merchant_b.wallet_id})
+    with pytest.raises(ProtocolError):
+        merchant_a.accept_payment(altered, now=t0 + 8)
+    assert merchant_a.balance_cents == 0
+
+    # A carteira destinatária correta aceita uma vez; replay não gera novo crédito.
+    merchant_a.accept_payment(token_a, now=t0 + 9)
+    assert merchant_a.balance_cents == 3_000
+    with pytest.raises(Exception):
+        merchant_a.accept_payment(token_a, now=t0 + 10)
+    assert merchant_a.balance_cents == 3_000
