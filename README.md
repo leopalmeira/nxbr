@@ -31,6 +31,100 @@ O código de oito caracteres é um identificador de conferência, não contém s
 
 A implementação de referência está em `src/nxbr/core/wallet.py` e `src/nxbr/web/crypto-bridge.js`. O pagador debita em `pay_charge/payCharge`; o cobrador faz a verificação criptográfica local e credita em `accept_payment/acceptPayment`. Isso não é consenso nem validação por terceiros: é a conferência necessária para a carteira aceitar um comprovante assinado. Os testes de protocolo devem preservar essas invariantes.
 
+## Árvore de execução e segurança: débito, comprovante e crédito offline
+
+A transferência é iniciada e debitada na carteira do pagador. O recebimento pelo cobrador é uma etapa posterior e independente. **O pagador não recupera automaticamente o saldo só porque o cobrador ainda não leu o comprovante.** Depois da confirmação com PIN, aquele valor deixa de estar disponível para novas compras e fica representado pelo comprovante assinado, guardado no histórico e na fila local de sincronização.
+
+```text
+PAGADOR                                      COBRADOR
+  |                                             |
+  | 1. Lê QR da cobrança (Token 1)              |
+  |<--------------------------------------------|
+  |
+  | 2. Confere nome, valor e destino
+  | 3. Informa PIN
+  |
+  +-- PIN incorreto? --------------------------> FIM
+  |     Nenhum débito; nenhum Token 2.
+  |
+  +-- Saldo insuficiente / cobrança inválida? -> FIM
+  |     Nenhum débito; nenhum Token 2.
+  |
+  v
+  4. PIN correto + todas as regras aprovadas
+  |
+  +--> Gera Token 2 completo e assinado
+  +--> Incrementa seq_counter do pagador
+  +--> Debita o valor IMEDIATAMENTE
+  +--> Atualiza hash/registro local
+  +--> Guarda Token 2 no histórico e
+  |    em pending_sync_tokens
+  |
+  v
+  PAGAMENTO PENDENTE DE ENTREGA DO COMPROVANTE
+  (o valor já saiu do saldo disponível do pagador)
+  |
+  +--> Exibe/guarda QR do Token 2 no histórico
+  +--> Pode transferir agora ou posteriormente
+  |    por QR ou NFC; o pacote completo é necessário
+  |
+  |       Token 2 completo (QR/NFC)
+  +-------------------------------------------->
+                                                |
+                                                v
+                                  5. Cobrador verifica localmente:
+                                     - assinatura e certificado
+                                     - receiver_id/destinatário
+                                     - valor e referência da cobrança
+                                     - nonce, tx_id e validade
+                                     - replay/duplicidade
+                                                |
+                                  +-------------+-------------+
+                                  |                           |
+                             Inválido/repetido             Válido
+                                  |                           |
+                                  v                           v
+                            Rejeita; não credita     6. Credita imediatamente
+                            e mantém saldo igual       o saldo local do cobrador
+                                                        |
+                                                        +--> Marca charge_id
+                                                        |    e tx_id como consumidos
+                                                        +--> Registra CREDIT
+                                                        +--> Guarda Token 2 em
+                                                             pending_sync_tokens
+                                                        |
+                                                        v
+                                      7. As duas carteiras mantêm
+                                         seus registros locais:
+                                         pagador = DEBIT
+                                         cobrador = CREDIT
+                                         mesmo tx_id
+                                                        |
+                                                        v
+                                      8. Internet volta: sincronização
+                                         posterior para propagação,
+                                         conciliação e auditoria.
+                                         A sincronização NÃO autoriza
+                                         nem conclui o pagamento.
+```
+
+### Regras de segurança desta árvore
+
+- **Débito não depende do cobrador:** após PIN correto e validações aprovadas, o pagador perde imediatamente o valor do saldo disponível, mesmo que o QR ainda não tenha sido apresentado ou lido pelo cobrador.
+- **Comprovante persistente no histórico:** o Token 2 completo deve permanecer acessível no histórico do pagador para que ele possa apresentar o QR novamente se a primeira tentativa de leitura falhar. Não se deve gerar outro pagamento para a mesma cobrança.
+- **Uma única aceitação por carteira recebedora:** a carteira do cobrador registra `charge_id` e `tx_id` como consumidos. Uma segunda tentativa de aceitar a mesma cobrança ou comprovante deve ser rejeitada, sem novo crédito.
+- **Contador sequencial:** o pagador incrementa `seq_counter` em cada débito confirmado. O valor sequencial e o hash anterior são assinados no Token 2 e ajudam a identificar repetição, quebra de sequência e divergências na conciliação.
+- **Código curto não substitui o comprovante:** os oito caracteres são apenas um identificador. O cobrador precisa receber o Token 2 completo por QR/NFC ou localizar localmente o pacote completo correspondente. Não é seguro creditar usando apenas um código curto isolado.
+- **Falha de entrega não desfaz o débito:** se o cobrador ainda não recebeu o Token 2, o pagamento permanece aguardando a entrega do comprovante. O pagador deve reapresentar o QR salvo no histórico. Não se deve creditar o cobrador sem o Token 2 válido nem devolver automaticamente o valor ao pagador.
+- **Limite importante do contador:** a detecção local de uma sequência já vista impede repetição naquela carteira recebedora. Como duas lojas desconectadas não compartilham estado em tempo real, o contador sozinho não prova que outro recebedor não aceitou uma cópia conflitante. Proteções anti-rollback com hardware seguro, limites de exposição offline e conciliação posterior reduzem esse risco; não se deve prometer prevenção global absoluta sem uma raiz de confiança compartilhada.
+
+### Correspondência com o código
+
+- Pagador: `OfflineWallet.pay_charge()` em `src/nxbr/core/wallet.py` e `payCharge()` em `src/nxbr/web/crypto-bridge.js`.
+- Comprovante/QR: `encode_payment_qr()` / `encode_payment_qr` e o pacote NX2 completo.
+- Cobrador: `OfflineWallet.accept_payment()` em `src/nxbr/core/wallet.py` e `acceptPayment()` em `src/nxbr/web/crypto-bridge.js`.
+- Histórico e sincronização: `ledger` e `pending_sync_tokens` no núcleo Python; `ledger` e `pendingSyncTokens` na carteira web.
+
 ## Formas de comunicação entre aparelhos
 
 - **NFC:** aplicativo Android nativo, usando Host Card Emulation (HCE) e ISO-DEP. A cobrança e o comprovante são publicados automaticamente para aproximação quando o recurso está disponível. O pagador/cobrador também pode digitar a chave e confirmar por NFC.
