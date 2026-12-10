@@ -186,8 +186,7 @@
       document.getElementById("nxbr-recover-panel").hidden = tab !== "recover";
     }));
     // Direct entry: new devices start at registration; existing local wallets go to login.
-    const requestedSignup = new URLSearchParams(window.location.search).get("cadastro") === "1";
-    const initialAuthTab = requestedSignup || !saved.length ? "register" : "login";
+    const initialAuthTab = saved.length ? "login" : "register";
     const initialAuthButton = document.querySelector('[data-auth-tab="' + initialAuthTab + '"]');
     if (initialAuthButton) initialAuthButton.click();
     const unlock = document.getElementById("nxbr-unlock");
