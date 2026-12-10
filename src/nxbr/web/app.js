@@ -528,14 +528,9 @@
           <span class="screen-title">Cobrança Pronta</span>
         </div>
         <div class="qr-card">
-          <div style="font-size:0.84rem;color:#94a3b8;">Compartilhe seu QR Code para receber NXBR. A chave curta identifica a cobrança quando há canal local entre os aparelhos.</div>
+          <div style="font-size:0.84rem;color:#94a3b8;">Compartilhe este QR Code único para receber NXBR. Ele contém a cobrança assinada e o identificador da carteira recebedora.</div>
           <div class="qr-amount-big">${formatNXBR(token.amount_cents)}</div>
           <div class="qr-white-frame">${QR.renderSvg(qr)}</div>
-          <div class="key-label">Chave Aleatória</div>
-          <div class="random-key-box">
-            <span class="random-key-text">${escapeHtml(token.short_code)}</span>
-            <button class="copy-mini" type="button" data-act="copy-key">Copiar</button>
-          </div>
           <div style="font-size:0.74rem;color:#64748b;margin-top:0.35rem;">Assinatura Ed25519 ativa · Válido por 5 min</div>
         </div>
         ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="publish-charge-nfc">Disponibilizar cobrança por NFC</button>' : '<div class="nxbr-pix-status">NFC entre celulares disponível no aplicativo Android NxBr compatível. Sem NFC, use o QR Code — também funciona offline.</div>'}
@@ -555,12 +550,6 @@
         try { publishNfcToken("CHARGE", token); publishChargeNfc.textContent = "NFC pronto — aproxime o pagador"; }
         catch (_err) { publishChargeNfc.textContent = "Ativar NFC"; }
       }
-      const copyBtn = el.querySelector('[data-act="copy-key"]');
-      copyBtn.onclick = () => {
-        navigator.clipboard?.writeText(token.short_code);
-        copyBtn.textContent = "Copiado ✓";
-        setTimeout(() => (copyBtn.textContent = "Copiar"), 1500);
-      };
       return;
     }
 
@@ -583,7 +572,7 @@
           ${
             otherChargeAvailable
               ? `<button class="cta-secondary" type="button" data-act="scan-nearby" style="margin-top:0.2rem;border-color:#10b981;color:#34d399;">
-                   ⚡ Ler cobrança disponível neste aparelho (${escapeHtml(state.latestChargeOnScreen.token.short_code)})
+                   ⚡ Usar cobrança recebida neste aparelho
                  </button>`
               : ""
           }
@@ -592,17 +581,8 @@
           </div>
         </div>
 
-        <div class="code-entry-box">
-          <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave de 8 caracteres</div>
-          <div class="nxbr-pix-status">Para dois celulares offline, digite a chave e confirme aproximando os aparelhos por NFC no Android compatível, ou leia o QR Code completo.</div>
-          <input id="pay-code-${slot.id}" class="code-entry-input" type="text" placeholder="XXXX-XXXX" value="${escapeHtml(slot.data.code || "")}" autocomplete="off" />
-          <button class="cta-btn" type="button" data-act="continue-code">Usar código já disponível nesta carteira</button>
-          ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="continue-nfc-code">Confirmar chave aproximando por NFC</button>' : ''}
-        </div>
       `;
 
-      const inp = el.querySelector(`#pay-code-${slot.id}`);
-      inp.addEventListener("input", () => { slot.data.code = inp.value; });
       el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
 
       const proceedWithInput = (rawVal) => {
@@ -621,21 +601,6 @@
         catch (err) { setScreen(slot, "pay-input", { code: inp.value, error: err.message }); }
       };
 
-      el.querySelector('[data-act="continue-code"]').onclick = () => proceedWithInput(inp.value);
-      const keyedChargeNfc = el.querySelector('[data-act="continue-nfc-code"]');
-      if (keyedChargeNfc) keyedChargeNfc.onclick = async () => {
-        const enteredCode = Crypto.normalizeShortCode(inp.value);
-        if (!enteredCode) { setScreen(slot, "pay-input", { code: inp.value, error: "Digite os 8 caracteres da chave de cobrança antes de aproximar." }); return; }
-        keyedChargeNfc.disabled = true;
-        try {
-          const token = await readNfcToken("CHARGE");
-          if (Crypto.normalizeShortCode(token.short_code) !== enteredCode) throw new Error("A chave digitada não corresponde à cobrança transmitida por NFC.");
-          proceedWithInput(token);
-        } catch (err) { setScreen(slot, "pay-input", { code: inp.value, error: err.message }); }
-      };
-      inp.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") proceedWithInput(inp.value);
-      });
 
       const nearbyBtn = el.querySelector('[data-act="scan-nearby"]');
       if (nearbyBtn) {
@@ -788,14 +753,9 @@
           <div class="verified-badge">✓ Débito concluído · Comprovante assinado</div>
           <div style="font-size:0.86rem;color:#cbd5e1;">Para <strong>${escapeHtml(receiverName)}</strong></div>
           <div class="qr-amount-big">${formatNXBR(token.amount_cents)}</div>
-          <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:0.55rem;">Mostre este QR Code ao recebedor para validar offline:</div>
+          <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:0.55rem;">Mostre este comprovante QR único ao cobrador. O destino está vinculado criptograficamente à carteira que emitiu a cobrança.</div>
           <div class="qr-white-frame">${QR.renderSvg(qr)}</div>
           ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="publish-payment-nfc">Disponibilizar comprovante por NFC</button>' : ''}
-          <div class="key-label">Chave de Confirmação</div>
-          <div class="random-key-box pay">
-            <span class="random-key-text">${escapeHtml(token.short_code)}</span>
-            <button class="copy-mini" type="button" data-act="copy-key">Copiar</button>
-          </div>
         </div>
         <button class="cta-btn" type="button" data-act="done">Concluir</button>
       `;
@@ -813,12 +773,6 @@
         try { publishNfcToken("PAYMENT", token); publishPaymentNfc.textContent = "NFC pronto — aproxime o cobrador"; }
         catch (_err) { publishPaymentNfc.textContent = "Ativar NFC"; }
       }
-      const copyBtn = el.querySelector('[data-act="copy-key"]');
-      copyBtn.onclick = () => {
-        navigator.clipboard?.writeText(token.short_code);
-        copyBtn.textContent = "Copiado ✓";
-        setTimeout(() => (copyBtn.textContent = "Copiar"), 1500);
-      };
       return;
     }
 
@@ -841,7 +795,7 @@
           ${
             hasNearbyPay
               ? `<button class="cta-secondary" type="button" data-act="scan-nearby" style="margin-top:0.2rem;border-color:#10b981;color:#34d399;">
-                   ⚡ Ler comprovante disponível neste aparelho (${escapeHtml(state.latestPaymentOnScreen.token.short_code)})
+                   ⚡ Usar comprovante recebido neste aparelho
                  </button>`
               : ""
           }
@@ -850,17 +804,8 @@
           </div>
         </div>
 
-        <div class="code-entry-box">
-          <div style="font-size:0.84rem;font-weight:700;text-align:center;">Ou digite a chave de confirmação de 8 caracteres</div>
-          <div class="nxbr-pix-status">A chave de 8 caracteres identifica o pagamento. A validação exige o comprovante assinado completo, recebido por NFC no Android compatível ou pelo QR Code offline.</div>
-          <input id="rec-code-${slot.id}" class="code-entry-input" type="text" placeholder="XXXX-XXXX" value="${escapeHtml(slot.data.code || "")}" autocomplete="off" />
-          <button class="cta-btn" type="button" data-act="validate-pay">Usar comprovante já disponível nesta carteira</button>
-          ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="validate-nfc-code">Confirmar chave aproximando por NFC</button>' : ''}
-        </div>
       `;
 
-      const inp = el.querySelector(`#rec-code-${slot.id}`);
-      inp.addEventListener("input", () => { slot.data.code = inp.value; });
       el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
 
       const acceptInput = async (rawVal) => {
@@ -884,21 +829,6 @@
         try { await acceptInput(await readNfcToken("PAYMENT")); }
         catch (err) { setScreen(slot, "receive-input", { code: inp.value, error: err.message }); }
       };
-      const keyedPaymentNfc = el.querySelector('[data-act="validate-nfc-code"]');
-      if (keyedPaymentNfc) keyedPaymentNfc.onclick = async () => {
-        const enteredCode = Crypto.normalizeShortCode(inp.value);
-        if (!enteredCode) { setScreen(slot, "receive-input", { code: inp.value, error: "Digite os 8 caracteres da chave de confirmação antes de aproximar." }); return; }
-        keyedPaymentNfc.disabled = true;
-        try {
-          const token = await readNfcToken("PAYMENT");
-          if (Crypto.normalizeShortCode(token.short_code) !== enteredCode) throw new Error("A chave digitada não corresponde ao comprovante transmitido por NFC.");
-          await acceptInput(token);
-        } catch (err) { setScreen(slot, "receive-input", { code: inp.value, error: err.message }); }
-      };
-      el.querySelector('[data-act="validate-pay"]').onclick = () => acceptInput(inp.value);
-      inp.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") acceptInput(inp.value);
-      });
       const nearbyBtn = el.querySelector('[data-act="scan-nearby"]');
       if (nearbyBtn) nearbyBtn.onclick = () => acceptInput(state.latestPaymentOnScreen.qr);
       el.querySelector('[data-act="start-scan"]').onclick = () =>
@@ -1040,10 +970,10 @@
     }
   }
 
-  // -------- Camera QR Scanner (BarcodeDetector nativo quando disponível) --------
+  // -------- Leitor QR: não existe fallback por código curto --------
   async function startQrScanner(slot, videoEl, msgEl, onDetected) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      msgEl.textContent = "Câmera indisponível neste navegador. Digite a chave de 8 caracteres abaixo.";
+      msgEl.textContent = "Câmera indisponível. Abra a cobrança/comprovante no outro aparelho e tente novamente por QR ou NFC.";
       return;
     }
     try {
@@ -1054,7 +984,7 @@
       await videoEl.play();
 
       if (!("BarcodeDetector" in window)) {
-        msgEl.textContent = "Câmera ativa, mas leitor QR nativo não suportado neste navegador. Digite a chave abaixo.";
+        msgEl.textContent = "Câmera ativa, mas este navegador não oferece leitura QR nativa. Use outro navegador compatível ou NFC.";
         return;
       }
       const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
@@ -1073,7 +1003,7 @@
       };
       requestAnimationFrame(tick);
     } catch (_err) {
-      msgEl.textContent = "Sem permissão de câmera ou dispositivo sem câmera. Digite a chave de 8 caracteres abaixo.";
+      msgEl.textContent = "Sem permissão de câmera. Autorize o acesso à câmera ou utilize NFC.";
     }
   }
 
@@ -1114,7 +1044,7 @@
         loja.acceptPayment(t2);
         appendAttackLog("FALHA: replay passou!", "err");
       } catch (e) {
-        appendAttackLog(`🛡 BLOQUEADO (Replay): Reuso do código ${t2.short_code} barrado offline! (${e.message})`, "ok");
+        appendAttackLog(`🛡 BLOQUEADO (Replay): Reutilização do comprovante QR barrada offline! (${e.message})`, "ok");
       }
     } catch (e) {
       appendAttackLog(e.message, "warn");
