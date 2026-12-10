@@ -252,10 +252,15 @@ def create_app(
         qr.save(buf, kind="svg", scale=4, border=2, dark="#020617", light="#ffffff")
         return Response(content=buf.getvalue(), media_type="image/svg+xml")
 
-    # Monta o WebApp PWA Offline na raiz (zero CDNs externos)
+    # Site institucional na raiz; carteira PWA em /carteira.
     if WEB_DIR.exists():
         @app.get("/", include_in_schema=False)
-        def serve_index() -> FileResponse:
+        def serve_landing() -> FileResponse:
+            return FileResponse(WEB_DIR / "landing.html")
+
+        @app.get("/carteira", include_in_schema=False)
+        @app.get("/carteira/", include_in_schema=False)
+        def serve_wallet() -> FileResponse:
             return FileResponse(WEB_DIR / "index.html")
 
         @app.get("/sw.js", include_in_schema=False)
