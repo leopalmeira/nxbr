@@ -2,7 +2,7 @@
   "name": "NxBr — Carteira Digital Offline",
   "short_name": "NxBr Offline",
   "description": "Carteira NXBR para pagamentos presenciais offline entre usuários.",
-  "start_url": "/carteira",
+  "start_url": "/carteira?cadastro=1",
   "display": "standalone",
   "background_color": "#050505",
   "theme_color": "#050505",
