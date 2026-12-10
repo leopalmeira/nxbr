@@ -187,3 +187,73 @@ O APK precisa ser instalado e testado fisicamente em dois aparelhos NFC compatí
 - A tarifa própria NxBr para transferências internas e saques está zerada no código; eventuais custos do PSP externo dependem do contrato.
 
 **Não utilizar para movimentar dinheiro real.** O ambiente hospedado permanece sem emissão Pix sandbox e sem integração Pix real.
+
+
+## Identidade do cobrador, destinatário fixo e proteção contra reutilização
+
+Esta seção estabelece a regra: o identificador interno da carteira recebedora não é um dado de interface para o pagador. A tela de confirmação apresenta o nome verificado do estabelecimento e o valor, sem exibir o identificador técnico como campo de escolha ou edição. O identificador, entretanto, continua fazendo parte dos dados criptográficos do protocolo para que a carteira recebedora possa verificar o destino. Ocultar um campo na interface não é, por si só, uma barreira criptográfica: uma pessoa tecnicamente experiente pode inspecionar os dados de um QR. A segurança real vem da assinatura digital, do vínculo com a cobrança original e da validação do destinatário na carteira que recebe.
+
+### Etapa 1 — Emissão da cobrança e fixação do destino
+
+A carteira do cobrador cria o Token 1 e define um receiver_id correspondente à sua própria carteira. Esse valor é associado ao identificador da cobrança, ao nonce aleatório, ao valor, ao prazo de validade e ao certificado do estabelecimento. A carteira assina os campos relevantes com a chave privada protegida pelo PIN do cobrador. A partir desse momento, o destino não é uma preferência que o pagador possa editar: é uma condição da cobrança assinada.
+
+O nome do estabelecimento é apresentado ao pagador para que ele reconheça com quem está negociando. O identificador interno não deve ser exibido como campo de formulário, não deve possuir botão de edição e não deve ser aceito como texto livre digitado pelo usuário. A interface deve evitar expor detalhes técnicos desnecessários e manter a confirmação simples: nome reconhecido, valor, saldo atual e saldo após o pagamento. O aplicativo pode conservar o identificador dentro do objeto de protocolo para as verificações internas, mas não deve tratá-lo como informação que o pagador escolhe.
+
+O Token 1 precisa ser verificado antes de a tela de confirmação ser mostrada. A carteira pagadora confere a assinatura do cobrador, a cadeia de certificados, a validade do certificado, a validade temporal da cobrança, o valor e a consistência do código curto. Se qualquer dado coberto pela assinatura for alterado, a assinatura deixa de conferir. Se uma cobrança for copiada para outra tela ou outro aparelho, a cópia continua representando a mesma cobrança e o mesmo destino; ela não cria uma nova identidade de recebedor.
+
+O código de oito caracteres serve para localizar ou conferir a cobrança, não para substituir o Token 1 assinado. Quando o usuário digita o código, a carteira precisa obter o pacote completo por um canal disponível e conferir se o código digitado corresponde ao pacote recebido. Em ambiente totalmente offline, isso exige que o pacote esteja presente no contexto local ou seja transferido pelo QR Code ou NFC. Um código curto isolado não permite reconstruir assinatura, certificado, nonce ou identidade de destino.
+
+A regra de interface é deliberada: o pagador vê o nome validado, mas não recebe um controle para escolher ou trocar o identificador da carteira destinatária. A regra criptográfica é ainda mais importante: mesmo que o pagador inspecione o pacote, ele não consegue mudar o destino sem invalidar a assinatura do cobrador ou criar um Token 2 que não corresponda à cobrança original. O aplicativo não deve confiar em nomes digitados, rótulos visuais, cores, mensagens ou valores apresentados por uma tela anterior; a decisão final deve sempre utilizar o objeto de cobrança assinado e seus campos validados.
+
+### Etapa 2 — Confirmação do pagador, débito único e Token 2 vinculado
+
+Depois de validar o Token 1, a carteira mostra ao pagador o nome do cobrador e o valor. O pagador decide se confirma e informa seu PIN. O PIN autoriza a chave privada do pagador a assinar o Token 2; ele não permite alterar os dados da cobrança. A carteira constrói o comprovante usando a referência da cobrança original: charge_id, nonce, receiver_id e amount_cents vêm da cobrança já verificada. O pagador não fornece um novo destinatário em uma etapa posterior, e a interface não deve permitir editar esse campo.
+
+O Token 2 inclui também tx_id, sender_id, contador sequencial, hash anterior, instante da transação, versão da CRL, certificado do pagador, código curto e assinatura. Esses campos compõem o conteúdo assinado. Assim, o comprovante representa uma operação específica, emitida por um pagador específico, para um recebedor específico, por um valor específico e em resposta a uma cobrança específica. Copiar o QR ou compartilhar os oito caracteres não transforma esse comprovante em uma autorização genérica para qualquer carteira.
+
+Quando a assinatura é concluída com sucesso e as regras locais são aprovadas, o débito ocorre imediatamente na carteira do pagador. O contador avança, a cadeia local é atualizada, a cobrança é marcada como paga e o Token 2 é guardado no histórico e na fila de sincronização. O valor deixa de fazer parte do saldo disponível para novas compras. A entrega posterior do comprovante ao cobrador não é uma segunda autorização para debitar: é apenas a apresentação da prova que já foi emitida.
+
+A tela de recibo deve apresentar o QR Code e o código curto de confirmação, além de identificar o estabelecimento pelo nome que foi confirmado antes do PIN. O histórico deve conservar o pacote original, e não apenas uma string de oito caracteres ou uma reconstrução baseada em dados da interface. Se a câmera do cobrador falhar, o pagador pode abrir novamente o mesmo recibo e reapresentar o QR. O aplicativo não deve criar outro tx_id, assinar outro Token 2 ou debitar novamente o mesmo valor por causa de uma falha de leitura. Reapresentar o comprovante original é diferente de repetir o pagamento.
+
+O código curto pode ser usado como localizador ou conferência adicional, mas não como segredo de autenticação. Não se deve assumir que ele é impossível de adivinhar ou que sua ocultação seja a barreira principal. A autenticação decorre da assinatura Ed25519, da referência à cobrança, do nonce, da identidade do destinatário e das regras anti-replay. O código curto precisa corresponder ao conteúdo do Token 2; se qualquer campo for modificado, o código derivado ou a assinatura não corresponderá. O pagador não pode escolher outro cobrador apenas alterando um número ou copiando um código para outra tela.
+
+### Etapa 3 — Recebimento pelo cobrador e validação local do destinatário
+
+O cobrador recebe o Token 2 completo por QR Code ou NFC. Ao digitar os oito caracteres, o aplicativo deve localizar um pacote completo que já esteja disponível no contexto local ou recebê-lo pelo canal de proximidade; não deve creditar com base apenas em oito caracteres sem prova criptográfica. Antes de alterar o saldo, a carteira compara o destinatário do comprovante com o identificador da própria carteira e com a cobrança aberta que ela emitiu. A cobrança deve existir localmente, permanecer válida e ainda não ter sido consumida.
+
+Essa verificação impede que um comprovante destinado ao Cobrador A seja aceito pelo Cobrador B. A carteira B não deve aceitar a transação simplesmente porque recebeu o QR, conhece o código curto, reconhece o nome do pagador ou vê o mesmo valor. Ela precisa ter emitido a cobrança correspondente e o receiver_id assinado no Token 2 precisa ser exatamente o identificador da carteira B. Se o token estiver vinculado à carteira A, a carteira B rejeita antes de creditar. A implementação também compara o destinatário com a cobrança aberta local; uma divergência é motivo suficiente para bloquear o crédito.
+
+A verificação criptográfica confere o certificado do pagador, a assinatura do Token 2, o código curto, o charge_id, o nonce, o destinatário, o valor e a validade temporal. O aplicativo verifica ainda se charge_id e tx_id já foram consumidos e se a sequência do pagador já foi observada naquela carteira. Somente depois de todas as verificações o cobrador aumenta o saldo, atualiza sua cadeia local, marca a cobrança e a transação como consumidas e grava um registro CREDIT. A operação é local e não depende de consulta ao servidor no momento da compra.
+
+A marcação de consumo precisa ser persistida junto com o estado da carteira. A mesma carteira recebedora não pode aceitar duas vezes o mesmo charge_id ou tx_id, mesmo que o pagador reapresente o mesmo QR várias vezes. A primeira aceitação válida credita; a segunda deve retornar uma rejeição de replay sem alterar o saldo, o contador ou a cadeia. A carteira não deve apagar o registro de consumo ao fechar a tela, reiniciar o aplicativo ou sincronizar. A integridade da persistência e as proteções anti-rollback são parte da segurança, e não apenas detalhes de interface.
+
+A regra de destinatário é uma barreira contra reutilização em outro estabelecimento, mas não deve ser descrita como consenso global entre aparelhos desconectados. Duas carteiras independentes não compartilham estado instantâneo quando estão offline. A assinatura e o vínculo de destino impedem a troca do recebedor no mesmo comprovante; a proteção contra clonagem de um estado antigo do pagador exige também chaves não exportáveis, hardware seguro com contador monotônico quando disponível, limites de exposição offline e reconciliação posterior. Não se deve prometer prevenção absoluta de todo gasto duplo entre dispositivos isolados.
+
+### Etapa 4 — Histórico, reapresentação e sincronização posterior
+
+O histórico do pagador é a fonte para reapresentar o comprovante original. Ele deve guardar o Token 2 completo de forma persistente e protegida, com estado que indique se o recibo está aguardando entrega, se foi apresentado ou se há confirmação local de recebimento. A interface pode mostrar o nome do cobrador, o valor, a data, o código curto e a ação “Mostrar comprovante”. Ela não deve exibir o identificador técnico do destinatário como dado editável. Abrir “Mostrar comprovante” deve renderizar novamente o mesmo pacote assinado, sem gerar nova assinatura, novo nonce ou novo débito.
+
+A falha de entrega não devolve automaticamente o dinheiro ao pagador. Após a confirmação com PIN, o saldo já foi debitado. Se o cobrador ainda não recebeu o comprovante, o pagador deve reapresentar o QR salvo. O cobrador só recebe crédito depois de validar o Token 2 original. Isso evita que uma falha de câmera seja confundida com uma autorização para desfazer e refazer a transação. Qualquer mecanismo futuro de cancelamento ou estorno precisa ser um protocolo separado, com prova, autorização e regras explícitas; nunca deve ser implementado como reversão silenciosa do débito.
+
+As duas carteiras mantêm registros locais vinculados pelo mesmo tx_id: DEBIT no pagador e CREDIT no cobrador. Ambos podem permanecer em suas filas de sincronização até que o servidor confirme o recebimento. Quando a internet voltar, a sincronização propaga os registros para auditoria e conciliação. Ela não decide quem é o destinatário, não substitui a verificação offline e não deve criar um segundo crédito. O servidor pode detectar conflitos entre registros ou sequências divergentes, mas a compra presencial não fica aguardando uma resposta online.
+
+A interface deve comunicar claramente a diferença entre “comprovante emitido”, “comprovante apresentado” e “crédito validado pelo cobrador”, sem confundir esses estados. O pagador pode ver que o saldo foi debitado e que o recibo está disponível para reapresentação. O cobrador vê o resultado da validação e o crédito local somente depois da aceitação. Uma mensagem visual não substitui o estado criptográfico; o saldo só muda após as funções de liquidação local concluírem as verificações.
+
+### Invariantes que os testes devem preservar
+
+1. O identificador interno do recebedor não é exibido como campo de escolha ou edição na tela do pagador.
+2. O nome e o valor mostrados ao pagador vêm do Token 1 assinado e validado.
+3. O Token 2 reutiliza o destinatário, o valor, o charge_id e o nonce da cobrança original.
+4. Alterar receiver_id, valor, nonce, cobrança ou qualquer campo assinado invalida a prova ou causa rejeição.
+5. Uma carteira diferente não pode aceitar um Token 2 destinado a outra carteira.
+6. O pagador sofre um único débito quando confirma com PIN e o comprovante fica disponível no histórico.
+7. O mesmo Token 2 pode ser reapresentado, mas só pode gerar um crédito na carteira recebedora original.
+8. A sincronização posterior não cria nem autoriza novamente o débito ou o crédito.
+9. Código curto isolado não autoriza crédito; é necessário o pacote criptográfico completo.
+10. A documentação e a interface não prometem proteção global absoluta contra clonagem ou rollback em dispositivos totalmente desconectados.
+
+### Implementação e limite de confidencialidade
+
+O núcleo Python e a carteira web comparam o destinatário do Token 2 com a carteira recebedora antes de creditar. O campo receiver_id permanece coberto pela assinatura do Token 2 e é comparado com a cobrança aberta. A interface do pagador apresenta o nome verificado, não o identificador técnico como opção de edição. O identificador não é um segredo criptográfico: ele pode estar presente no pacote transmitido para permitir validação offline. Portanto, a proteção não depende de escondê-lo de alguém que inspecione o QR; depende de não permitir que o usuário o altere e de rejeitar qualquer comprovante cuja assinatura, cobrança ou destinatário não corresponda à carteira que está recebendo.
+
+Esta implementação não equivale a auditoria independente, certificação bancária, consenso distribuído ou homologação regulatória. Antes de qualquer uso com valor real, são necessários testes automatizados completos, testes em dois aparelhos físicos, revisão criptográfica independente, proteção de chaves em hardware, persistência confiável e controles operacionais. O ambiente atual permanece de testes e não deve ser usado para movimentar dinheiro real.
