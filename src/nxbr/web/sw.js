@@ -1,6 +1,6 @@
 /* NxBr PWA shell cache. Financial API responses are never cached. */
-const CACHE_NAME = "nxbr-offline-v12-public-home";
-const APP_SHELL = ["/","/carteira","/static/styles.css","/static/manifest.json","/static/icon.svg","/static/ed25519.js","/static/qr.js","/static/crypto-bridge.js","/static/wallet-store.js","/static/nfc-bridge.js","/static/app.js"];
+const CACHE_NAME = "nxbr-offline-v13-public-home";
+const APP_SHELL = ["/","/carteira","/static/landing.css","/static/styles.css","/static/manifest.json","/static/icon.svg","/static/ed25519.js","/static/qr.js","/static/crypto-bridge.js","/static/wallet-store.js","/static/nfc-bridge.js","/static/app.js"];
 self.addEventListener("install", event => event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("nxbr-offline-") && key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", event => {
