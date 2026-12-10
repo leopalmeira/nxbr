@@ -16,6 +16,21 @@ A NxBr é uma carteira de moeda digital pré-paga, com transferência presencial
 
 A chave curta de oito caracteres é um identificador conveniente, não uma assinatura nem prova de pagamento. NFC ou QR transportam o pacote criptográfico completo. Uma chave digitada só é aceita quando corresponde ao pacote recebido e validado.
 
+## Regra imutável: liquidação offline após PIN
+
+Esta regra é parte obrigatória do protocolo NXBR e não pode ser alterada por telas, API, servidor ou sincronização:
+
+1. O pagador confere nome do cobrador e valor da cobrança assinada.
+2. Ao informar o PIN correto, a carteira verifica saldo, limites offline, validade do certificado, cobrança, nonce e proteção contra repetição.
+3. Se todas as verificações forem aprovadas e houver saldo, a carteira **debita imediatamente o pagador**, avança seu contador/hash local e cria o Token 2 assinado digitalmente. Se não houver saldo ou qualquer verificação falhar, não há débito nem comprovante.
+4. O Token 2 é o comprovante criptográfico da transferência: contém pagador, cobrador, valor, identificador único, contador sequencial, hash anterior, referência à cobrança, código curto e assinatura digital do pagador. O QR Code transporta o pacote completo.
+5. O cobrador recebe o Token 2 por leitura do QR Code ou NFC e valida a assinatura, o certificado, o destinatário, o valor, a cobrança, o nonce e a ausência de replay/gasto duplicado. **Aprovada a validação, credita imediatamente o próprio saldo local**, sem consultar servidor.
+6. A sincronização posterior apenas propaga, concilia e audita uma transferência já debitada e creditada localmente. Ela não autoriza, não cria e não condiciona a liquidação presencial.
+
+O código de oito caracteres é um identificador de conferência, não contém sozinho todos os dados nem a assinatura do Token 2. Portanto, em uma transferência totalmente offline entre dois aparelhos independentes, o comprovante completo deve ser transportado pelo QR Code ou NFC. Digitar somente os oito caracteres só pode localizar um pacote que já esteja disponível no contexto local ou por um serviço online; não é criptograficamente possível reconstruir a assinatura a partir do código curto.
+
+A implementação de referência está em `src/nxbr/core/wallet.py` e `src/nxbr/web/crypto-bridge.js`. O pagador debita em `pay_charge/payCharge`; o cobrador credita em `accept_payment/acceptPayment`. Os testes de protocolo devem preservar essas invariantes.
+
 ## Formas de comunicação entre aparelhos
 
 - **NFC:** aplicativo Android nativo, usando Host Card Emulation (HCE) e ISO-DEP. A cobrança e o comprovante são publicados automaticamente para aproximação quando o recurso está disponível. O pagador/cobrador também pode digitar a chave e confirmar por NFC.
