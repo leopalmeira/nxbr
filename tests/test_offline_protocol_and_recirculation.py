@@ -300,11 +300,14 @@ def test_receipt_is_bound_to_original_merchant_and_cannot_be_reused_elsewhere() 
 
     charge_a = merchant_a.create_charge(3_000, "739154", now=t0 + 5)
     token_a = payer.pay_charge(charge_a, "482917", now=t0 + 6)
+    qr_a = OfflineWallet.encode_payment_qr(token_a)
     assert payer.balance_cents == 7_000
+    assert token_a.receiver_id == merchant_a.wallet_id
+    assert qr_a.startswith("NX2.")
 
-    # O código/QR de A não representa uma cobrança aberta na carteira B.
+    # O QR de A não representa uma cobrança aberta nem pertence à carteira B.
     with pytest.raises(ProtocolError, match="Cobrança inexistente"):
-        merchant_b.accept_payment(token_a, now=t0 + 7)
+        merchant_b.accept_payment(qr_a, now=t0 + 7)
     assert merchant_b.balance_cents == 0
 
     # Alterar o destinatário do Token 2 invalida a assinatura do pagador.
@@ -314,8 +317,9 @@ def test_receipt_is_bound_to_original_merchant_and_cannot_be_reused_elsewhere() 
     assert merchant_a.balance_cents == 0
 
     # A carteira destinatária correta aceita uma vez; replay não gera novo crédito.
-    merchant_a.accept_payment(token_a, now=t0 + 9)
+    merchant_a.accept_payment(qr_a, now=t0 + 9)
     assert merchant_a.balance_cents == 3_000
+    # Reapresentar exatamente o mesmo QR não pode gerar um segundo crédito.
     with pytest.raises(Exception):
-        merchant_a.accept_payment(token_a, now=t0 + 10)
+        merchant_a.accept_payment(qr_a, now=t0 + 10)
     assert merchant_a.balance_cents == 3_000
