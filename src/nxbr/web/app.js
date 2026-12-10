@@ -519,7 +519,7 @@
       return;
     }
 
-    // ===================== 3. COBRAR — QR CODE + CHAVE ALEATÓRIA =====================
+    // ===================== 3. COBRAR — QR CODE ASSINADO =====================
     if (slot.screen === "charge-qr") {
       const { token, qr } = slot.data;
       el.innerHTML = `
