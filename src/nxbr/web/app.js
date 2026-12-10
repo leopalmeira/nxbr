@@ -785,7 +785,7 @@
           <span class="screen-title">Comprovante</span>
         </div>
         <div class="qr-card">
-          <div class="verified-badge">✓ Pagamento Autorizado Offline</div>
+          <div class="verified-badge">✓ Débito concluído · Comprovante assinado</div>
           <div style="font-size:0.86rem;color:#cbd5e1;">Para <strong>${escapeHtml(receiverName)}</strong></div>
           <div class="qr-amount-big">${formatNXBR(token.amount_cents)}</div>
           <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:0.55rem;">Mostre este QR Code ao recebedor para validar offline:</div>
@@ -868,9 +868,9 @@
           const paid = wallet.acceptPayment(rawVal);
           await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
           setScreen(slot, "success", {
-            title: "Pagamento Realizado!",
+            title: "Pagamento Recebido!",
             amount: `+ ${formatNXBR(paid.amount_cents)}`,
-            subtitle: `De: ${paid.sender_cert.holder_name} · Saldo já disponível para usar offline!`
+            subtitle: `De: ${paid.sender_cert.holder_name} · Crédito lançado imediatamente e disponível offline.`
           });
         } catch (err) {
           setScreen(slot, "receive-input", { code: typeof rawVal === "string" ? rawVal : "", error: err.message });
