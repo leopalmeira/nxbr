@@ -1255,3 +1255,49 @@ body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel .nxbr-recover-link{align-self:c
 @media(max-height:720px){.nxbr-input-wrap{height:42px;min-height:42px}body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel .cta-btn{min-height:44px}}
 
 body.nxbr-locked.nxbr-auth-form .nxbr-splash-center{display:none!important}
+
+/* NXBR authentication layout v12 — compact card, no oversized number/step badges */
+body.nxbr-locked .main-wrap{min-height:100svh;height:auto;max-height:none;padding:22px 16px 34px;overflow-y:auto;overflow-x:hidden;align-items:flex-start}
+body.nxbr-locked #view-app,body.nxbr-locked #phones-stage{width:100%;min-height:0;height:auto;max-height:none;overflow:visible;align-items:flex-start;justify-content:center}
+body.nxbr-locked .nxbr-splash{width:min(100%,440px);height:auto;min-height:0;max-height:none;margin:0 auto;padding:28px 24px 24px;border:1px solid #292929;border-radius:24px;background:radial-gradient(ellipse at 50% 0%,#1c1c1c 0,#090909 54%,#050505 100%);box-shadow:0 24px 70px #0009;overflow:hidden;gap:0}
+body.nxbr-locked .nxbr-splash-center{display:flex;flex-direction:column;align-items:center;gap:7px;padding:0 0 19px}
+body.nxbr-locked .nxbr-metal-mark{width:54px;height:54px;margin:0 auto 3px}
+body.nxbr-locked .nxbr-splash h1{font-size:32px;line-height:1;margin:0}
+body.nxbr-locked .nxbr-splash-subtitle{margin:3px 0 0;font-size:13px;color:#c8c8c8}
+body.nxbr-locked .nxbr-splash-claim{margin:0;font-size:10px;color:#999}
+body.nxbr-locked .nxbr-splash-motto{margin:8px 0 0;font-size:13px;line-height:1.45;color:#ddd;text-align:center}
+body.nxbr-locked .nxbr-auth-card{width:100%;max-width:100%;margin:0;padding:0;border:0;background:transparent}
+body.nxbr-locked .nxbr-entry-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+body.nxbr-locked .nxbr-entry-actions .nxbr-auth-tab{min-height:50px;border-radius:13px;font-size:14px;letter-spacing:0}
+body.nxbr-locked .nxbr-entry-actions .nxbr-connect-button{background:#f1f1f1;color:#080808;border-color:#f1f1f1}
+body.nxbr-locked .nxbr-entry-actions .nxbr-register-button{background:#111;color:#f5f5f5;border-color:#666}
+body.nxbr-locked .nxbr-auth-panel{width:100%;max-width:100%;margin:0;display:flex;flex-direction:column;gap:10px}
+body.nxbr-locked .nxbr-auth-panel[hidden]{display:none!important}
+body.nxbr-locked .nxbr-auth-panel h2{text-align:center;margin:4px 0 0;font-size:23px;color:#f5f5f5}
+body.nxbr-locked .nxbr-auth-brand{margin:0 auto 2px;font-size:19px}
+body.nxbr-locked .nxbr-auth-mark{width:38px;height:38px;font-size:27px}
+body.nxbr-locked .nxbr-auth-intro{margin:0 0 5px;font-size:12px;color:#aaa;text-align:center}
+body.nxbr-locked .nxbr-back-link{align-self:flex-start;padding:2px 0;color:#bbb;font-size:12px}
+body.nxbr-locked .nxbr-input-wrap{display:flex;align-items:center;gap:11px;width:100%;height:52px;min-height:52px;margin:0!important;padding:0 15px;border:1px solid #393939;border-radius:13px;background:linear-gradient(145deg,#171717,#0c0c0c);color:#aaa}
+body.nxbr-locked .nxbr-input-wrap span{flex:0 0 18px;color:#d2d2d2;font-size:16px;text-align:center}
+body.nxbr-locked .nxbr-input-wrap input{width:100%;min-width:0;height:100%;border:0!important;outline:0!important;background:transparent!important;color:#f5f5f5!important;font:500 14px 'DM Sans',Arial,sans-serif;box-shadow:none!important}
+body.nxbr-locked .nxbr-input-wrap input::placeholder{color:#858585}
+body.nxbr-locked .nxbr-auth-panel .cta-btn{width:100%;min-height:52px;height:auto;margin:5px 0 0;border:0;border-radius:13px;background:linear-gradient(180deg,#fff,#d0d0d0);color:#080808;font-size:15px;font-weight:800}
+body.nxbr-locked .nxbr-auth-note,body.nxbr-locked .nxbr-empty{margin:3px 0 0;color:#999;font-size:11px;line-height:1.5;text-align:center}
+body.nxbr-locked .nxbr-recover-link{align-self:center;margin:2px auto 0;padding:4px;color:#c4c4c4;font-size:11px}
+body.nxbr-locked.nxbr-auth-form .main-wrap{min-height:100svh;height:auto;max-height:none;overflow-y:auto;padding-top:max(14px,env(safe-area-inset-top));padding-bottom:max(22px,env(safe-area-inset-bottom))}
+body.nxbr-locked.nxbr-auth-form .nxbr-splash{padding:22px 20px}
+body.nxbr-locked.nxbr-auth-form .nxbr-splash-center{display:none!important}
+body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel{gap:11px}
+@media(max-width:520px){
+ body.nxbr-locked .main-wrap{padding:12px 12px calc(20px + env(safe-area-inset-bottom))}
+ body.nxbr-locked .nxbr-splash{width:100%;max-width:420px;padding:23px 18px 20px;border-radius:21px}
+ body.nxbr-locked.nxbr-auth-form .nxbr-splash{padding:20px 17px}
+ body.nxbr-locked .nxbr-input-wrap{height:50px;min-height:50px}
+}
+@media(max-height:700px) and (max-width:520px){
+ body.nxbr-locked .main-wrap{padding-top:8px}
+ body.nxbr-locked .nxbr-splash{padding-top:15px;padding-bottom:15px}
+ body.nxbr-locked .nxbr-splash-center{padding-bottom:12px}
+ body.nxbr-locked .nxbr-input-wrap{height:45px;min-height:45px}
+}
