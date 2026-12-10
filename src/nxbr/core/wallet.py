@@ -291,7 +291,7 @@ class OfflineWallet:
         *,
         now: int | None = None,
     ) -> PaymentToken:
-        """Autoriza com PIN de 6 dígitos, debita saldo local e gera Token 2 assinado."""
+        """REGRA IMUTÁVEL: PIN válido + saldo suficiente => débito local imediato e Token 2 assinado.\n\n        A operação não chama servidor. O Token 2 é a prova criptográfica que o\n        recebedor valida para creditar seu saldo local antes de qualquer sincronização.\n        """
         ts = self._assert_device_integrity(now)
         charge = (
             self.decode_charge_qr(charge_or_qr)
@@ -407,7 +407,7 @@ class OfflineWallet:
     def accept_payment(
         self, payment_or_qr: PaymentToken | str, *, now: int | None = None
     ) -> PaymentToken:
-        """Valida matematicamente o Token 2 offline e credita o saldo imediatamente."""
+        """REGRA IMUTÁVEL: valida Token 2 offline e credita o recebedor imediatamente.\n\n        A sincronização posterior é conciliação/auditoria; nunca é pré-condição\n        para este crédito local após a validação criptográfica bem-sucedida.\n        """
         ts = self._assert_device_integrity(now)
         payment = (
             self.decode_payment_qr(payment_or_qr)
