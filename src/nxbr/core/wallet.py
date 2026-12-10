@@ -424,6 +424,14 @@ class OfflineWallet:
         if expected_charge is None:
             raise ProtocolError("Cobrança inexistente ou não emitida por este estabelecimento.")
 
+        # Defesa em profundidade: o destinatário é fixado pela cobrança assinada.
+        # Nunca aceitar um Token 2 destinado a outra carteira, mesmo que alguém
+        # tente reaproveitar charge_id/código curto em uma cobrança diferente.
+        if payment.receiver_id != self.wallet_id:
+            raise ProtocolError("Comprovante destinado a outra carteira; crédito bloqueado.")
+        if expected_charge.receiver_id != self.wallet_id:
+            raise ProtocolError("A cobrança aberta não pertence a esta carteira recebedora.")
+
         sender_seqs = self.seen_sender_seqs.setdefault(payment.sender_id, set())
         if payment.seq_counter in sender_seqs:
             raise DoubleSpendError(
