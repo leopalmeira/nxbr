@@ -246,3 +246,44 @@ def test_insufficient_funds_never_increments_seq_counter() -> None:
         cliente.pay_charge(chg, "482917", now=t0 + 6)
     assert cliente.seq_counter == 0
     assert cliente.balance_cents == 1_000
+
+
+def test_immutable_offline_settlement_occurs_before_any_server_sync() -> None:
+    """Contrato imutável: PIN debita pagador; Token 2 válido credita cobrador offline."""
+    server = NxBrServerService()
+    t0 = int(time.time())
+    payer, _ = make_wallet(
+        server, holder_name="Pagador", doc="77777777777", role="CLIENT", pin="482917", now=t0
+    )
+    merchant, _ = make_wallet(
+        server, holder_name="Cobrador", doc="88888888000188", role="MERCHANT", pin="739154", now=t0
+    )
+    load_pix(server, payer, 12_500, now=t0)
+
+    charge = merchant.create_charge(4_250, "739154", now=t0 + 5)
+    preview = payer.inspect_charge(charge, now=t0 + 6)
+    assert preview["receiver_name"] == "Cobrador"
+    assert preview["amount_cents"] == 4_250
+    assert preview["sufficient_funds"] is True
+
+    # A senha correta executa o débito local e emite o comprovante assinado.
+    proof = payer.pay_charge(charge, "482917", now=t0 + 7)
+    assert payer.balance_cents == 8_250
+    assert proof.sender_id == payer.wallet_id
+    assert proof.receiver_id == merchant.wallet_id
+    assert proof.amount_cents == 4_250
+    assert proof.short_code
+    assert proof.tx_id in payer.pending_sync_tokens
+
+    # O QR contém o pacote assinado completo; o código curto é apenas identificador.
+    qr = OfflineWallet.encode_payment_qr(proof)
+    decoded = OfflineWallet.decode_payment_qr(qr)
+    assert decoded == proof
+
+    # O cobrador valida localmente e credita sem sincronizar nenhum dos aparelhos.
+    merchant.accept_payment(qr, now=t0 + 8)
+    assert merchant.balance_cents == 4_250
+    assert proof.tx_id in merchant.pending_sync_tokens
+    assert payer.balance_cents + merchant.balance_cents == 12_500
+    assert payer.verify_local_chain_integrity()
+    assert merchant.verify_local_chain_integrity()
