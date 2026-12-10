@@ -24,7 +24,7 @@ A chave curta de oito caracteres é um identificador conveniente, não uma assin
 
 O NFC telefone-a-telefone depende do suporte de hardware e firmware do fabricante. O wrapper requer Android 8.0+ e HCE/ISO-DEP no aparelho que apresenta o pacote; os dois aparelhos precisam suportar NFC adequado. O NFC exige uma aproximação para receber a cobrança e outra para transmitir o comprovante.
 
-## Testar no Render
+## Site público e carteira PWA\n\nA página institucional fica na raiz (`/`) e apresenta a proposta NXBR. A carteira web/PWA é acessada em `/carteira`. O manifesto instala diretamente a carteira. O site informa que o projeto está em desenvolvimento, que a referência 1 NXBR = R$ 1,00 não é promessa de resgate e que a integração Pix real ainda não está disponível.\n\n## Testar no Render
 
 O serviço hospedado não oferece modo de demonstração, créditos fictícios ou confirmação Pix simulada. A integração com um provedor Pix real ainda não foi concluída; por isso, entrada e saída por Pix permanecem indisponíveis.
 
