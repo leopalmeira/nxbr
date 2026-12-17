@@ -1014,7 +1014,7 @@
     }
   }
 
-  document.getElementById("atk-tamper-t1").addEventListener("click", async () => {
+  document.getElementById("atk-tamper-t1")?.addEventListener("click", async () => {
     try {
       ensureReady();
       const t1 = await state.wallets.loja.wallet.createCharge(5000);
@@ -1031,7 +1031,7 @@
     }
   });
 
-  document.getElementById("atk-replay-t2").addEventListener("click", async () => {
+  document.getElementById("atk-replay-t2")?.addEventListener("click", async () => {
     try {
       ensureReady();
       const { wallet: loja } = state.wallets.loja;
@@ -1051,7 +1051,7 @@
     }
   });
 
-  document.getElementById("atk-double-spend").addEventListener("click", async () => {
+  document.getElementById("atk-double-spend")?.addEventListener("click", async () => {
     try {
       ensureReady();
       if (state.airplaneMode) throw new Error("Desative o Modo Avião para o servidor emitir a FraudProof.");
@@ -1096,7 +1096,7 @@
     }
   });
 
-  document.getElementById("atk-pin-brute").addEventListener("click", async () => {
+  document.getElementById("atk-pin-brute")?.addEventListener("click", async () => {
     try {
       ensureReady();
       const victim = state.wallets.joao.wallet.cloneSnapshotForAttack();
@@ -1112,7 +1112,7 @@
     }
   });
 
-  document.getElementById("atk-theft").addEventListener("click", async () => {
+  document.getElementById("atk-theft")?.addEventListener("click", async () => {
     try {
       ensureReady();
       if (state.airplaneMode) throw new Error("Desative o Modo Avião para acionar a CRL no servidor.");
@@ -1160,7 +1160,7 @@
     }
   });
 
-  document.getElementById("atk-rollback").addEventListener("click", async () => {
+  document.getElementById("atk-rollback")?.addEventListener("click", async () => {
     try {
       ensureReady();
       const { wallet: joao, demoPin: joaoPin } = state.wallets.joao;
