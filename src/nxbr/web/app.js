@@ -395,6 +395,7 @@
         </div>
 
         <div class="secondary-row">
+          <button class="mini-btn" type="button" data-act="go-pix-load">Adicionar saldo / Resgatar código</button>
           <button class="mini-btn" type="button" data-act="go-history">Histórico</button>
           <button class="mini-btn" type="button" data-act="go-settings">Configurações</button>
           <button class="mini-btn" type="button" data-act="go-sync" ${state.airplaneMode ? "disabled" : ""}>Sincronizar (${pendingCount})</button>
