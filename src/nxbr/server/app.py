@@ -201,14 +201,12 @@ def create_app(
         return res
 
     @app.post("/api/v1/pix/withdraw")
-    def withdraw_pix(req: WithdrawPixRequest) -> dict[str, Any]:
-        return service.withdraw_pix(
-            wallet_id=req.wallet_id,
-            pix_key=req.pix_key,
-            amount_cents=req.amount_cents,
-            request_nonce=req.request_nonce,
-            timestamp=req.timestamp,
-            signature_hex=req.signature_hex,
+    def withdraw_pix(_req: WithdrawPixRequest) -> dict[str, Any]:
+        # Never debit the custodial ledger or report SETTLED without a real PSP
+        # adapter confirming the Pix transfer. No provider adapter is configured.
+        raise HTTPException(
+            status_code=503,
+            detail="Saque Pix indisponível: o provedor de pagamentos ainda não foi integrado. Seu saldo não foi alterado.",
         )
 
     @app.post("/api/v1/security/report-theft")
