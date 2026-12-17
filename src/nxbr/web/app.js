@@ -145,15 +145,15 @@
             <button type="button" class="nxbr-back-link" data-auth-tab="home">← Voltar</button>
             <div class="nxbr-auth-brand"><span class="nxbr-auth-mark">N</span><strong>NXBR</strong></div>
             <h2>Entrar</h2>
-            <p class="nxbr-auth-intro">Acesse sua carteira NXBR.</p>
-            ${saved.length ? '<label class="nxbr-input-wrap"><span>✉</span><input id="nxbr-login-email" type="email" autocomplete="email" placeholder="E-mail" aria-label="E-mail" required></label><label class="nxbr-input-wrap"><span>♙</span><input id="nxbr-unlock-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Senha de 6 dígitos" aria-label="Senha"></label><button id="nxbr-unlock" class="cta-btn" type="button">Entrar</button><button id="nxbr-biometric" class="cta-secondary" type="button" hidden>◉ Entrar com Biometria</button>' : '<p class="nxbr-empty">Ainda não existe uma carteira salva neste aparelho.</p><button type="button" class="cta-btn" data-auth-tab="register">Criar minha carteira</button>'}
-            <button type="button" class="nxbr-recover-link" data-auth-tab="recover">Esqueci minha senha / Recuperar carteira</button>
-            <button type="button" class="nxbr-recover-link" data-auth-tab="recover">Recuperar carteira em outro aparelho</button>
+            <p class="nxbr-auth-intro">Entre com seu e-mail e sua senha.</p>
+            ${saved.length ? '<label class="nxbr-input-wrap"><span>✉</span><input id="nxbr-login-email" type="email" autocomplete="email" placeholder="E-mail" aria-label="E-mail" required></label><label class="nxbr-input-wrap"><span>♙</span><input id="nxbr-unlock-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Senha de 6 dígitos" aria-label="Senha" required></label><button id="nxbr-unlock" class="cta-btn" type="button">Conectar</button>' : '<p class="nxbr-empty">Nenhuma carteira encontrada neste aparelho. Cadastre uma nova carteira ou recupere uma existente.</p><button type="button" class="cta-btn" data-auth-tab="register">Cadastrar carteira</button>'}
+            <button type="button" class="nxbr-recover-link" data-auth-tab="recover">Recuperar carteira</button>`;
           </div>
           <div id="nxbr-register-panel" class="nxbr-auth-panel" hidden>
             <button type="button" class="nxbr-back-link" data-auth-tab="home">← Voltar</button>
             <div class="nxbr-auth-brand"><span class="nxbr-auth-mark">N</span><strong>NXBR</strong></div>
-            <p class="nxbr-auth-intro">Crie sua conta de forma simples e segura.</p>
+            <h2>Criar carteira</h2>
+            <p class="nxbr-auth-intro">Preencha seus dados para começar.</p>
             <label class="nxbr-input-wrap"><span>♙</span><input id="nxbr-name" autocomplete="name" placeholder="Nome completo" aria-label="Nome completo"></label>
             <label class="nxbr-input-wrap"><span>◉</span><input id="nxbr-whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="WhatsApp" aria-label="WhatsApp"></label>
             <label class="nxbr-input-wrap"><span>✉</span><input id="nxbr-email" type="email" autocomplete="email" placeholder="E-mail" aria-label="E-mail"></label>
@@ -185,10 +185,8 @@
       document.body.classList.toggle("nxbr-auth-form", tab === "login" || tab === "register");
       document.getElementById("nxbr-recover-panel").hidden = tab !== "recover";
     }));
-    // Direct entry: new devices start at registration; existing local wallets go to login.
-    const initialAuthTab = saved.length ? "login" : "register";
-    const initialAuthButton = document.querySelector('[data-auth-tab="' + initialAuthTab + '"]');
-    if (initialAuthButton) initialAuthButton.click();
+    // A primeira tela sempre apresenta as duas opções: Conectar ou Cadastrar.
+    // Nenhum formulário é aberto automaticamente.
     const unlock = document.getElementById("nxbr-unlock");
     if (unlock) unlock.onclick = async () => {
       unlock.disabled = true;
