@@ -374,11 +374,15 @@ Portanto, o projeto não deve prometer prevenção absoluta de duplicidade entre
 
 ### Estado da implementação
 
-**Status: especificação aprovada; implementação pendente.**
+**Status: implementado na branch de entrega; publicação em produção condicionada à aprovação dos testes e deploy.**
 
-O núcleo web já possui verificação de assinatura de voucher e rotina de aplicação local (`BrowserOfflineWallet.applyLoadVoucher`). Ainda é necessário concluir e testar o formato de código transportável, a emissão autorizada vinculada à carteira, a interface minimalista de campo único e botão, a persistência após resgate e os testes de repetição, assinatura inválida e carteira incompatível.
+- A tela usa um único campo de código e o botão **VALIDAR CÓDIGO**.
+- O código promocional inicial é convertido online, uma única vez, em um voucher compacto com prefixo `NXBR1.`, assinado pela CA e vinculado à carteira.
+- O voucher pode ser guardado e validado depois sem internet. O aplicativo decodifica o conteúdo localmente e chama `BrowserOfflineWallet.applyLoadVoucher`, que verifica assinatura, carteira de destino e repetição.
+- O estado da carteira é salvo no cofre local após o crédito.
+- Se a resposta da emissão se perder, repetir a solicitação na mesma carteira devolve o voucher já emitido, sem gerar uma nova carga. Outra carteira não pode reutilizar o código promocional consumido.
 
-**Importante:** o código legado de resgate que depende de uma chamada ao servidor não é o voucher offline descrito nesta seção. Até que a implementação seja concluída e publicada, não considerar o resgate offline disponível nem tratar um código simples como crédito válido.
+**Limites:** a emissão/conversão do código promocional inicial ainda exige internet. A validação do voucher `NXBR1.` é offline. O vínculo à carteira e o controle local de `load_id` impedem uso em outra carteira e reaplicação no mesmo estado local; não garantem prevenção absoluta contra clonagem/restauração de cópias independentes de uma carteira totalmente desconectada.
 
 ---
 ## ⌘ Instalação e execução
