@@ -857,7 +857,8 @@
         const token = wallet.pendingSyncTokens?.[b.dataset.retryPayment];
         if (!token) return;
         const qr = Crypto.encodeQrPacket("NX2", token);
-        setScreen(slot, "pay-receipt", { token, qr, receiverName: token.receiver_id });
+        const entry = wallet.ledger.find(row => row.id === b.dataset.retryPayment);
+        setScreen(slot, "pay-receipt", { token, qr, receiverName: entry?.counterparty || "cobrador" });
       });
       el.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
         if (b.dataset.nav === "home") setScreen(slot, "home");
