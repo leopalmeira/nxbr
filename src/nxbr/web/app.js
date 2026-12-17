@@ -447,17 +447,17 @@
         else if (b.dataset.nav === "wallet") setScreen(slot, "home");
         else setScreen(slot, "home");
       });
-      el.querySelector('[data-act="toggle-eye"]').onclick = () => {
+      el.querySelector('[data-act="toggle-eye"]')?.onclick = () => {
         slot.hideBalance = !slot.hideBalance;
         renderStage();
       };
-      el.querySelector('[data-act="go-charge"]').onclick = () => setScreen(slot, "charge-amount", { amount: "" });
-      el.querySelector('[data-act="go-pay"]').onclick = () => setScreen(slot, "pay-input", { code: "" });
-      el.querySelector('[data-act="go-history"]').onclick = () => setScreen(slot, "history");
-      el.querySelector('[data-act="go-settings"]').onclick = () => setScreen(slot, "settings");
-      el.querySelector('[data-act="go-receive"]').onclick = () => setScreen(slot, "receive-input", { code: "" });
-      el.querySelector('[data-act="go-pix-load"]').onclick = () => setScreen(slot, "pix-load", { amount: "100,00" });
-      el.querySelector('[data-act="go-sync"]').onclick = () => setScreen(slot, "pin", { action: "sync", pin: "" });
+      el.querySelector('[data-act="go-charge"]')?.onclick = () => setScreen(slot, "charge-amount", { amount: "" });
+      el.querySelector('[data-act="go-pay"]')?.onclick = () => setScreen(slot, "pay-input", { code: "" });
+      el.querySelector('[data-act="go-history"]')?.onclick = () => setScreen(slot, "history");
+      el.querySelector('[data-act="go-settings"]')?.onclick = () => setScreen(slot, "settings");
+      el.querySelector('[data-act="go-receive"]')?.onclick = () => setScreen(slot, "receive-input", { code: "" });
+      el.querySelector('[data-act="go-pix-load"]')?.onclick = () => setScreen(slot, "pix-load", { amount: "100,00" });
+      el.querySelector('[data-act="go-sync"]')?.onclick = () => setScreen(slot, "pin", { action: "sync", pin: "" });
       const wBtn = el.querySelector('[data-act="go-withdraw"]');
       if (wBtn) wBtn.onclick = () => setScreen(slot, "pix-withdraw", { amount: "50,00", pixKey: "meu-pix@banco.br" });
       return;
@@ -491,9 +491,9 @@
       inp.focus();
       inp.addEventListener("input", () => { slot.data.amount = inp.value; });
 
-      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="back"]')?.onclick = () => setScreen(slot, "home");
       el.querySelectorAll(".value-chip").forEach((chip) => {
-        chip.onclick = () => {
+        chip?.onclick = () => {
           inp.value = chip.dataset.val;
           inp.focus();
         };
@@ -512,7 +512,7 @@
         }
       };
 
-      el.querySelector('[data-act="submit-charge"]').onclick = generate;
+      el.querySelector('[data-act="submit-charge"]')?.onclick = generate;
       inp.addEventListener("keydown", (e) => {
         if (e.key === "Enter") generate();
       });
@@ -538,12 +538,12 @@
         <button class="cta-secondary" type="button" data-act="new-charge">Gerar outra cobrança</button>
       `;
 
-      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
-      el.querySelector('[data-act="new-charge"]').onclick = () => setScreen(slot, "charge-amount", { amount: "" });
-      el.querySelector('[data-act="go-receive"]').onclick = () => setScreen(slot, "receive-input", { code: "" });
+      el.querySelector('[data-act="back"]')?.onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="new-charge"]')?.onclick = () => setScreen(slot, "charge-amount", { amount: "" });
+      el.querySelector('[data-act="go-receive"]')?.onclick = () => setScreen(slot, "receive-input", { code: "" });
       const publishChargeNfc = el.querySelector('[data-act="publish-charge-nfc"]');
       if (publishChargeNfc) {
-        publishChargeNfc.onclick = () => {
+        publishChargeNfc?.onclick = () => {
           try { publishNfcToken("CHARGE", token); publishChargeNfc.textContent = "Cobrança disponível — aproxime o celular pagador"; }
           catch (err) { alert(err.message); }
         };
@@ -583,7 +583,7 @@
 
       `;
 
-      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="back"]')?.onclick = () => setScreen(slot, "home");
 
       const proceedWithInput = (rawVal) => {
         try {
@@ -604,10 +604,10 @@
 
       const nearbyBtn = el.querySelector('[data-act="scan-nearby"]');
       if (nearbyBtn) {
-        nearbyBtn.onclick = () => proceedWithInput(state.latestChargeOnScreen.qr);
+        nearbyBtn?.onclick = () => proceedWithInput(state.latestChargeOnScreen.qr);
       }
 
-      el.querySelector('[data-act="start-scan"]').onclick = () =>
+      el.querySelector('[data-act="start-scan"]')?.onclick = () =>
         startQrScanner(slot, el.querySelector(`#cam-video-${slot.id}`), el.querySelector(`#cam-msg-${slot.id}`), proceedWithInput);
       return;
     }
@@ -641,11 +641,11 @@
         <button class="cta-secondary" type="button" data-act="cancel">Cancelar</button>
       `;
 
-      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "pay-input", { code: "" });
-      el.querySelector('[data-act="cancel"]').onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="back"]')?.onclick = () => setScreen(slot, "pay-input", { code: "" });
+      el.querySelector('[data-act="cancel"]')?.onclick = () => setScreen(slot, "home");
       const pinBtn = el.querySelector('[data-act="go-pin"]');
       if (pinBtn) {
-        pinBtn.onclick = () => setScreen(slot, "pin", { action: "pay", charge, pin: "" });
+        pinBtn?.onclick = () => setScreen(slot, "pin", { action: "pay", charge, pin: "" });
       }
       return;
     }
@@ -682,7 +682,7 @@
         </div>
       `;
 
-      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="back"]')?.onclick = () => setScreen(slot, "home");
 
       const handleDigit = async (digit) => {
         let next = pinVal;
@@ -760,8 +760,8 @@
         <button class="cta-btn" type="button" data-act="done">Concluir</button>
       `;
 
-      el.querySelector('[data-act="home"]').onclick = () => setScreen(slot, "home");
-      el.querySelector('[data-act="done"]').onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="home"]')?.onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="done"]')?.onclick = () => setScreen(slot, "home");
       const publishPaymentNfc = el.querySelector('[data-act="publish-payment-nfc"]');
       if (publishPaymentNfc) publishPaymentNfc.onclick = () => {
         try {
@@ -806,7 +806,7 @@
 
       `;
 
-      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="back"]')?.onclick = () => setScreen(slot, "home");
 
       const acceptInput = async (rawVal) => {
         try {
@@ -830,8 +830,8 @@
         catch (err) { setScreen(slot, "receive-input", { error: err.message }); }
       };
       const nearbyBtn = el.querySelector('[data-act="scan-nearby"]');
-      if (nearbyBtn) nearbyBtn.onclick = () => acceptInput(state.latestPaymentOnScreen.qr);
-      el.querySelector('[data-act="start-scan"]').onclick = () =>
+      if (nearbyBtn) nearbyBtn?.onclick = () => acceptInput(state.latestPaymentOnScreen.qr);
+      el.querySelector('[data-act="start-scan"]')?.onclick = () =>
         startQrScanner(slot, el.querySelector(`#cam-video-${slot.id}`), el.querySelector(`#cam-msg-${slot.id}`), acceptInput);
       return;
     }
@@ -852,7 +852,7 @@
         <div class="nxbr-bottom-nav">
           <button type="button" data-nav="home"><span>⌂</span>Início</button><button class="active" type="button" data-nav="history"><span>⇄</span>Transações</button><button type="button" data-nav="wallet"><span>▣</span>Carteira</button><button type="button" data-nav="settings"><span>☷</span>Mais</button>
         </div>`;
-      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="back"]')?.onclick = () => setScreen(slot, "home");
       el.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
         if (b.dataset.nav === "home") setScreen(slot, "home");
         else if (b.dataset.nav === "settings") setScreen(slot, "settings");
@@ -875,8 +875,8 @@
         </div>
         <button class="settings-logout" type="button" data-act="lock">Sair da carteira</button>
         <div class="nxbr-bottom-nav"><button type="button" data-nav="home"><span>⌂</span>Início</button><button type="button" data-nav="history"><span>⇄</span>Transações</button><button type="button" data-nav="wallet"><span>▣</span>Carteira</button><button class="active" type="button" data-nav="settings"><span>☷</span>Mais</button></div>`;
-      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
-      el.querySelector('[data-act="lock"]').onclick = () => lockWalletSession();
+      el.querySelector('[data-act="back"]')?.onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="lock"]')?.onclick = () => lockWalletSession();
       el.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
         if (b.dataset.nav === "home") setScreen(slot, "home");
         else if (b.dataset.nav === "history") setScreen(slot, "history");
@@ -905,9 +905,9 @@
           <button class="cta-btn" type="button" data-act="redeem-offline-voucher">Validar voucher e adicionar saldo</button>
           <button class="mini-btn" style="width:100%;margin-top:.8rem;" type="button" data-act="continue-empty">Continuar sem saldo</button>
         </div>`;
-      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
-      el.querySelector('[data-act="continue-empty"]').onclick = () => setScreen(slot, "home");
-      el.querySelector('[data-act="redeem-offline-voucher"]').onclick = async () => {
+      el.querySelector('[data-act="back"]')?.onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="continue-empty"]')?.onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="redeem-offline-voucher"]')?.onclick = async () => {
         try {
           if (!wallet.__nxbrStorageKey) throw new Error("Cofre local não desbloqueado.");
           const raw = el.querySelector("#load-voucher-" + slot.id).value.trim();
@@ -941,8 +941,8 @@
           <button class="cta-btn" type="button" data-act="go-wdw-pin">Continuar (Digitar PIN)</button>
         </div>
       `;
-      el.querySelector('[data-act="back"]').onclick = () => setScreen(slot, "home");
-      el.querySelector('[data-act="go-wdw-pin"]').onclick = () => {
+      el.querySelector('[data-act="back"]')?.onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="go-wdw-pin"]')?.onclick = () => {
         try {
           const pixKey = el.querySelector(`#wdw-key-${slot.id}`).value.trim();
           const cents = parseReaisToCents(el.querySelector(`#wdw-val-${slot.id}`).value);
@@ -966,7 +966,7 @@
           <button class="cta-btn" type="button" data-act="done">Voltar ao Início</button>
         </div>
       `;
-      el.querySelector('[data-act="done"]').onclick = () => setScreen(slot, "home");
+      el.querySelector('[data-act="done"]')?.onclick = () => setScreen(slot, "home");
     }
   }
 
