@@ -896,70 +896,38 @@
       return;
     }
 
-    // ===================== 9. DEPOSITAR PIX (ONLINE) =====================
+    // ===================== 9. INSERIR CRÉDITO OFFLINE =====================
     if (slot.screen === "pix-load") {
       el.innerHTML = `
-        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Adicionar saldo</span></div>
+        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button></div>
         ${errHtml}
-        <div class="amount-stage">
-          <div class="amount-prompt">Adicione saldo à sua carteira NXBR</div>
-          <div class="currency-box"><span class="currency-prefix">NXBR</span><input id="pix-val-${slot.id}" class="currency-input" type="text" inputmode="decimal" value="${escapeHtml(slot.data.amount || "50,00")}" /></div>
-          <div class="nxbr-pix-status">A carteira já está pronta para receber saldo. O crédito só será liberado depois que um provedor Pix real confirmar o pagamento e emitir a confirmação assinada.</div>
-          <div class="nxbr-pix-status">A integração com o provedor Pix ainda não foi configurada neste ambiente. Nenhum valor será creditado por simulação.</div>
-          <button class="cta-btn" type="button" disabled title="Aguardando integração do provedor Pix">Adicionar saldo via Pix — indisponível</button>
-          <div class="nxbr-pix-status">Digite o código de crédito ou um código NXBR1 já emitido. Códigos NXBR1 são verificados e aplicados nesta carteira sem internet.</div>
-          <input id="credit-code-${slot.id}" class="code-entry-input" type="text" maxlength="4096" value="" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Digite ou cole seu código NXBR" />
+        <div class="amount-stage" style="padding-top:1.5rem;">
+          <input id="credit-code-${slot.id}" class="code-entry-input" type="text" maxlength="4096" value="" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Código de crédito" placeholder="Digite o código" />
           <button class="cta-btn" type="button" data-act="redeem-credit-code">VALIDAR CÓDIGO</button>
-          <div id="credit-code-status-\${slot.id}" class="nxbr-pix-status" aria-live="polite">A validação de códigos NXBR1 funciona offline. O código promocional inicial precisa ser convertido em voucher uma única vez, com internet.</div>
-          <button class="mini-btn" style="width:100%;margin-top:.8rem;" type="button" data-act="continue-empty">Continuar sem saldo</button>
         </div>`;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
-      (el.querySelector('[data-act="continue-empty"]') || {}).onclick = () => setScreen(slot, "home");
-      (el.querySelector('[data-act="redeem-credit-code"]') || {}).onclick = async () => {
+      (el.querySelector('[data-act="redeem-credit-code]') || {}).onclick = async () => {
         const button = el.querySelector('[data-act="redeem-credit-code"]');
         const input = el.querySelector("#credit-code-" + slot.id);
-        const status = el.querySelector("#credit-code-status-" + slot.id);
-        const code = input.value.trim();
+        const code = (input?.value || "").trim();
         try {
           if (!wallet.__nxbrStorageKey) throw new Error("Cofre local não desbloqueado.");
-          if (!code) throw new Error("Digite o código de crédito.");
+          if (!code) throw new Error("Digite o código.");
+          if (!code.startsWith("NXBR1.")) throw new Error("Código de crédito offline inválido.");
           button.disabled = true;
           button.textContent = "VALIDANDO...";
-          if (code.startsWith("NXBR1.")) {
-            const encoded = code.slice(6).replace(/-/g, "+").replace(/_/g, "/");
-            const padded = encoded + "=".repeat((4 - encoded.length % 4) % 4);
-            const bytes = Uint8Array.from(atob(padded), ch => ch.charCodeAt(0));
-            const voucher = JSON.parse(new TextDecoder().decode(bytes));
-            wallet.applyLoadVoucher(voucher);
-            await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
-            setScreen(slot, "success", {
-              title: "Crédito validado offline!",
-              amount: formatNXBR(voucher.amount_cents),
-              subtitle: "Assinatura da NXBR verificada neste aparelho. Voucher aplicado uma única vez nesta carteira."
-            });
-            return;
-          }
-          if (!navigator.onLine || state.airplaneMode) {
-            throw new Error("Sem internet: use um código NXBR1 previamente emitido. O código promocional inicial precisa ser convertido em voucher quando estiver online.");
-          }
-          const result = await apiFetch("/api/v1/credits/redeem", {
-            method: "POST",
-            body: JSON.stringify({ wallet_id: wallet.walletId, code })
-          });
-          if (!result.voucher_code || !result.voucher_code.startsWith("NXBR1.")) {
-            throw new Error("O servidor não retornou um voucher offline válido.");
-          }
-          const voucher = result.load_voucher;
-          if (!voucher) throw new Error("O servidor não retornou os dados do voucher assinado.");
+          const encoded = code.slice(6).replace(/-/g, "+").replace(/_/g, "/");
+          const padded = encoded + "=".repeat((4 - encoded.length % 4) % 4);
+          const bytes = Uint8Array.from(atob(padded), ch => ch.charCodeAt(0));
+          const voucher = JSON.parse(new TextDecoder().decode(bytes));
           wallet.applyLoadVoucher(voucher);
           await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
           slot.data.code = "";
           setScreen(slot, "success", {
             title: "Crédito validado!",
             amount: formatNXBR(voucher.amount_cents),
-            subtitle: "Código assinado emitido e aplicado automaticamente. O saldo e o histórico foram salvos nesta carteira."
+            subtitle: "Crédito aplicado e salvo nesta carteira, sem conexão com a internet."
           });
-          return;
         } catch (e) {
           slot.data.code = code;
           slot.data.error = e.message;
