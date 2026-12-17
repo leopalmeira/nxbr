@@ -844,13 +844,21 @@
         <div class="tx-list history-list">
           ${rows.length ? rows.map(item => {
             const incoming = item.amountCents >= 0;
-            return `<div class="tx-item"><div class="tx-direction ${incoming ? "incoming" : "outgoing"}">${incoming ? "↓" : "↑"}</div><div class="tx-description"><div class="tx-title">${escapeHtml(item.counterparty)}</div><div class="tx-meta">${escapeHtml(labelMap[item.type] || item.type)} · ${formatTime(item.ts)}</div></div><div class="tx-val ${incoming ? "val-in" : "val-out"}">${incoming ? "+" : ""}${formatNXBR(item.amountCents)}</div></div>`;
+            const retryToken = item.type === "DEBIT" ? wallet.pendingSyncTokens?.[item.id] : null;
+            const retryButton = retryToken ? `<button class="mini-btn" type="button" data-retry-payment="${escapeHtml(item.id)}">Reapresentar comprovante</button>` : "";
+            return `<div class="tx-item"><div class="tx-direction ${incoming ? "incoming" : "outgoing"}">${incoming ? "↓" : "↑"}</div><div class="tx-description"><div class="tx-title">${escapeHtml(item.counterparty)}</div><div class="tx-meta">${escapeHtml(labelMap[item.type] || item.type)} · ${formatTime(item.ts)}</div>${retryButton}</div><div class="tx-val ${incoming ? "val-in" : "val-out"}">${incoming ? "+" : ""}${formatNXBR(item.amountCents)}</div></div>`;
           }).join("") : '<div class="empty-state">Nenhuma transação registrada ainda.</div>'}
         </div>
         <div class="nxbr-bottom-nav">
           <button type="button" data-nav="home"><span>⌂</span>Início</button><button class="active" type="button" data-nav="history"><span>⇄</span>Transações</button><button type="button" data-nav="wallet"><span>▣</span>Carteira</button><button type="button" data-nav="settings"><span>☷</span>Mais</button>
         </div>`;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
+      el.querySelectorAll("[data-retry-payment]").forEach(b => b.onclick = () => {
+        const token = wallet.pendingSyncTokens?.[b.dataset.retryPayment];
+        if (!token) return;
+        const qr = Crypto.encodeQrPacket("NX2", token);
+        setScreen(slot, "pay-receipt", { token, qr, receiverName: token.receiver_id });
+      });
       el.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
         if (b.dataset.nav === "home") setScreen(slot, "home");
         else if (b.dataset.nav === "settings") setScreen(slot, "settings");
@@ -899,7 +907,7 @@
           <div class="nxbr-pix-status">A integração com o provedor Pix ainda não foi configurada neste ambiente. Nenhum valor será creditado por simulação.</div>
           <button class="cta-btn" type="button" disabled title="Aguardando integração do provedor Pix">Adicionar saldo via Pix — indisponível</button>
           <div class="nxbr-pix-status">Digite o código de crédito ou um código NXBR1 já emitido. Códigos NXBR1 são verificados e aplicados nesta carteira sem internet.</div>
-          <input id="credit-code-\${slot.id}" class="code-entry-input" type="text" maxlength="4096" value="\${escapeHtml(slot.data.code || "")}" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Digite ou cole seu código NXBR" />
+          <input id="credit-code-${slot.id}" class="code-entry-input" type="text" maxlength="4096" value="" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Digite ou cole seu código NXBR" />
           <button class="cta-btn" type="button" data-act="redeem-credit-code">VALIDAR CÓDIGO</button>
           <div id="credit-code-status-\${slot.id}" class="nxbr-pix-status" aria-live="polite">A validação de códigos NXBR1 funciona offline. O código promocional inicial precisa ser convertido em voucher uma única vez, com internet.</div>
           <button class="mini-btn" style="width:100%;margin-top:.8rem;" type="button" data-act="continue-empty">Continuar sem saldo</button>
@@ -940,10 +948,17 @@
           if (!result.voucher_code || !result.voucher_code.startsWith("NXBR1.")) {
             throw new Error("O servidor não retornou um voucher offline válido.");
           }
-          input.value = result.voucher_code;
-          slot.data.code = result.voucher_code;
-          status.textContent = "Voucher assinado emitido. Guarde este código. Toque novamente em VALIDAR CÓDIGO para aplicar o crédito, mesmo sem internet.";
-          button.textContent = "VALIDAR CÓDIGO OFFLINE";
+          const voucher = result.load_voucher;
+          if (!voucher) throw new Error("O servidor não retornou os dados do voucher assinado.");
+          wallet.applyLoadVoucher(voucher);
+          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+          slot.data.code = "";
+          setScreen(slot, "success", {
+            title: "Crédito validado!",
+            amount: formatNXBR(voucher.amount_cents),
+            subtitle: "Código assinado emitido e aplicado automaticamente. O saldo e o histórico foram salvos nesta carteira."
+          });
+          return;
         } catch (e) {
           slot.data.code = code;
           slot.data.error = e.message;
