@@ -456,7 +456,7 @@
       (el.querySelector('[data-act="go-pix-load"]') || {}).onclick = () => setScreen(slot, "pix-load", { amount: "100,00" });
       (el.querySelector('[data-act="go-sync"]') || {}).onclick = () => setScreen(slot, "pin", { action: "sync", pin: "" });
       const wBtn = el.querySelector('[data-act="go-withdraw"]');
-      if (wBtn) wBtn.onclick = () => setScreen(slot, "pix-withdraw", { amount: "50,00", pixKey: "meu-pix@banco.br" });
+      if (wBtn) wBtn.onclick = () => { try { setScreen(slot, "pix-withdraw", { amount: "50,00", pixKey: "" }); } catch (err) { slot.data = { error: "Não foi possível abrir o saque Pix: " + err.message }; renderStage(); } };
       return;
     }
 
@@ -931,11 +931,12 @@
         </div>
         ${errHtml}
         <div class="code-entry-box">
+          <div class="nxbr-pix-status">Saque Pix temporariamente indisponível. O NXBR ainda não possui um provedor Pix conectado para enviar dinheiro de verdade. Nenhum saldo será debitado nesta etapa.</div>
           <div style="font-size:0.8rem;color:#94a3b8;">Chave Pix de destino</div>
-          <input id="wdw-key-${slot.id}" class="code-entry-input" style="font-size:0.95rem;letter-spacing:0;text-transform:none;" type="text" value="${escapeHtml(slot.data.pixKey || "")}" />
+          <input id="wdw-key-${slot.id}" class="code-entry-input" style="font-size:0.95rem;letter-spacing:0;text-transform:none;" type="text" value="${escapeHtml(slot.data.pixKey || "")}" autocomplete="off" />
           <div style="font-size:0.8rem;color:#94a3b8;">Valor em NXBR — equivalência de 1 NXBR = R$ 1,00</div>
-          <input id="wdw-val-${slot.id}" class="code-entry-input" style="font-size:1.3rem;" type="text" value="${escapeHtml(slot.data.amount || "50,00")}" />
-          <button class="cta-btn" type="button" data-act="go-wdw-pin">Continuar (Digitar PIN)</button>
+          <input id="wdw-val-${slot.id}" class="code-entry-input" style="font-size:1.3rem;" type="text" value="${escapeHtml(slot.data.amount || "50,00")}" inputmode="decimal" />
+          <button class="cta-btn" type="button" disabled title="Aguardando integração do provedor Pix">Saque Pix indisponível</button>
         </div>
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
