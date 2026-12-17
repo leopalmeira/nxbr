@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050505">
+  <meta name="description" content="Instale a carteira NXBR no seu celular ou computador.">
+  <title>Baixar NXBR — Carteira Digital</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="stylesheet" href="/static/landing.css?v=20261216-download-v1">
+  <style>
+    .download-wrap{min-height:calc(100vh - 150px);max-width:900px;margin:auto;padding:76px 24px 90px;display:grid;place-items:center}
+    .download-card{width:100%;max-width:620px;padding:clamp(26px,6vw,54px);border:1px solid #333;border-radius:26px;background:linear-gradient(145deg,#151515,#080808);text-align:center;box-shadow:0 25px 80px #0009}
+    .download-mark{width:76px;height:76px;margin:0 auto 24px;border:1px solid #aaa;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#fff,#888);color:#050505;font:800 48px Manrope,sans-serif}
+    .download-card h1{font:800 clamp(34px,7vw,54px)/1.08 Manrope,sans-serif;letter-spacing:-.05em;margin:16px 0}
+    .download-card h1 em{font-style:normal;color:#aaa}
+    .download-card>p{color:#aaa;line-height:1.75;font-size:14px}
+    .install-action{margin:28px auto 12px;width:100%;max-width:360px;border:0;cursor:pointer}
+    .install-action[hidden]{display:none}
+    .install-help{margin:25px auto 0;padding:20px;border:1px solid #292929;border-radius:16px;text-align:left;color:#aaa;font-size:13px;line-height:1.7}
+    .install-help strong{color:#eee}
+    .download-links{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin-top:24px;font-size:12px;color:#ccc}
+    .download-warning{margin:24px auto 0!important;font-size:11px!important;color:#777!important}
+    @media(max-width:600px){.download-wrap{padding:40px 16px 60px}.download-card{border-radius:20px}.install-help{padding:16px}}
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="NXBR início"><span class="brand-mark">N</span><span>NXBR</span></a>
+    <nav aria-label="Navegação principal"><a href="/">Página inicial</a><a class="nav-cta" href="/carteira/">Abrir carteira <span aria-hidden="true">↗</span></a></nav>
+  </header>
+  <main class="download-wrap">
+    <section class="download-card">
+      <div class="download-mark" aria-hidden="true">N</div>
+      <p class="eyebrow">NXBR · CARTEIRA DIGITAL</p>
+      <h1>Leve sua carteira<br><em>com você.</em></h1>
+      <p>Instale a NXBR no seu aparelho para abrir a carteira em uma janela própria, como um aplicativo. A instalação usa o recurso PWA do navegador e não exige baixar um APK separado.</p>
+      <button id="install-app" class="button button-light install-action" type="button" hidden>Instalar NXBR <span aria-hidden="true">↓</span></button>
+      <a id="open-wallet" class="button button-light install-action" href="/carteira/">Abrir carteira para instalar <span aria-hidden="true">↗</span></a>
+      <div class="install-help">
+        <strong>Como instalar no celular</strong><br>
+        <span id="install-instructions">Abra a carteira pelo botão acima. No Android, use o menu do Chrome e escolha “Instalar aplicativo” ou “Adicionar à tela inicial”. No iPhone, use Compartilhar e depois “Adicionar à Tela de Início”.</span>
+      </div>
+      <div class="download-links"><a href="/">Voltar ao site</a><a href="https://github.com/leopalmeira/nxbr">Código-fonte no GitHub</a></div>
+      <p class="download-warning">NXBR é um projeto experimental em desenvolvimento. Não utilize para movimentar dinheiro real. O APK Android independente ainda não está publicado nesta página.</p>
+    </section>
+  </main>
+  <script>
+    let installPrompt = null;
+    const installButton = document.getElementById("install-app");
+    const openLink = document.getElementById("open-wallet");
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      installPrompt = event;
+      installButton.hidden = false;
+      openLink.hidden = true;
+    });
+    installButton.addEventListener("click", async () => {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      await installPrompt.userChoice;
+      installPrompt = null;
+      installButton.hidden = true;
+      openLink.hidden = false;
+    });
+    window.addEventListener("appinstalled", () => {
+      installButton.hidden = true;
+      openLink.textContent = "Abrir NXBR";
+      openLink.href = "/carteira/";
+      openLink.hidden = false;
+    });
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+    }
+  </script>
+</body>
+</html>
