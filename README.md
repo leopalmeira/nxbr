@@ -335,6 +335,52 @@ A página institucional fica na raiz (`/`) e apresenta a proposta NXBR. A cartei
 
 O serviço hospedado não deve oferecer modo de demonstração, créditos fictícios ou confirmação Pix simulada ao público. A integração com um provedor Pix real ainda não foi concluída; por isso, entrada e saída por Pix permanecem indisponíveis neste ambiente. Não confunda um fluxo de teste local com dinheiro ou saldo resgatável.
 
+## ◈ Resgate de crédito NXBR por voucher offline
+
+### Objetivo do fluxo
+
+O resgate de crédito deve ser simples: a tela apresenta **um único campo para inserir o código e um botão “VALIDAR CÓDIGO”**. A validação e a aplicação do crédito acontecem localmente, sem chamada de API e sem necessidade de internet no momento do resgate.
+
+O crédito de referência deste fluxo é de **1.000 NXBR (100.000 centavos)**. A interface não deve pedir chave Pix, valor, nome ou outros dados para validar esse voucher.
+
+### Como o voucher funciona
+
+Um código digitável simples compartilhado não é suficiente para validar um crédito com segurança offline: sem conexão, o aplicativo não consegue consultar o servidor para saber se o código é legítimo, se já foi usado ou se foi revogado. Por isso, o formato previsto é um voucher criptograficamente assinado pela autoridade certificadora (CA) da NXBR.
+
+1. **Emissão com conexão:** um serviço autorizado emite o voucher e o vincula ao identificador (`wallet_id`) da carteira de destino.
+2. **Entrega e armazenamento:** o titular recebe e guarda o código/voucher para resgatá-lo posteriormente.
+3. **Validação offline:** o aplicativo decodifica o voucher e verifica localmente a assinatura da CA, o formato, o valor, o identificador da carteira e o identificador único (`load_id`).
+4. **Aplicação única:** se todas as verificações forem aprovadas, a carteira adiciona o crédito e registra `load_id` como utilizado no armazenamento local.
+5. **Repetição rejeitada:** uma segunda tentativa na mesma carteira é recusada, sem novo crédito.
+
+### Regras de segurança
+
+| Campo/regra | Finalidade |
+|:--|:--|
+| Assinatura da CA | Provar que o voucher foi emitido por autoridade confiável e não foi adulterado |
+| `wallet_id` | Impedir que o voucher seja aplicado em outra carteira |
+| `load_id` | Identificar unicamente a carga e bloquear repetição |
+| `amount_cents` | Fixar o valor autorizado no próprio voucher |
+| Verificação local | Permitir resgate sem internet depois da emissão |
+| Persistência do estado | Manter o histórico de cargas aplicadas após fechar e reabrir o aplicativo |
+
+A chave privada da CA permanece exclusivamente no servidor ou em infraestrutura segura de assinatura. **Ela nunca deve ser incluída no aplicativo, no navegador ou no repositório.** O aplicativo contém somente a chave pública necessária para verificar assinaturas.
+
+### Limite importante do uso offline
+
+O vínculo ao `wallet_id` impede que um voucher destinado a uma carteira seja aceito por outra. O controle local de `load_id` impede reaplicação na mesma carteira. Porém, dois dispositivos totalmente desconectados não compartilham instantaneamente o estado de consumo: a garantia global contra cópias, restaurações ou clonagem de uma mesma carteira exige proteção adicional de chaves/armazenamento e conciliação posterior no servidor.
+
+Portanto, o projeto não deve prometer prevenção absoluta de duplicidade entre cópias independentes de uma carteira enquanto estiver offline.
+
+### Estado da implementação
+
+**Status: especificação aprovada; implementação pendente.**
+
+O núcleo web já possui verificação de assinatura de voucher e rotina de aplicação local (`BrowserOfflineWallet.applyLoadVoucher`). Ainda é necessário concluir e testar o formato de código transportável, a emissão autorizada vinculada à carteira, a interface minimalista de campo único e botão, a persistência após resgate e os testes de repetição, assinatura inválida e carteira incompatível.
+
+**Importante:** o código legado de resgate que depende de uma chamada ao servidor não é o voucher offline descrito nesta seção. Até que a implementação seja concluída e publicada, não considerar o resgate offline disponível nem tratar um código simples como crédito válido.
+
+---
 ## ⌘ Instalação e execução
 
 ### Requisitos
