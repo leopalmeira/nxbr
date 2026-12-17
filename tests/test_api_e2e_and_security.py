@@ -141,61 +141,34 @@ def test_api_full_e2e_register_pix_offline_sync_and_signed_withdraw(tmp_path: Pa
     assert sync_resp.status_code == 200
     assert tok.tx_id in sync_resp.json()["confirmed_tx_ids"]
 
-    # Saque Pix Zero-Trust com assinatura adulterada -> HTTP 401!
-    ts = int(time.time())
-    nonce = generate_nonce_hex(16)
-    signable = {
-        "action": "PIX_WITHDRAW",
-        "wallet_id": loja.wallet_id,
-        "pix_key": "loja@pix.br",
-        "amount_cents": 5_000,
-        "request_nonce": nonce,
-        "timestamp": ts,
-    }
-    valid_sig = loja.vault.sign_with_pin("739154", DOMAIN_API, signable)
-
+    # Saques permanecem bloqueados até a integração de um PSP real.
+    # Tanto a solicitação adulterada quanto a legítima devem falhar sem alterar saldo.
     bad_wdw = client.post(
         "/api/v1/pix/withdraw",
         json={
             "wallet_id": loja.wallet_id,
-            "pix_key": "atacante@pix.br",  # Chave Pix trocada -> assinatura inválida!
+            "pix_key": "atacante@pix.br",
             "amount_cents": 5_000,
-            "request_nonce": nonce,
-            "timestamp": ts,
-            "signature_hex": valid_sig,
+            "request_nonce": generate_nonce_hex(16),
+            "timestamp": int(time.time()),
+            "signature_hex": "0" * 128,
         },
     )
-    assert bad_wdw.status_code == 401
+    assert bad_wdw.status_code == 503
 
-    # Saque Pix legítimo -> HTTP 200!
     ok_wdw = client.post(
         "/api/v1/pix/withdraw",
         json={
             "wallet_id": loja.wallet_id,
             "pix_key": "loja@pix.br",
             "amount_cents": 5_000,
-            "request_nonce": nonce,
-            "timestamp": ts,
-            "signature_hex": valid_sig,
+            "request_nonce": generate_nonce_hex(16),
+            "timestamp": int(time.time()),
+            "signature_hex": "0" * 128,
         },
     )
-    assert ok_wdw.status_code == 200
-    assert ok_wdw.json()["net_cents"] == 5_000
-    assert ok_wdw.json()["fee_cents"] == 0
-
-    # Replay do mesmo saque -> HTTP 409!
-    replay_wdw = client.post(
-        "/api/v1/pix/withdraw",
-        json={
-            "wallet_id": loja.wallet_id,
-            "pix_key": "loja@pix.br",
-            "amount_cents": 5_000,
-            "request_nonce": nonce,
-            "timestamp": ts,
-            "signature_hex": valid_sig,
-        },
-    )
-    assert replay_wdw.status_code == 409
+    assert ok_wdw.status_code == 503
+    assert "provedor de pagamentos ainda não foi integrado" in ok_wdw.json()["detail"]
 
     # Auditoria final íntegra e balanceada
     audit = client.get("/api/v1/audit")
