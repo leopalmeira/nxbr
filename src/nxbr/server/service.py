@@ -350,10 +350,18 @@ class NxBrServerService:
             self.db.conn.execute("BEGIN IMMEDIATE")
             try:
                 used = self.db.conn.execute(
-                    "SELECT 1 FROM redeemed_credit_codes WHERE code_hash = ?", (code_hash,)
+                    "SELECT wallet_id, load_id FROM redeemed_credit_codes WHERE code_hash = ?", (code_hash,)
                 ).fetchone()
                 if used is not None:
-                    raise ReplayAttackError("Este código de crédito já foi utilizado.")
+                    if used["wallet_id"] != wallet_id:
+                        raise ReplayAttackError("Este código de crédito já foi utilizado em outra carteira.")
+                    existing = self.db.conn.execute(
+                        "SELECT voucher_json FROM pix_loads WHERE load_id = ?", (used["load_id"],)
+                    ).fetchone()
+                    if existing is None or not existing["voucher_json"]:
+                        raise ReplayAttackError("O código já foi consumido e o voucher não está disponível.")
+                    self.db.conn.commit()
+                    return LoadVoucher.model_validate_json(existing["voucher_json"])
                 wallet = self.db.conn.execute(
                     "SELECT status FROM wallets WHERE wallet_id = ?", (wallet_id,)
                 ).fetchone()
