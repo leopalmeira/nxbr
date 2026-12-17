@@ -269,6 +269,14 @@ def create_app(
                 headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
             )
 
+        @app.get("/download", include_in_schema=False)
+        @app.get("/download/", include_in_schema=False)
+        def serve_download() -> FileResponse:
+            return FileResponse(
+                WEB_DIR / "download.html",
+                headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache"},
+            )
+
         @app.get("/carteira", include_in_schema=False)
         @app.get("/carteira/", include_in_schema=False)
         def serve_wallet() -> FileResponse:
