@@ -330,6 +330,76 @@ class NxBrServerService:
                 "pix_copy_paste": pix_copy_paste,
             }
 
+    def redeem_one_time_credit_code(
+        self, *, wallet_id: str, code: str, now: int | None = None
+    ) -> LoadVoucher:
+        """Resgata o código global de crédito promocional uma única vez no servidor."""
+        configured = os.environ.get("NXBR_ONE_TIME_CREDIT_CODE", "").strip()
+        if not configured:
+            raise ProtocolError("Resgate por código ainda não foi configurado.")
+        supplied = code.strip().upper()
+        if not supplied or not secrets.compare_digest(supplied, configured.upper()):
+            raise AuthenticationError("Código de crédito inválido.")
+        ts = int(time.time()) if now is None else int(now)
+        code_hash = sha256_hex(supplied.encode("utf-8"))
+        load_id = "code_" + secrets.token_hex(12)
+        pix_txid = "NXBRCODE" + secrets.token_hex(10).upper()
+        amount_cents = 100_000  # 1.000 NXBR = R$ 1.000,00
+
+        with self.db._lock:
+            self.db.conn.execute("BEGIN IMMEDIATE")
+            try:
+                used = self.db.conn.execute(
+                    "SELECT 1 FROM redeemed_credit_codes WHERE code_hash = ?", (code_hash,)
+                ).fetchone()
+                if used is not None:
+                    raise ReplayAttackError("Este código de crédito já foi utilizado.")
+                wallet = self.db.conn.execute(
+                    "SELECT status FROM wallets WHERE wallet_id = ?", (wallet_id,)
+                ).fetchone()
+                if wallet is None:
+                    raise ProtocolError("Carteira não encontrada.")
+                if wallet["status"] != "ACTIVE":
+                    raise AccountFrozenError("Carteira indisponível para receber crédito.")
+                voucher = self.ca.issue_load_voucher(
+                    load_id=load_id,
+                    pix_txid=pix_txid,
+                    wallet_id=wallet_id,
+                    amount_cents=amount_cents,
+                    now=ts,
+                )
+                self.db.conn.execute(
+                    """INSERT INTO redeemed_credit_codes
+                       (code_hash, wallet_id, load_id, amount_cents, redeemed_at)
+                       VALUES (?, ?, ?, ?, ?)""",
+                    (code_hash, wallet_id, load_id, amount_cents, ts),
+                )
+                self.db.conn.execute(
+                    """INSERT INTO pix_loads
+                       (load_id, pix_txid, wallet_id, amount_cents, status,
+                        pix_copy_paste, voucher_json, created_at, confirmed_at)
+                       VALUES (?, ?, ?, ?, 'CONFIRMED', 'CREDIT_CODE', ?, ?, ?)""",
+                    (load_id, pix_txid, wallet_id, amount_cents,
+                     voucher.model_dump_json(), ts, ts),
+                )
+                self.db.conn.execute(
+                    "UPDATE wallets SET server_balance_cents = server_balance_cents + ?, last_sync_at = ? WHERE wallet_id = ?",
+                    (amount_cents, ts, wallet_id),
+                )
+                self.db.append_audit(
+                    event_type="NXBR_CREDIT_CODE_REDEEMED",
+                    wallet_id=wallet_id,
+                    ref_id=load_id,
+                    amount_cents=amount_cents,
+                    details={"code_hash": code_hash, "source": "one_time_credit_code"},
+                    now=ts,
+                )
+                self.db.conn.commit()
+                return voucher
+            except Exception:
+                self.db.conn.rollback()
+                raise
+
     def get_pix_load_status(self, load_id: str) -> dict[str, Any]:
         with self.db._lock:
             row = self.db.conn.execute(
