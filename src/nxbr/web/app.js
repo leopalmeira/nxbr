@@ -906,7 +906,7 @@
           <button class="cta-btn" type="button" data-act="redeem-credit-code">VALIDAR CÓDIGO</button>
         </div>`;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
-      (el.querySelector('[data-act="redeem-credit-code]') || {}).onclick = async () => {
+      (el.querySelector('[data-act="redeem-credit-code"]') || {}).onclick = async () => {
         const button = el.querySelector('[data-act="redeem-credit-code"]');
         const input = el.querySelector("#credit-code-" + slot.id);
         const code = (input?.value || "").trim();
