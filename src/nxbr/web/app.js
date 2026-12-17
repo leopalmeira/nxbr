@@ -897,13 +897,44 @@
           <div class="nxbr-pix-status">A carteira já está pronta para receber saldo. O crédito só será liberado depois que um provedor Pix real confirmar o pagamento e emitir a confirmação assinada.</div>
           <div class="nxbr-pix-status">A integração com o provedor Pix ainda não foi configurada neste ambiente. Nenhum valor será creditado por simulação.</div>
           <button class="cta-btn" type="button" disabled title="Aguardando integração do provedor Pix">Adicionar saldo via Pix — indisponível</button>
-          <div class="nxbr-pix-status">Já tem um voucher NxBr assinado, emitido após um pagamento confirmado? Você pode validá-lo e aplicar o crédito mesmo sem internet. O app não cria saldo offline.</div>
+          <div class="nxbr-pix-status">Comprou créditos? Digite abaixo o código recebido. Cada código só pode ser resgatado uma vez e adiciona o valor autorizado à sua carteira.</div>
+          <input id="credit-code-${slot.id}" class="code-entry-input" type="text" maxlength="80" autocomplete="off" autocapitalize="characters" placeholder="Digite seu código de crédito" />
+          <button class="cta-btn" type="button" data-act="redeem-credit-code">Resgatar código de crédito</button>
+          <div class="nxbr-pix-status">O resgate exige conexão com a internet para validar o código no servidor e impedir reutilização. O crédito só aparece após a confirmação.</div>
+          <div class="nxbr-pix-status">Também é possível validar um voucher NXBR assinado já emitido:</div>
           <textarea id="load-voucher-${slot.id}" class="nxbr-pix-code" placeholder="Cole aqui o voucher assinado em JSON"></textarea>
-          <button class="cta-btn" type="button" data-act="redeem-offline-voucher">Validar voucher e adicionar saldo</button>
+          <button class="cta-secondary" type="button" data-act="redeem-offline-voucher">Validar voucher assinado</button>
           <button class="mini-btn" style="width:100%;margin-top:.8rem;" type="button" data-act="continue-empty">Continuar sem saldo</button>
         </div>`;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
       (el.querySelector('[data-act="continue-empty"]') || {}).onclick = () => setScreen(slot, "home");
+      (el.querySelector('[data-act="redeem-credit-code"]') || {}).onclick = async () => {
+        const button = el.querySelector('[data-act="redeem-credit-code"]');
+        try {
+          if (!wallet.__nxbrStorageKey) throw new Error("Cofre local não desbloqueado.");
+          const code = el.querySelector("#credit-code-" + slot.id).value.trim().toUpperCase();
+          if (!code) throw new Error("Digite o código de crédito.");
+          button.disabled = true;
+          button.textContent = "Validando código...";
+          const result = await apiFetch("/api/v1/credits/redeem", {
+            method: "POST",
+            body: JSON.stringify({ wallet_id: wallet.walletId, code })
+          });
+          if (!result.load_voucher) throw new Error("O servidor não retornou o comprovante de crédito.");
+          wallet.applyLoadVoucher(result.load_voucher);
+          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+          setScreen(slot, "success", {
+            title: "Crédito adicionado!",
+            amount: formatNXBR(result.load_voucher.amount_cents),
+            subtitle: "Código validado e utilizado. O crédito foi aplicado uma única vez nesta carteira."
+          });
+        } catch (e) {
+          slot.data.error = e.message;
+          renderSlotScreen(el, slot, wallet, demoPin);
+        } finally {
+          if (button) { button.disabled = false; button.textContent = "Resgatar código de crédito"; }
+        }
+      };
       (el.querySelector('[data-act="redeem-offline-voucher"]') || {}).onclick = async () => {
         try {
           if (!wallet.__nxbrStorageKey) throw new Error("Cofre local não desbloqueado.");
