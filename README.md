@@ -374,7 +374,7 @@ Portanto, o projeto não deve prometer prevenção absoluta de duplicidade entre
 
 ### Estado da implementação
 
-**Status: implementado na branch de entrega; publicação em produção condicionada à aprovação dos testes e deploy.**
+**Status: implementado, testado e publicado em produção.**
 
 - A tela usa um único campo de código e o botão **VALIDAR CÓDIGO**.
 - O código promocional inicial é convertido online, uma única vez, em um voucher compacto com prefixo `NXBR1.`, assinado pela CA e vinculado à carteira.
