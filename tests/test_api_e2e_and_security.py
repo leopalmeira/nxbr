@@ -220,3 +220,52 @@ def test_persistent_root_ca_is_encrypted_and_pix_sandbox_is_opt_in(tmp_path: Pat
     )
     assert response.status_code == 503
     assert "provedor Pix real" in response.json()["detail"]
+
+
+def test_credit_code_issues_compact_offline_voucher_and_retry_is_idempotent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import base64
+    import json
+
+    monkeypatch.setenv("NXBR_ONE_TIME_CREDIT_CODE", "NXBR-OFFLINE-TEST-2026")
+    app = create_app(db_path=tmp_path / "credit-code.db")
+    client = TestClient(app)
+    wallet_id = f"NXBR-USER-{secrets.token_hex(3).upper()}"
+    device_id = f"DEV-USER-{secrets.token_hex(6)}"
+    vault = EncryptedKeyVault.create(
+        wallet_id=wallet_id,
+        device_id=device_id,
+        pin="482917",
+        kdf_params=FAST_TEST_KDF,
+    )
+    registered = client.post(
+        "/api/v1/wallets/register",
+        json={
+            "holder_name": "Carteira Voucher",
+            "document": "voucher@example.com",
+            "role": "CLIENT",
+            "device_id": device_id,
+            "public_key_hex": vault.public_key_hex,
+            "wallet_id": wallet_id,
+        },
+    )
+    assert registered.status_code == 201
+
+    payload = {"wallet_id": wallet_id, "code": "NXBR-OFFLINE-TEST-2026"}
+    first = client.post("/api/v1/credits/redeem", json=payload)
+    assert first.status_code == 200
+    body = first.json()
+    assert body["status"] == "ISSUED"
+    assert body["voucher_code"].startswith("NXBR1.")
+    encoded = body["voucher_code"].removeprefix("NXBR1.")
+    decoded = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
+    assert json.loads(decoded) == body["load_voucher"]
+    assert body["load_voucher"]["wallet_id"] == wallet_id
+    assert body["load_voucher"]["amount_cents"] == 100_000
+
+    # Se a resposta HTTP se perder, repetir a solicitação na mesma carteira
+    # devolve exatamente o voucher original, sem emitir novo crédito.
+    retry = client.post("/api/v1/credits/redeem", json=payload)
+    assert retry.status_code == 200
+    assert retry.json()["voucher_code"] == body["voucher_code"]
