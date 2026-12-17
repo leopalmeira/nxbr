@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import io
 import os
 from pathlib import Path
@@ -209,7 +210,13 @@ def create_app(
     @app.post("/api/v1/credits/redeem")
     def redeem_credit_code(req: RedeemCreditCodeRequest) -> dict[str, Any]:
         voucher = service.redeem_one_time_credit_code(wallet_id=req.wallet_id, code=req.code)
-        return {"status": "CONFIRMED", "load_voucher": voucher.model_dump()}
+        voucher_json = voucher.model_dump_json().encode("utf-8")
+        voucher_code = "NXBR1." + base64.urlsafe_b64encode(voucher_json).decode("ascii").rstrip("=")
+        return {
+            "status": "ISSUED",
+            "voucher_code": voucher_code,
+            "load_voucher": voucher.model_dump(),
+        }
 
     @app.post("/api/v1/pix/withdraw")
     def withdraw_pix(_req: WithdrawPixRequest) -> dict[str, Any]:
