@@ -1,4 +1,12 @@
 :root {
+  color-scheme: dark;
+}
+
+html, body {
+  overscroll-behavior-y: none;
+}
+
+:root {
   --bg: #070b14;
   --surface: #0f172a;
   --surface-2: #1e293b;
