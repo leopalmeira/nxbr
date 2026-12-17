@@ -48,6 +48,12 @@ class CreatePixLoadRequest(BaseModel):
     amount_cents: int = Field(gt=0, le=10_000_000)
 
 
+class RedeemCreditCodeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    code: str = Field(min_length=8, max_length=80)
+
+
 class ReportTheftRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
@@ -199,6 +205,11 @@ def create_app(
         res = service.sync_wallet(envelope)
         res["latest_crl"] = res["latest_crl"].model_dump()
         return res
+
+    @app.post("/api/v1/credits/redeem")
+    def redeem_credit_code(req: RedeemCreditCodeRequest) -> dict[str, Any]:
+        voucher = service.redeem_one_time_credit_code(wallet_id=req.wallet_id, code=req.code)
+        return {"status": "CONFIRMED", "load_voucher": voucher.model_dump()}
 
     @app.post("/api/v1/pix/withdraw")
     def withdraw_pix(_req: WithdrawPixRequest) -> dict[str, Any]:
