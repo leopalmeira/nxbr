@@ -389,6 +389,8 @@ Portanto, o projeto não deve prometer prevenção absoluta de duplicidade entre
 
 A especificação detalhada do comprovante está em [docs/ESPECIFICACAO_COMPROVANTE_QR_V2.md](docs/ESPECIFICACAO_COMPROVANTE_QR_V2.md). Ela separa os dados visíveis ao pagador/recebedor, os campos assinados do Token 2 e os dados privados destinados à conciliação.
 
+**Atualização de interface:** o histórico agora mantém uma cópia local do Token 2 separada da fila de sincronização, permitindo reabrir o QR mesmo depois do ACK do servidor. A tela do comprovante exibe pagador, recebedor, valor, data/hora, identificador da transação e identificador da cobrança.
+
 **Já existentes no protocolo:** nome do pagador pelo certificado `sender_cert.holder_name`, valor, data/hora, `tx_id`, `charge_id`, destinatário, contador, hash anterior, assinatura, débito local, histórico, validação offline e bloqueio de repetição.
 
 **Ainda não ativado:** saldo anterior/posterior criptografado dentro do QR para leitura exclusiva pelo servidor. Esse recurso depende de uma chave pública de conciliação distribuída de forma autenticada e gestão segura da chave privada no servidor. Não será inserido saldo em texto puro nem uma chave secreta fixa no aplicativo. A documentação marca esse recurso como pendente para não afirmar uma proteção que o código ainda não oferece.
