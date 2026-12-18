@@ -141,11 +141,11 @@ O anti-replay local bloqueia o mesmo comprovante na carteira que já o consumiu.
 | Token 2 assinado e vinculado à cobrança/destinatário | Implementado |
 | Nome do pagador no certificado do Token 2 | Implementado via `sender_cert.holder_name` |
 | Data/hora e identificadores no Token 2 | Implementado |
-| Histórico e fila de sincronização | Implementado |
+| Histórico, fila de sincronização e arquivo local de comprovantes após sincronização | Implementado após esta atualização |
 | Bloqueio local de replay e crédito único | Implementado |
 | Saldo anterior/posterior cifrado para o servidor dentro do QR | **Pendente de implementação** |
 | Chave pública de conciliação com rotação e gestão segura | **Pendente de implementação** |
-| Apresentação completa dos estados do comprovante na interface | **Requer validação/ajustes de interface** |
+| Exibição de pagador, recebedor, valor, data/hora, IDs e reabertura do QR no histórico | Implementado; requer teste de interface |
 | Testes em aparelhos físicos, restauração/clonagem e auditoria externa | **Pendente** |
 
 Esta matriz é deliberadamente conservadora: documentar um requisito não significa que o recurso já esteja ativo. A NXBR continua experimental e não deve movimentar dinheiro real antes de revisão criptográfica, testes e avaliação jurídica/regulatória.
