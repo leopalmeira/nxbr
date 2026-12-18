@@ -419,6 +419,7 @@
   class BrowserOfflineWallet {
     constructor(state, chargeSignerKey = null) {
       Object.assign(this, state);
+      this.receiptTokens = state.receiptTokens || { ...(state.pendingSyncTokens || {}) };
       this.anchor = state.anchor || {
         highestSeq: this.seqCounter,
         lastChainHead: this.chainHead,
@@ -460,6 +461,7 @@
           seenSenderSeqs: {},
           ledger: [],
           pendingSyncTokens: {},
+          receiptTokens: {},
           anchor: { highestSeq: 0, lastChainHead: initHead, wiped: false }
         },
         privateKeyBytes
@@ -684,6 +686,7 @@
       this.anchor.highestSeq = nextSeq;
       this.anchor.lastChainHead = nextHead;
       this.pendingSyncTokens[txId] = token;
+      this.receiptTokens[txId] = token;
       this.ledger.unshift({
         id: txId,
         type: "DEBIT",
@@ -754,6 +757,7 @@
       this.seenSenderSeqs[payment.sender_id] = seenSeqs;
       this.anchor.lastChainHead = next;
       this.pendingSyncTokens[payment.tx_id] = payment;
+      this.receiptTokens[payment.tx_id] = payment;
       this.ledger.unshift({
         id: payment.tx_id,
         type: "CREDIT",
