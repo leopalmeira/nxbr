@@ -385,6 +385,14 @@ Portanto, o projeto não deve prometer prevenção absoluta de duplicidade entre
 **Limites:** a emissão/conversão do código promocional inicial ainda exige internet. A validação do voucher `NXBR1.` é offline. O vínculo à carteira e o controle local de `load_id` impedem uso em outra carteira e reaplicação no mesmo estado local; não garantem prevenção absoluta contra clonagem/restauração de cópias independentes de uma carteira totalmente desconectada.
 
 ---
+## ◈ Comprovante QR e dados de conciliação (especificação v2)
+
+A especificação detalhada do comprovante está em [docs/ESPECIFICACAO_COMPROVANTE_QR_V2.md](docs/ESPECIFICACAO_COMPROVANTE_QR_V2.md). Ela separa os dados visíveis ao pagador/recebedor, os campos assinados do Token 2 e os dados privados destinados à conciliação.
+
+**Já existentes no protocolo:** nome do pagador pelo certificado `sender_cert.holder_name`, valor, data/hora, `tx_id`, `charge_id`, destinatário, contador, hash anterior, assinatura, débito local, histórico, validação offline e bloqueio de repetição.
+
+**Ainda não ativado:** saldo anterior/posterior criptografado dentro do QR para leitura exclusiva pelo servidor. Esse recurso depende de uma chave pública de conciliação distribuída de forma autenticada e gestão segura da chave privada no servidor. Não será inserido saldo em texto puro nem uma chave secreta fixa no aplicativo. A documentação marca esse recurso como pendente para não afirmar uma proteção que o código ainda não oferece.
+
 ## ⌘ Instalação e execução
 
 ### Requisitos
