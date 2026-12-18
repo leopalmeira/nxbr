@@ -508,3 +508,86 @@ Documentação técnica e visual do fluxo, das regras de segurança e das limita
 [Repositório no GitHub](https://github.com/leopalmeira/nxbr) · [Abrir o projeto no Render](https://nxbr.onrender.com/)
 
 </div>
+
+
+## ◈ Carteira offline com cadeia progressiva de saldo e recuperação
+
+### Objetivo
+
+O NXBR pesquisa pagamentos presenciais entre duas carteiras sem exigir internet no momento da compra. O pagamento é autorizado no aparelho do pagador e validado no aparelho do recebedor. A conexão é usada posteriormente para sincronizar provas e reconciliar estados, não para intermediar cada transferência.
+
+Isso significa que a transferência entre carteiras pode ocorrer localmente, sem passar por Pix ou por uma autorização online de um banco a cada compra. **Não significa que emissão, venda inicial, custódia, conversão ou resgate de NXBR estejam automaticamente fora do sistema financeiro ou das regras legais aplicáveis.** O projeto não deve ser usado para ocultar vendas, patrimônio ou obrigações fiscais. A classificação jurídica depende do funcionamento efetivo do produto e precisa ser avaliada antes de qualquer operação com valor real.
+
+### Fluxo de pagamento entre dois aparelhos
+
+1. **Cobrança:** o lojista informa o valor. Sua carteira gera o QR de cobrança com valor, identificador da cobrança, nonce e identidade da carteira recebedora, protegidos por assinatura.
+2. **Conferência:** o pagador escaneia o QR e confere o nome/identidade verificada do recebedor e o valor.
+3. **Autorização:** o pagador informa o PIN. A carteira verifica assinatura, validade, saldo disponível e limites offline.
+4. **Débito local:** aprovada a operação, a carteira do pagador reduz o saldo uma única vez, registra a transação e gera um comprovante QR exclusivo.
+5. **Recebimento:** o lojista escaneia o comprovante. Sua carteira valida assinatura, destinatário, valor, cobrança, sequência e identificador de transação. Se válido e ainda não consumido, credita o saldo local uma única vez.
+6. **Histórico nos dois aparelhos:** pagador e recebedor guardam seus próprios lançamentos e comprovantes. A operação não depende de conexão com servidor para acontecer localmente.
+7. **Sincronização posterior:** quando algum aparelho voltar à internet, poderá enviar provas pendentes para validação e reconciliação.
+
+### Conteúdo do comprovante e privacidade do saldo
+
+O comprovante QR pode transportar dois conjuntos lógicos de dados:
+
+- **Dados necessários ao recebedor:** valor, identificador da transação, referência da cobrança, carteira destinatária e assinatura que permite validar o pagamento.
+- **Dados destinados à conciliação do protocolo:** contador sequencial, hash anterior, hash atual e estado/saldo resultante da carteira, quando necessário ao desenho final.
+
+O saldo do pagador não deve aparecer na tela do lojista. Se o protocolo precisar transportar saldo ou estado de carteira para o servidor, esses campos devem ser criptografados para a chave pública de conciliação do serviço e autenticados pela assinatura da carteira. Esconder um campo na interface não o torna secreto: sem criptografia, qualquer leitor do QR poderia inspecioná-lo.
+
+**Minimização de dados:** a implementação deve enviar ao servidor apenas os dados necessários para verificar integridade, sequência, prevenção de duplicidade, recuperação e conciliação. O servidor não precisa receber descrições de produtos, notas de compra ou outros detalhes comerciais que não sejam necessários ao protocolo. A privacidade técnica não elimina obrigações legais de registro, contabilidade ou atendimento a ordens válidas.
+
+### Cadeia progressiva de operações
+
+Cada pagamento autorizado deve acrescentar um elo à sequência local da carteira:
+
+- `wallet_id`: identificador da carteira;
+- `sequence`: contador monotônico/sequencial da operação;
+- `tx_id`: identificador aleatório único da transação;
+- `previous_hash`: hash do estado/operação anterior;
+- `current_hash`: hash calculado sobre os campos canônicos da operação atual;
+- `balance_after`: saldo resultante, protegido para conciliação quando transportado;
+- `signature`: assinatura digital sobre os campos relevantes.
+
+Exemplo ilustrativo de saldo:
+
+| Momento | Operação | Saldo local |
+|:--|:--|--:|
+| Inicial | Saldo preparado | 1.000 NXBR |
+| 1 | Compra na loja A: 200 NXBR | 800 NXBR |
+| 2 | Compra na loja B: 300 NXBR | 500 NXBR |
+| 3 | Compra na loja C: 200 NXBR | 300 NXBR |
+
+O próximo elo referencia o hash anterior. Assim, alterações, lacunas e divergências na cadeia podem ser detectadas durante a sincronização. Hash progressivo, contador e assinatura **não provam isoladamente** que não existe uma cópia clonada da carteira ou uma operação conflitante aceita por outro aparelho offline.
+
+### Atualização do servidor por meio do recebedor
+
+Se o pagador estiver offline e o lojista tiver internet, o lojista pode encaminhar o comprovante recebido e o pacote criptografado de conciliação. O servidor verifica assinatura, sequência, hash, identificadores já recebidos e consistência com o último estado conhecido.
+
+Exemplo: a carteira começa com 1.000 NXBR e realiza três pagamentos offline, terminando localmente com 300 NXBR. Se o terceiro lojista sincronizar a cadeia completa ou provas suficientes e verificáveis das operações anteriores, o servidor poderá atualizar o último estado comprovado para 300 NXBR sem que o pagador tenha se conectado.
+
+**Atenção:** receber apenas o último QR com `balance_after=300` não basta. O servidor precisa verificar a cadeia desde um estado confiável, ou receber uma prova criptográfica equivalente que não possa ser forjada ou reutilizada. Se faltarem operações, houver bifurcação de sequência ou a carteira apresentar um estado incompatível, o servidor deve marcar a atualização como pendente/conflitante, não aceitar o saldo cegamente.
+
+### Recuperação após perda ou roubo do aparelho
+
+A recuperação em um novo telefone deve usar autenticação do titular e um mecanismo de recuperação de chaves previamente configurado. O servidor pode restaurar o último estado comprovado e os registros sincronizados. Operações feitas offline depois da última sincronização só poderão ser recuperadas se houver cópias/provas disponíveis — por exemplo, nos comprovantes guardados pelos recebedores — e depois de uma reconciliação.
+
+O sistema deve permitir revogar a carteira/aparelho perdido e impedir que uma cópia antiga volte a operar como se fosse o estado atual. A senha da conta, sozinha, não deve recriar chaves privadas perdidas nem provar que um saldo offline não sincronizado ainda existe.
+
+### Limites de segurança que permanecem explícitos
+
+- O débito local reduz o saldo disponível daquela instalação da carteira, mas não impede sozinho clonagem, restauração de backup antigo ou uso de uma segunda cópia isolada.
+- Dois lojistas totalmente desconectados não compartilham instantaneamente o estado global do pagador.
+- O hash progressivo detecta alteração/quebra de sequência; não é consenso distribuído nem proteção anti-rollback por si só.
+- A carteira precisa de armazenamento protegido, chaves não exportáveis quando disponíveis, contadores confiáveis, limites de exposição offline, detecção de bifurcações e conciliação.
+- O recebedor só deve creditar após validar o comprovante e persistir atomicamente o crédito com o consumo do identificador.
+- O mesmo comprovante pode ser reapresentado para concluir a entrega, mas jamais pode gerar um segundo crédito.
+- Até a reconciliação, a interface deve distinguir estado confirmado localmente de estado conciliado pela rede.
+
+### Privacidade e funcionamento fora de linha
+
+O objetivo arquitetural é que o conteúdo comercial detalhado permaneça nas carteiras dos participantes, enquanto a rede recebe apenas provas e metadados estritamente necessários à segurança e à conciliação. O protocolo não precisa consultar um banco ou um servidor central a cada pagamento presencial. Internet pode ser necessária para aquisição inicial de créditos, resgate em reais, sincronização, recuperação e outros serviços externos.
+
+O projeto não promete anonimato absoluto, ausência de registros legalmente exigíveis, imunidade a fiscalização ou dispensa de obrigações fiscais dos comerciantes. A operação offline é uma característica técnica do meio de pagamento, não uma autorização para deixar de cumprir a legislação aplicável.
