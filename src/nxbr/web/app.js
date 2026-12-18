@@ -742,16 +742,25 @@
     // ===================== 7. COMPROVANTE DE PAGAMENTO (QR + CHAVE) =====================
     if (slot.screen === "pay-receipt") {
       const { token, qr, receiverName } = slot.data;
+      const receiptEntry = wallet.ledger.find(row => row.id === token.tx_id);
+      const payerName = token.sender_cert?.holder_name || wallet.holderName;
+      const receiptState = receiptEntry?.type === "CREDIT" ? "Crédito recebido localmente" : "Débito realizado";
       el.innerHTML = `
         <div class="screen-nav">
           <button class="back-btn" type="button" data-act="home">← Início</button>
           <span class="screen-title">Comprovante</span>
         </div>
         <div class="qr-card">
-          <div class="verified-badge">✓ Débito concluído · Comprovante assinado</div>
-          <div style="font-size:0.86rem;color:#cbd5e1;">Para <strong>${escapeHtml(receiverName)}</strong></div>
+          <div class="verified-badge">✓ ${receiptState} · Comprovante assinado</div>
+          <div style="font-size:0.84rem;color:#cbd5e1;text-align:left;line-height:1.7;">
+            <div>Pagador: <strong>${escapeHtml(payerName)}</strong></div>
+            <div>Recebedor: <strong>${escapeHtml(receiverName)}</strong></div>
+            <div>Data e hora: <strong>${escapeHtml(formatTime(token.tx_timestamp))}</strong></div>
+            <div>ID da transação: <strong>${escapeHtml(token.tx_id)}</strong></div>
+            <div>ID da cobrança: <strong>${escapeHtml(token.charge_id)}</strong></div>
+          </div>
           <div class="qr-amount-big">${formatNXBR(token.amount_cents)}</div>
-          <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:0.55rem;">Mostre este comprovante QR único ao cobrador. O destino está vinculado criptograficamente à carteira que emitiu a cobrança.</div>
+          <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:0.55rem;">Comprovante QR exclusivo desta transação. Pode ser reapresentado, mas só pode gerar um crédito. O destino está vinculado criptograficamente à cobrança original.</div>
           <div class="qr-white-frame">${QR.renderSvg(qr)}</div>
           ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="publish-payment-nfc">Disponibilizar comprovante por NFC</button>' : ''}
         </div>
@@ -844,8 +853,8 @@
         <div class="tx-list history-list">
           ${rows.length ? rows.map(item => {
             const incoming = item.amountCents >= 0;
-            const retryToken = item.type === "DEBIT" ? wallet.pendingSyncTokens?.[item.id] : null;
-            const retryButton = retryToken ? `<button class="mini-btn" type="button" data-retry-payment="${escapeHtml(item.id)}">Reapresentar comprovante</button>` : "";
+            const retryToken = wallet.receiptTokens?.[item.id] || wallet.pendingSyncTokens?.[item.id] || null;
+            const retryButton = retryToken ? `<button class="mini-btn" type="button" data-retry-payment="${escapeHtml(item.id)}">${item.type === "DEBIT" ? "Ver / reapresentar comprovante" : "Ver comprovante"}</button>` : "";
             return `<div class="tx-item"><div class="tx-direction ${incoming ? "incoming" : "outgoing"}">${incoming ? "↓" : "↑"}</div><div class="tx-description"><div class="tx-title">${escapeHtml(item.counterparty)}</div><div class="tx-meta">${escapeHtml(labelMap[item.type] || item.type)} · ${formatTime(item.ts)}</div>${retryButton}</div><div class="tx-val ${incoming ? "val-in" : "val-out"}">${incoming ? "+" : ""}${formatNXBR(item.amountCents)}</div></div>`;
           }).join("") : '<div class="empty-state">Nenhuma transação registrada ainda.</div>'}
         </div>
@@ -854,11 +863,12 @@
         </div>`;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
       el.querySelectorAll("[data-retry-payment]").forEach(b => b.onclick = () => {
-        const token = wallet.pendingSyncTokens?.[b.dataset.retryPayment];
+        const token = wallet.receiptTokens?.[b.dataset.retryPayment] || wallet.pendingSyncTokens?.[b.dataset.retryPayment];
         if (!token) return;
         const qr = Crypto.encodeQrPacket("NX2", token);
         const entry = wallet.ledger.find(row => row.id === b.dataset.retryPayment);
-        setScreen(slot, "pay-receipt", { token, qr, receiverName: entry?.counterparty || "cobrador" });
+        const receiverName = entry?.type === "CREDIT" ? wallet.holderName : (entry?.counterparty || "cobrador");
+        setScreen(slot, "pay-receipt", { token, qr, receiverName });
       });
       el.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
         if (b.dataset.nav === "home") setScreen(slot, "home");
