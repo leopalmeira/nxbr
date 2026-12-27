@@ -4,87 +4,94 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#050505">
-  <meta name="description" content="Instale a carteira NXBR no seu celular ou computador.">
-  <title>Instalar NXBR — Carteira Digital</title>
+  <meta name="description" content="Escolha sua carteira NXBR: uso pessoal ou perfil comercial. Sem taxas NXBR nas vendas realizadas dentro do sistema.">
+  <title>Escolha sua carteira — NXBR</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/static/manifest.json">
-  <link rel="stylesheet" href="/static/landing.css?v=20261216-download-v2">
+  <link rel="stylesheet" href="/static/landing.css?v=20261226-download-v3">
   <style>
-    html,body{height:100%;min-height:100%;overflow:hidden}
-    .install-page{height:calc(100svh - 76px);min-height:0;max-width:900px;margin:auto;padding:20px 24px;display:flex;align-items:center;justify-content:center;text-align:center}
-    .install-content{width:100%;max-width:560px;display:flex;flex-direction:column;align-items:center;gap:12px}
-    .download-mark{width:58px;height:58px;border:1px solid #aaa;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#fff,#888);color:#050505;font:800 36px Manrope,sans-serif}
-    .install-content .eyebrow{margin:0}
-    .install-content h1{font:800 clamp(30px,6vw,48px)/1.04 Manrope,sans-serif;letter-spacing:-.05em;margin:0}
-    .install-content h1 em{font-style:normal;color:#aaa}
-    .install-description{max-width:490px;color:#aaa;line-height:1.55;font-size:13px;margin:0}
-    .install-action{width:100%;max-width:340px;margin:6px auto 0;border:0;cursor:pointer}
-    .install-action[hidden]{display:none}
-    .install-instructions{max-width:490px;color:#888;font-size:11px;line-height:1.5;margin:0}
-    .install-instructions strong{color:#ddd}
-    .download-links{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin-top:4px;font-size:11px;color:#bbb}
-    .download-warning{max-width:500px;margin:0!important;font-size:10px!important;line-height:1.45;color:#777!important}
-    @media(max-width:760px){
-      .install-page{height:calc(100svh - 68px);padding:14px 20px}
-      .install-content{gap:10px}
-      .download-mark{width:48px;height:48px;font-size:30px}
-      .install-content h1{font-size:clamp(30px,8vw,40px)}
-      .install-description{font-size:12px;line-height:1.45}
-      .install-action{min-height:48px;margin-top:4px}
-      .install-instructions{font-size:10px;line-height:1.4}
-      .download-links{font-size:10px}
-      .download-warning{font-size:9px!important}
-    }
-    @media(max-height:650px){
-      .install-page{padding-top:8px;padding-bottom:8px}
-      .install-content{gap:7px}
-      .download-mark{width:40px;height:40px;font-size:26px}
-      .install-content h1{font-size:30px}
-    }
+    html,body{min-height:100%;background:#050505;color:#f5f5f5}
+    body{overflow-x:hidden}
+    .install-page{max-width:1000px;margin:auto;padding:42px 22px 64px;text-align:center}
+    .install-content{width:100%;max-width:820px;margin:auto;display:flex;flex-direction:column;align-items:center;gap:16px}
+    .download-mark{width:54px;height:54px;border:1px solid #aaa;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#fff,#888);color:#050505;font:800 32px Manrope,sans-serif}
+    .eyebrow{margin:0;color:#aaa;letter-spacing:.16em;font-size:11px}
+    h1{font:800 clamp(32px,6vw,56px)/1.02 Manrope,sans-serif;letter-spacing:-.05em;margin:0}
+    h1 em{font-style:normal;color:#aaa}
+    .intro{max-width:650px;color:#aaa;line-height:1.6;font-size:14px;margin:0}
+    .fee{width:100%;border:1px solid #657d68;background:#101810;border-radius:16px;padding:18px 20px;color:#e5f3e6;line-height:1.5}
+    .fee strong{display:block;font-size:19px;margin-bottom:5px}
+    .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;width:100%;margin-top:8px;text-align:left}
+    .choice{border:1px solid #383838;border-radius:18px;padding:24px;background:linear-gradient(145deg,#151515,#090909);display:flex;flex-direction:column;gap:12px}
+    .choice h2{font:700 22px Manrope,sans-serif;margin:0}
+    .choice p,.choice li{color:#aaa;font-size:13px;line-height:1.55}
+    .choice ul{padding-left:19px;margin:0}
+    .choice a{display:block;text-align:center;text-decoration:none;margin-top:auto;padding:14px 16px;border-radius:10px;background:#f5f5f5;color:#080808;font-weight:800}
+    .choice.business{border-color:#777}
+    .section{width:100%;text-align:left;border-top:1px solid #292929;padding-top:22px;margin-top:8px}
+    .section h2{font:700 20px Manrope,sans-serif;margin:0 0 12px}
+    .section p{color:#aaa;font-size:13px;line-height:1.6;margin:7px 0}
+    .note{font-size:11px!important;color:#777!important}
+    .download-links{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:#bbb}
+    @media(max-width:650px){.install-page{padding:28px 16px 44px}.choices{grid-template-columns:1fr}.choice{padding:20px}.intro{font-size:13px}.fee strong{font-size:17px}}
   </style>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="/" aria-label="NXBR início"><span class="brand-mark">N</span><span>NXBR</span></a>
-    <nav aria-label="Navegação principal"><a href="/">Página inicial</a><a class="nav-cta" href="/carteira/">Instalar carteira <span aria-hidden="true">↗</span></a></nav>
+    <nav aria-label="Navegação principal"><a href="/">Página inicial</a></nav>
   </header>
   <main class="install-page">
     <section class="install-content">
       <div class="download-mark" aria-hidden="true">N</div>
       <p class="eyebrow">NXBR · CARTEIRA DIGITAL</p>
-      <h1>Sua carteira.<br><em>Em qualquer lugar.</em></h1>
-      <p class="install-description">Instale a NXBR no seu aparelho para abrir a carteira como um aplicativo. A instalação usa o recurso PWA do navegador; não é necessário baixar um APK separado.</p>
-      <button id="install-app" class="button button-light install-action" type="button" hidden>Instalar carteira <span aria-hidden="true">↓</span></button>
-      <a id="open-wallet" class="button button-light install-action" href="/carteira/">Instalar carteira <span aria-hidden="true">↗</span></a>
-      <p class="install-instructions"><strong>Como instalar:</strong> no Android, abra a carteira e escolha “Instalar aplicativo” no menu do Chrome. No iPhone, toque em Compartilhar e depois em “Adicionar à Tela de Início”.</p>
+      <h1>Escolha como usar<br><em>sua carteira NXBR.</em></h1>
+      <p class="intro">A NXBR terá uma experiência para uso pessoal e outra para comerciantes. Escolha o perfil que deseja criar. O perfil comercial é destinado à movimentação da empresa, separado do uso pessoal do proprietário.</p>
+
+      <div class="fee">
+        <strong>Vendas sem taxa da NXBR.</strong>
+        A NXBR não cobra tarifa ou comissão sobre as transações de venda realizadas dentro do sistema NXBR. O valor da venda é destinado integralmente ao vendedor, sem desconto de taxa da plataforma.
+      </div>
+
+      <div class="choices">
+        <article class="choice">
+          <h2>Carteira pessoal</h2>
+          <p>Para quem deseja usar NXBR no dia a dia.</p>
+          <ul>
+            <li>Pagar e receber NXBR.</li>
+            <li>Comprar em estabelecimentos participantes.</li>
+            <li>Consultar saldo, histórico e comprovantes pessoais.</li>
+          </ul>
+          <a href="/carteira/?perfil=CLIENT">Escolher carteira pessoal</a>
+        </article>
+        <article class="choice business">
+          <h2>Carteira de vendedor</h2>
+          <p>Para lojas, mercados, prestadores de serviço e pequenos negócios.</p>
+          <ul>
+            <li>Receber pagamentos de vendas em NXBR.</li>
+            <li>Organizar produtos e preços por planilha Excel.</li>
+            <li>Registrar vendas com vários itens e quantidades.</li>
+            <li>Emitir recibos comerciais detalhados para o comprador.</li>
+            <li>Preparada para separar o caixa da empresa do saldo pessoal do proprietário.</li>
+          </ul>
+          <a href="/carteira/?perfil=MERCHANT">Escolher carteira de vendedor</a>
+        </article>
+      </div>
+
+      <section class="section">
+        <h2>Carteira pessoal e caixa da empresa não são a mesma coisa</h2>
+        <p>O modelo planejado permite que o proprietário tenha uma carteira pessoal e uma carteira empresarial independentes. Cada uma deverá ter seu próprio saldo, extrato e autenticação. Funcionários deverão receber acessos individuais e limitados às tarefas autorizadas, sem acesso automático ao saldo ou às transferências da empresa e sem acesso à carteira pessoal do proprietário.</p>
+        <p><strong>Importante:</strong> o cadastro dos perfis pessoal e vendedor está sendo preparado. O painel empresarial completo, a criação de carteiras vinculadas ao mesmo proprietário e o controle seguro de permissões dos funcionários ainda precisam ser implementados antes de serem usados para movimentar valores.</p>
+      </section>
+      <section class="section">
+        <h2>Recibos e documentos fiscais</h2>
+        <p>O recibo gerado no aplicativo será um comprovante comercial da compra, com identificação do estabelecimento, produtos, quantidades e total. Ele não substitui nota fiscal eletrônica (NFC-e). A emissão fiscal exige integração própria com o sistema fiscal aplicável.</p>
+        <p class="note">Projeto experimental em desenvolvimento. Não utilize para movimentar dinheiro real. A ausência de tarifa refere-se às tarifas cobradas pela própria NXBR nas transações de venda dentro do sistema; serviços externos eventualmente utilizados podem ter cobranças próprias.</p>
+      </section>
       <div class="download-links"><a href="/">Voltar ao site</a><a href="https://github.com/leopalmeira/nxbr">Código-fonte no GitHub</a></div>
-      <p class="download-warning">Projeto experimental em desenvolvimento. Não utilize para movimentar dinheiro real. O APK Android independente ainda não está publicado.</p>
     </section>
   </main>
   <script>
-    let installPrompt = null;
-    const installButton = document.getElementById("install-app");
-    const openLink = document.getElementById("open-wallet");
-    window.addEventListener("beforeinstallprompt", (event) => {
-      event.preventDefault();
-      installPrompt = event;
-      installButton.hidden = false;
-      openLink.hidden = true;
-    });
-    installButton.addEventListener("click", async () => {
-      if (!installPrompt) return;
-      installPrompt.prompt();
-      await installPrompt.userChoice;
-      installPrompt = null;
-      installButton.hidden = true;
-      openLink.hidden = false;
-    });
-    window.addEventListener("appinstalled", () => {
-      installButton.hidden = true;
-      openLink.textContent = "Abrir carteira";
-      openLink.href = "/carteira/";
-      openLink.hidden = false;
-    });
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
     }
