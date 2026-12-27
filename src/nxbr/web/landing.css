@@ -20,3 +20,33 @@ a:focus-visible{outline:2px solid #fff;outline-offset:4px}
  .art-caption{bottom:18px;font-size:11px}
  .art-caption small{font-size:8px}
 }
+
+
+/* NXBR currency explainer */
+.coin-explainer{position:relative;overflow:hidden;padding:96px max(34px,calc((100% - 1132px)/2));background:radial-gradient(ellipse at 82% 18%,#252525 0,transparent 38%),linear-gradient(135deg,#111,#070707 68%);border-top:1px solid #292929;border-bottom:1px solid #292929;scroll-margin-top:86px}
+.coin-heading{max-width:720px;margin-bottom:38px}
+.coin-heading h2{font:700 clamp(36px,4.8vw,58px)/1.08 Manrope,sans-serif;letter-spacing:-.055em;margin:20px 0}
+.coin-heading h2 em{font-style:normal;color:#aaa}
+.coin-heading>p:last-child{max-width:680px;color:#aaa;font-size:15px;line-height:1.8}
+.coin-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.coin-card{min-height:205px;padding:25px;border:1px solid #343434;border-radius:19px;background:linear-gradient(145deg,#1a1a1a,#0b0b0b);box-shadow:0 16px 40px #0004}
+.coin-card h3{font:700 19px Manrope;margin:18px 0 9px}
+.coin-card p{font-size:13px;line-height:1.7;color:#aaa;margin:0}
+.coin-main{grid-column:span 3;min-height:170px;display:flex;align-items:center;gap:28px;background:linear-gradient(105deg,#242424,#0c0c0c 75%);border-color:#555}
+.coin-symbol{width:92px;height:92px;flex:0 0 92px;display:grid;place-items:center;border:1px solid #aaa;border-radius:50%;font:800 64px Manrope;color:#111;background:linear-gradient(135deg,#fff,#858585 58%,#eee);box-shadow:0 0 38px #fff2,inset 0 0 10px #fff}
+.coin-main small,.coin-index{font-size:9px;font-weight:700;letter-spacing:.2em;color:#999}
+.coin-main h3{font-size:32px;letter-spacing:.08em;margin:6px 0}
+.coin-disclaimer{margin:22px 0 0;color:#777;font-size:11px;line-height:1.7}
+@media(max-width:760px){
+ .coin-explainer{padding:66px 20px}
+ .coin-heading{margin-bottom:26px}
+ .coin-heading h2{font-size:clamp(34px,8.5vw,42px)}
+ .coin-heading>p:last-child{font-size:13px;line-height:1.75}
+ .coin-grid{grid-template-columns:1fr;gap:10px}
+ .coin-card{min-height:0;padding:21px;border-radius:16px}
+ .coin-main{grid-column:auto;gap:17px;min-height:145px}
+ .coin-symbol{width:70px;height:70px;flex-basis:70px;font-size:48px}
+ .coin-main h3{font-size:27px}
+ .coin-card h3{font-size:17px;margin:13px 0 7px}
+ .coin-card p{font-size:12px}
+}
