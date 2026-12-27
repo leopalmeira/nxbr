@@ -1309,3 +1309,37 @@ body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel{gap:11px}
  body.nxbr-locked .nxbr-splash-center{padding-bottom:12px}
  body.nxbr-locked .nxbr-input-wrap{height:45px;min-height:45px}
 }
+
+
+/* NXBR Visual — guia introdutório */
+.visual-tile {
+  background: linear-gradient(145deg, rgba(148, 163, 184, 0.16), rgba(71, 85, 105, 0.10));
+  border-color: rgba(148, 163, 184, 0.42);
+}
+.visual-intro-head { text-align: center; padding: 0.35rem 0 1rem; }
+.visual-mark {
+  width: 54px; height: 54px; margin: 0 auto 0.7rem; border-radius: 17px;
+  display: grid; place-items: center; color: #f8fafc; font-weight: 900;
+  letter-spacing: -0.08em; background: linear-gradient(145deg, #475569, #111827);
+  border: 1px solid rgba(255,255,255,.18);
+}
+.visual-intro-head h2 { margin: 0 0 .45rem; font-size: 1.22rem; color: #f8fafc; }
+.visual-intro-head p { margin: 0; color: var(--muted); font-size: .82rem; line-height: 1.5; }
+.visual-guide { display: grid; gap: .65rem; }
+.visual-guide-card {
+  position: relative; display: grid; grid-template-columns: 38px 1fr; column-gap: .7rem;
+  padding: .85rem; border: 1px solid var(--border); border-radius: 16px;
+  background: linear-gradient(145deg, rgba(30,41,59,.68), rgba(15,23,42,.72));
+}
+.visual-guide-number {
+  grid-column: 1; grid-row: 1 / span 2; color: #94a3b8; font-size: .72rem;
+  font-weight: 900; letter-spacing: .08em; padding-top: .15rem;
+}
+.visual-guide-card h3 { margin: 0 0 .25rem; color: #f8fafc; font-size: .88rem; }
+.visual-guide-card p { grid-column: 2; margin: 0; color: #aab7c8; font-size: .76rem; line-height: 1.48; }
+.visual-security-note {
+  display: grid; gap: .25rem; margin: .85rem 0; padding: .8rem .9rem;
+  border-radius: 13px; border: 1px solid rgba(148,163,184,.25); background: rgba(148,163,184,.08);
+}
+.visual-security-note strong { color: #e2e8f0; font-size: .78rem; }
+.visual-security-note span { color: #aab7c8; font-size: .73rem; line-height: 1.45; }
