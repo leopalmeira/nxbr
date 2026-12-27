@@ -389,8 +389,8 @@
           </button>
           <button class="action-tile accent" type="button" data-act="go-charge">
             <span class="tile-icon">▦</span>
-            <span class="tile-label">Receber</span>
-            <span class="tile-sub">Gerar QR e chave</span>
+            <span class="tile-label">Cobrar</span>
+            <span class="tile-sub">Gerar cobrança QR</span>
           </button>
         </div>
 
@@ -678,9 +678,24 @@
             )
             .join("")}
         </div>
+        ${slot.data.action === "pay" && pinVal.length === 6 ? '<button class="cta-btn" type="button" data-act="confirm-pin-payment">Pagar</button>' : ""}
       `;
 
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
+      const confirmPayButton = el.querySelector('[data-act="confirm-pin-payment"]');
+      if (confirmPayButton) confirmPayButton.onclick = async () => {
+        confirmPayButton.disabled = true;
+        confirmPayButton.textContent = "PROCESSANDO...";
+        try {
+          const token2 = await wallet.payCharge(slot.data.charge, slot.data.pin);
+          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+          const qrStr = Crypto.encodeQrPacket("NX2", token2);
+          state.latestPaymentOnScreen = { token: token2, qr: qrStr };
+          setScreen(slot, "pay-receipt", { token: token2, qr: qrStr, receiverName: slot.data.charge.receiver_name });
+        } catch (err) {
+          setScreen(slot, "pin", { ...slot.data, pin: "", error: err.message });
+        }
+      };
 
       const handleDigit = async (digit) => {
         let next = pinVal;
@@ -698,15 +713,13 @@
           renderStage();
           return;
         }
-        // Executa a ação assim que completar 6 dígitos!
+        // Pagamento offline só é debitado após o toque explícito no botão Pagar.
+        if (slot.data.action === "pay") {
+          renderStage();
+          return;
+        }
         try {
-          if (slot.data.action === "pay") {
-            const token2 = await wallet.payCharge(slot.data.charge, next);
-            await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
-            const qrStr = Crypto.encodeQrPacket("NX2", token2);
-            state.latestPaymentOnScreen = { token: token2, qr: qrStr };
-            setScreen(slot, "pay-receipt", { token: token2, qr: qrStr, receiverName: slot.data.charge.receiver_name });
-          } else if (slot.data.action === "sync") {
+          if (slot.data.action === "sync") {
             const env = await wallet.buildSyncEnvelope(next);
             const res = await apiFetch("/api/v1/sync", { method: "POST", body: JSON.stringify(env) });
             wallet.confirmSync(res);
