@@ -392,6 +392,11 @@
             <span class="tile-label">Receber</span>
             <span class="tile-sub">Gerar QR e chave</span>
           </button>
+          <button class="action-tile visual-tile" type="button" data-act="go-visual">
+            <span class="tile-icon">▧</span>
+            <span class="tile-label">Dinheiro visual</span>
+            <span class="tile-sub">Usar uma imagem como identificação</span>
+          </button>
         </div>
 
         <div class="secondary-row">
@@ -450,6 +455,7 @@
         renderStage();
       };
       (el.querySelector('[data-act="go-charge"]') || {}).onclick = () => setScreen(slot, "charge-amount", { amount: "" });
+      (el.querySelector('[data-act="go-visual"]') || {}).onclick = () => setScreen(slot, "visual-intro");
       (el.querySelector('[data-act="go-pay"]') || {}).onclick = () => setScreen(slot, "pay-input", { code: "" });
       (el.querySelector('[data-act="go-history"]') || {}).onclick = () => setScreen(slot, "history");
       (el.querySelector('[data-act="go-settings"]') || {}).onclick = () => setScreen(slot, "settings");
@@ -458,6 +464,49 @@
       (el.querySelector('[data-act="go-sync"]') || {}).onclick = () => setScreen(slot, "pin", { action: "sync", pin: "" });
       const wBtn = el.querySelector('[data-act="go-withdraw"]');
       if (wBtn) wBtn.onclick = () => { try { setScreen(slot, "pix-withdraw", { amount: "50,00", pixKey: "" }); } catch (err) { slot.data = { error: "Não foi possível abrir o saque Pix: " + err.message }; renderStage(); } };
+      return;
+    }
+
+    // ===================== NXBR VISUAL — GUIA DE 3 ETAPAS =====================
+    if (slot.screen === "visual-intro") {
+      el.innerHTML = `
+        <div class="screen-nav">
+          <button class="back-btn" type="button" data-act="back">← Voltar</button>
+          <span class="screen-title">Dinheiro visual</span>
+        </div>
+        <div class="visual-intro-head">
+          <div class="visual-mark">NX</div>
+          <h2>Leve seus NXBR em uma imagem</h2>
+          <p>Um papel ou objeto poderá identificar créditos reservados na sua carteira. Veja como funciona:</p>
+        </div>
+        <div class="visual-guide">
+          <article class="visual-guide-card">
+            <div class="visual-guide-number">01</div>
+            <div class="visual-guide-icon" aria-hidden="true">▧</div>
+            <h3>Escolha o que deseja fotografar</h3>
+            <p>Escolha um papel com um rabisco ou outro objeto. Fotografe para criar a identificação visual dos seus créditos.</p>
+          </article>
+          <article class="visual-guide-card">
+            <div class="visual-guide-number">02</div>
+            <div class="visual-guide-icon" aria-hidden="true">⌕</div>
+            <h3>Mostre ao vendedor</h3>
+            <p>Apresente o papel e peça ao vendedor para escanear. O sistema consultará o crédito e validará o pagamento.</p>
+          </article>
+          <article class="visual-guide-card">
+            <div class="visual-guide-number">03</div>
+            <div class="visual-guide-icon" aria-hidden="true">↩</div>
+            <h3>Receba o mesmo papel de volta</h3>
+            <p>Se houver troco, o saldo restante continua vinculado a você. Use o papel novamente ou escaneie no aplicativo para resgatar o saldo na carteira.</p>
+          </article>
+        </div>
+        <div class="visual-security-note">
+          <strong>Seus créditos continuam sendo seus.</strong>
+          <span>O valor precisa ser reservado antes da emissão. A imagem identifica o crédito; o saldo verdadeiro é controlado pelo sistema NXBR.</span>
+        </div>
+        <button class="cta-btn" type="button" data-act="visual-understood">Entendi</button>
+      `;
+      (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
+      (el.querySelector('[data-act="visual-understood"]') || {}).onclick = () => setScreen(slot, "home");
       return;
     }
 
