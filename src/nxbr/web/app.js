@@ -117,6 +117,7 @@
   }
 
   async function showWalletGate(message = "") {
+    const requestedRole = new URLSearchParams(window.location.search).get("perfil") === "MERCHANT" ? "MERCHANT" : "CLIENT";
     document.body.classList.add("nxbr-locked", "nxbr-splash-home");
     const stage = document.getElementById("phones-stage");
     const saved = [];
@@ -158,7 +159,7 @@
             <label class="nxbr-input-wrap"><span>✉</span><input id="nxbr-email" type="email" autocomplete="email" placeholder="E-mail" aria-label="E-mail"></label>
             <label class="nxbr-input-wrap"><span>♙</span><input id="nxbr-new-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Senha (6 dígitos)" aria-label="Senha"></label>
             <label class="nxbr-input-wrap"><span>♙</span><input id="nxbr-confirm-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Confirmar senha" aria-label="Confirmar senha"></label>
-            <input id="nxbr-role" type="hidden" value="CLIENT">
+            <input id="nxbr-role" type="hidden" value="${requestedRole}">
             <button id="nxbr-create" class="cta-btn" type="button">Cadastrar</button>
             <p class="nxbr-auth-note nxbr-security-note">♢ Seus dados são protegidos com criptografia avançada.</p>
           </div>
