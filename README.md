@@ -601,3 +601,10 @@ O sistema deve permitir revogar a carteira/aparelho perdido e impedir que uma c�
 O objetivo arquitetural é que o conteúdo comercial detalhado permaneça nas carteiras dos participantes, enquanto a rede recebe apenas provas e metadados estritamente necessários à segurança e à conciliação. O protocolo não precisa consultar um banco ou um servidor central a cada pagamento presencial. Internet pode ser necessária para aquisição inicial de créditos, resgate em reais, sincronização, recuperação e outros serviços externos.
 
 O projeto não promete anonimato absoluto, ausência de registros legalmente exigíveis, imunidade a fiscalização ou dispensa de obrigações fiscais dos comerciantes. A operação offline é uma característica técnica do meio de pagamento, não uma autorização para deixar de cumprir a legislação aplicável.
+
+
+## ◈ Dinheiro Visual — pagamento por reconhecimento do objeto
+
+A regra funcional aprovada para o pagamento por fotografia está documentada em [docs/ESPECIFICACAO_DINHEIRO_VISUAL.md](docs/ESPECIFICACAO_DINHEIRO_VISUAL.md). O vendedor informa o valor, escolhe Dinheiro Visual e fotografa o objeto apresentado pelo cliente. Após reconhecimento e validação online, o servidor debita o saldo vinculado ao objeto, credita imediatamente a carteira do vendedor e confirma **PAGAMENTO ACEITO**. O saldo residual permanece vinculado ao mesmo objeto (ex.: 100 NXBR − 85 NXBR = 15 NXBR).
+
+**Atenção:** esta é a especificação aprovada, não uma declaração de que o fluxo já esteja implementado. Reconhecimento visual, antifalsificação, liquidação atômica, comprovantes e testes de concorrência ainda precisam ser desenvolvidos e validados. O fluxo exige conexão no momento da compra para impedir gasto duplo entre vendedores.
