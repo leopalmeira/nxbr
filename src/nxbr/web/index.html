@@ -79,11 +79,29 @@
     </section>
   </main>
 
+  <script>
+    (function () {
+      function showBootError(message) {
+        var stage = document.getElementById("phones-stage");
+        if (!stage || document.body.classList.contains("nxbr-locked") && stage.querySelector(".nxbr-splash")) return;
+        stage.innerHTML = '<section role="alert" style="max-width:420px;margin:2rem auto;padding:1.25rem;border:1px solid #7f1d1d;border-radius:16px;background:#160b0b;color:#fff;text-align:center"><h2 style="margin-top:0">Não foi possível iniciar a carteira</h2><p style="color:#fecaca">O aplicativo encontrou uma falha ao carregar. Seus dados locais não foram apagados.</p><button type="button" onclick="location.reload()" style="padding:.8rem 1.2rem;border:0;border-radius:10px;font-weight:700">Tentar novamente</button><p style="font-size:.72rem;color:#cbd5e1;overflow-wrap:anywhere"></p></section>';
+        var detail = stage.querySelector("p:last-child");
+        if (detail) detail.textContent = String(message || "Falha de inicialização").slice(0, 220);
+      }
+      window.addEventListener("error", function (event) {
+        if (event.target && event.target !== window) showBootError("Falha ao carregar: " + (event.target.src || event.target.href || event.target.tagName));
+        else showBootError((event.message || "Erro JavaScript") + (event.lineno ? " · linha " + event.lineno : ""));
+      }, true);
+      window.addEventListener("unhandledrejection", function (event) {
+        showBootError(event.reason && event.reason.message ? event.reason.message : event.reason || "Falha assíncrona");
+      });
+    })();
+  </script>
   <script src="/static/ed25519.js"></script>
   <script src="/static/qr.js"></script>
   <script src="/static/crypto-bridge.js"></script>
   <script src="/static/wallet-store.js"></script>
   <script src="/static/nfc-bridge.js"></script>
-  <script src="/static/app.js?v=20261228-login-flow-v22"></script>
+  <script src="/static/app.js?v=20261228-auth-guard-v23"></script>
 </body>
 </html>
