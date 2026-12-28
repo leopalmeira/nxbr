@@ -530,8 +530,8 @@ class NxBrServerService:
                         amount_cents=test_amount, now=ts,
                     )
                     self.db.conn.execute(
-                        "INSERT INTO test_credit_grants (wallet_id, identity_hash, amount_cents, load_id, granted_at) VALUES (?, ?, ?, ?, ?)",
-                        (wid, doc_hash, test_amount, load_id, ts),
+                        "INSERT INTO test_credit_grants (wallet_id, identity_hash, amount_cents, load_id, voucher_json, granted_at) VALUES (?, ?, ?, ?, ?, ?)",
+                        (wid, doc_hash, test_amount, load_id, test_voucher.model_dump_json(), ts),
                     )
                     self.db.conn.execute(
                         "UPDATE wallets SET server_balance_cents = server_balance_cents + ? WHERE wallet_id = ?",
@@ -554,6 +554,60 @@ class NxBrServerService:
                 "recovery_code": recovery_code,
                 "test_credit_voucher": test_voucher,
             }
+
+    def claim_test_credit(self, wallet_id: str, *, now: int | None = None) -> LoadVoucher:
+        """Entrega/recupera o voucher único da conta de teste configurada no ambiente."""
+        ts = int(time.time()) if now is None else int(now)
+        email = os.environ.get("NXBR_TEST_ACCOUNT_EMAIL", "").strip().lower()
+        amount = int(os.environ.get("NXBR_TEST_CREDIT_CENTS", "1000000"))
+        if not email or amount != 1_000_000:
+            raise ProtocolError("Crédito de teste não está habilitado.")
+        identity_hash = sha256_hex(f"NXBR:DOC:{email}".encode("utf-8"))
+        with self.db._lock:
+            self.db.conn.execute("BEGIN IMMEDIATE")
+            try:
+                wallet = self.db.conn.execute(
+                    "SELECT wallet_id, document_hash, status FROM wallets WHERE wallet_id = ?",
+                    (wallet_id,),
+                ).fetchone()
+                if wallet is None or wallet["document_hash"] != identity_hash:
+                    raise AuthenticationError("Esta carteira não está autorizada a receber o crédito de teste.")
+                if wallet["status"] != "ACTIVE":
+                    raise AccountFrozenError("Carteira indisponível para receber crédito.")
+                grant = self.db.conn.execute(
+                    "SELECT voucher_json FROM test_credit_grants WHERE identity_hash = ?",
+                    (identity_hash,),
+                ).fetchone()
+                if grant is not None:
+                    self.db.conn.commit()
+                    return LoadVoucher.model_validate_json(grant["voucher_json"])
+                load_id = "test_" + secrets.token_hex(12)
+                pix_txid = "NXBRTEST" + secrets.token_hex(10).upper()
+                voucher = self.ca.issue_load_voucher(
+                    load_id=load_id, pix_txid=pix_txid, wallet_id=wallet_id,
+                    amount_cents=amount, now=ts,
+                )
+                self.db.conn.execute(
+                    "INSERT INTO test_credit_grants (wallet_id, identity_hash, amount_cents, load_id, voucher_json, granted_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (wallet_id, identity_hash, amount, load_id, voucher.model_dump_json(), ts),
+                )
+                self.db.conn.execute(
+                    "UPDATE wallets SET server_balance_cents = server_balance_cents + ? WHERE wallet_id = ?",
+                    (amount, wallet_id),
+                )
+                self.db.append_audit(
+                    event_type="TEST_CREDIT_GRANTED",
+                    wallet_id=wallet_id,
+                    ref_id=load_id,
+                    amount_cents=amount,
+                    details={"classification": "NON_REDEEMABLE_TEST_CREDIT", "one_time": True},
+                    now=ts,
+                )
+                self.db.conn.commit()
+                return voucher
+            except Exception:
+                self.db.conn.rollback()
+                raise
 
     # ------------------------------------------------------------------
     # 2. Carga Pix Simulada (On-Ramp -> Emissão de LoadVoucher Assinado)
