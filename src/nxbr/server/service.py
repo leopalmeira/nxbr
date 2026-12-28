@@ -264,9 +264,9 @@ class NxBrServerService:
                 object_id = "NVO-" + secrets.token_hex(12).upper()
                 self.db.conn.execute(
                     """INSERT INTO visual_objects
-                       (object_id, creator_wallet_id, balance_cents, status, fingerprint_json, created_at, updated_at)
-                       VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?)""",
-                    (object_id, wallet_id, amount_cents, json.dumps(fingerprint, separators=(",", ":")), ts, ts),
+                       (object_id, creator_wallet_id, balance_cents, status, fingerprint_json, image_b64, created_at, updated_at)
+                       VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?, ?)""",
+                    (object_id, wallet_id, amount_cents, json.dumps(fingerprint, separators=(",", ":")), image_b64, ts, ts),
                 )
                 self.db.conn.execute(
                     "UPDATE wallets SET server_balance_cents = server_balance_cents - ? WHERE wallet_id = ?",
