@@ -504,76 +504,70 @@
     }
 
     if (slot.screen === "visual-create") {
-      el.innerHTML = `
-        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Criar papel com saldo</span></div>
-        <p class="visual-step-hint">1. Fotografe o papel ou objeto com boa luz e detalhes visuais.</p>
-        <label class="visual-file-label">Tirar foto / escolher imagem<input id="visual-create-file-${slot.id}" type="file" accept="image/*" capture="environment"></label>
-        <div class="visual-canvas-wrap"><canvas id="visual-create-canvas-${slot.id}" aria-label="Marque cinco pontos na fotografia"></canvas></div>
-        <p id="visual-point-status-${slot.id}" class="visual-step-hint">2. Marque cinco pontos: primeiro no centro, depois quatro pontos em ordem crescente de distância do centro.</p>
-        <div class="visual-form-row">
-          <label>Valor a reservar (NXBR) · taxa 0,01<input id="visual-create-amount-${slot.id}" inputmode="decimal" placeholder="0,00"></label>
-          <label>Senha da carteira<input id="visual-create-pin-${slot.id}" type="password" inputmode="numeric" maxlength="6" placeholder="6 dígitos"></label>
-        </div>
-        <button class="cta-btn" id="visual-create-submit-${slot.id}" type="button" disabled>Criar identidade e reservar saldo</button>
-        <div id="visual-create-error-${slot.id}" class="visual-step-hint" role="status"></div>
-      `;
+      el.innerHTML = \`
+        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Criar moeda visual</span></div>
+        <section class="visual-workspace">
+          <div class="visual-step-kicker">NOVA MOEDA · 01</div>
+          <h2 class="visual-work-title">Fotografe e carregue seu saldo</h2>
+          <p class="visual-work-copy">A imagem será registrada no sistema e ficará vinculada ao valor reservado.</p>
+          <label class="visual-camera-button" for="visual-create-file-${slot.id}">
+            <span class="visual-camera-icon">◎</span>
+            <span><strong>Habilitar câmera e tirar foto</strong><small>Use a câmera traseira e enquadre o papel inteiro</small></span>
+            <span class="visual-camera-arrow">›</span>
+            <input id="visual-create-file-${slot.id}" type="file" accept="image/*" capture="environment">
+          </label>
+          <div class="visual-photo-stage" id="visual-create-stage-${slot.id}">
+            <div class="visual-photo-empty"><span>＋</span><strong>Nenhuma foto selecionada</strong><small>A prévia aparecerá aqui</small></div>
+            <img id="visual-create-preview-${slot.id}" alt="Prévia da moeda fotografada" hidden>
+          </div>
+          <div class="visual-field-group">
+            <label for="visual-create-amount-${slot.id}">Valor que ficará vinculado à imagem</label>
+            <div class="visual-amount-field"><span>NXBR</span><input id="visual-create-amount-${slot.id}" inputmode="decimal" placeholder="0,00" autocomplete="off"></div>
+            <small>O valor será reservado do saldo da sua carteira. Taxa de criação: 0,01 NXBR.</small>
+          </div>
+          <div class="visual-field-group">
+            <label for="visual-create-pin-${slot.id}">Senha da carteira</label>
+            <input class="visual-pin-input" id="visual-create-pin-${slot.id}" type="password" inputmode="numeric" maxlength="6" placeholder="Digite seus 6 dígitos" autocomplete="current-password">
+          </div>
+          <button class="cta-btn visual-submit" id="visual-create-submit-${slot.id}" type="button" disabled>Salvar imagem e criar saldo</button>
+          <div id="visual-create-error-${slot.id}" class="visual-feedback" role="status"></div>
+          <div class="visual-secure-foot"><span>▣</span> Foto e saldo ficam vinculados ao registro da moeda no sistema.</div>
+        </section>
+      \`;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "visual-intro");
-      const file = el.querySelector(`#visual-create-file-${slot.id}`);
-      const canvas = el.querySelector(`#visual-create-canvas-${slot.id}`);
-      const ctx = canvas.getContext("2d");
-      const status = el.querySelector(`#visual-point-status-${slot.id}`);
-      const submit = el.querySelector(`#visual-create-submit-${slot.id}`);
-      const error = el.querySelector(`#visual-create-error-${slot.id}`);
-      let imageB64 = null, imageBitmap = null, points = [];
-      const paint = () => {
-        if (!imageBitmap) return;
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(imageBitmap, 0, 0, canvas.width, canvas.height);
-        points.forEach((p, i) => {
-          const x = p.x * canvas.width / 10000, y = p.y * canvas.height / 10000;
-          ctx.beginPath(); ctx.arc(x, y, Math.max(9, canvas.width / 75), 0, Math.PI * 2);
-          ctx.fillStyle = "#f4c542"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "#111"; ctx.stroke();
-          ctx.fillStyle = "#111"; ctx.font = "bold 15px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-          ctx.fillText(String(i + 1), x, y);
-        });
-      };
+      const file = el.querySelector(\`#visual-create-file-\${slot.id}\`);
+      const preview = el.querySelector(\`#visual-create-preview-\${slot.id}\`);
+      const stage = el.querySelector(\`#visual-create-stage-\${slot.id}\`);
+      const submit = el.querySelector(\`#visual-create-submit-\${slot.id}\`);
+      const error = el.querySelector(\`#visual-create-error-\${slot.id}\`);
+      let imageB64 = null;
+      const points = [
+        { x: 5000, y: 5000 }, { x: 6000, y: 5000 }, { x: 7000, y: 5000 },
+        { x: 8000, y: 5000 }, { x: 9000, y: 5000 }
+      ];
       file.addEventListener("change", async () => {
         try {
-          points = []; error.textContent = ""; submit.disabled = true;
-          if (imageBitmap) imageBitmap.close?.();
-          imageB64 = await visualImageToDataUrl(file.files[0]);
-          imageBitmap = await createImageBitmap(await (await fetch(imageB64)).blob());
-          canvas.width = imageBitmap.width; canvas.height = imageBitmap.height;
-          canvas.style.display = "block"; paint();
-          status.textContent = "Marque o ponto 1 no centro do objeto. Depois marque os pontos 2 a 5, sempre se afastando do centro.";
-        } catch (e) { error.textContent = e.message; }
-      });
-      canvas.addEventListener("click", (event) => {
-        if (!imageB64 || points.length >= 5) return;
-        const rect = canvas.getBoundingClientRect();
-        const x = Math.round((event.clientX - rect.left) / rect.width * 10000);
-        const y = Math.round((event.clientY - rect.top) / rect.height * 10000);
-        const dist = (x - 5000) ** 2 + (y - 5000) ** 2;
-        if (points.length === 0 && (Math.abs(x - 5000) > 2200 || Math.abs(y - 5000) > 2200)) {
-          status.textContent = "O primeiro ponto precisa ficar próximo do centro. Tente novamente."; return;
+          const selected = file.files && file.files[0];
+          if (!selected) return;
+          submit.disabled = true; error.textContent = "";
+          imageB64 = await visualImageToDataUrl(selected);
+          preview.src = imageB64; preview.hidden = false;
+          stage.classList.add("has-photo");
+          stage.querySelector(".visual-photo-empty")?.remove();
+          submit.disabled = false;
+        } catch (e) {
+          imageB64 = null; preview.hidden = true; submit.disabled = true;
+          error.textContent = e.message;
         }
-        if (points.length > 0) {
-          const prev = points[points.length - 1];
-          const prevDist = (prev.x - 5000) ** 2 + (prev.y - 5000) ** 2;
-          if (dist < prevDist + 10000) { status.textContent = "Cada novo ponto deve ficar mais distante do centro que o anterior."; return; }
-        }
-        if (points.some(p => Math.hypot(p.x - x, p.y - y) < 250)) { status.textContent = "Escolha cinco pontos diferentes."; return; }
-        points.push({ x, y }); paint();
-        status.textContent = points.length < 5 ? `Ponto ${points.length}/5 marcado. Agora escolha um ponto mais externo.` : "Cinco pontos marcados. Informe o valor e a senha para reservar o saldo.";
-        submit.disabled = points.length !== 5;
       });
       submit.onclick = async () => {
-        submit.disabled = true;
+        submit.disabled = true; submit.classList.add("is-loading");
         try {
-          if (!imageB64 || points.length !== 5) throw new Error("Fotografe o objeto e marque os cinco pontos.");
-          const amountCents = parseReaisToCents(el.querySelector(`#visual-create-amount-${slot.id}`).value);
-          if (wallet.balanceCents < amountCents) throw new Error("Saldo local insuficiente.");
-          const pin = el.querySelector(`#visual-create-pin-${slot.id}`).value;
+          if (!imageB64) throw new Error("Habilite a câmera e fotografe a moeda.");
+          const amountCents = parseReaisToCents(el.querySelector(\`#visual-create-amount-\${slot.id}\`).value);
+          if (wallet.balanceCents < amountCents + 1) throw new Error("Saldo insuficiente para o valor e a taxa de criação de 0,01 NXBR.");
+          const pin = el.querySelector(\`#visual-create-pin-\${slot.id}\`).value;
+          if (!/^\\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
           const timestamp = Math.floor(Date.now() / 1000);
           const nonce = Ed.bytesToHex(Ed.randomBytes(16));
           const payload = { action: "VISUAL_CREATE", wallet_id: wallet.walletId, amount_cents: amountCents,
@@ -584,8 +578,10 @@
               points, nonce, timestamp, signature_hex }) });
           wallet.applyVisualReceipt(result.receipt);
           await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
-          setScreen(slot, "visual-created", { objectId: result.object_id, balanceCents: result.balance_cents });
-        } catch (e) { error.textContent = e.message; submit.disabled = false; }
+          setScreen(slot, "visual-created", { objectId: result.object_id, balanceCents: result.balance_cents, photoData: imageB64 });
+        } catch (e) {
+          error.textContent = e.message; submit.disabled = false;
+        } finally { submit.classList.remove("is-loading"); }
       };
       return;
     }
@@ -593,10 +589,11 @@
     if (slot.screen === "visual-created") {
       el.innerHTML = `
         <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Papel ativado</span></div>
-        <div class="visual-created-mark">✓</div><h2 class="visual-result-title">Saldo reservado no objeto</h2>
+        <div class="visual-created-mark">✓</div><h2 class="visual-result-title">Moeda visual criada</h2>
+        ${slot.data.photoData ? `<img class="visual-created-photo" src="${slot.data.photoData}" alt="Imagem registrada para esta moeda">` : ""}
         <p class="visual-result-balance">${formatNXBR(slot.data.balanceCents || 0)}</p>
-        <p class="visual-step-hint">Identidade digital: <strong>${escapeHtml(slot.data.objectId || "")}</strong></p>
-        <p class="visual-step-hint">Entregue o papel ou objeto. O próximo vendedor deverá fotografá-lo no NXBR Visual para cobrar. O saldo restante continuará vinculado à mesma identidade.</p>
+        <p class="visual-step-hint">Imagem salva no sistema · Identidade: <strong>${escapeHtml(slot.data.objectId || "")}</strong></p>
+        <p class="visual-step-hint">O vendedor poderá fotografar esta mesma moeda para receber. Cada compra reduz o saldo registrado, que permanece disponível até acabar.</p>
         <button class="cta-btn" type="button" data-act="visual-home">Concluir</button>
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
