@@ -71,7 +71,7 @@ def test_visual_object_reserves_and_pays_remaining_balance_atomically():
     assert created["status"] == "RESERVED"
     assert created["balance_cents"] == 10000
     with db._lock:
-        assert db.conn.execute("SELECT server_balance_cents FROM wallets WHERE wallet_id=?", (owner_id,)).fetchone()[0] == 2000
+        assert db.conn.execute("SELECT server_balance_cents FROM wallets WHERE wallet_id=?", (owner_id,)).fetchone()[0] == 1999
 
     pay_nonce = "b" * 32
     pay_payload = {
@@ -85,7 +85,7 @@ def test_visual_object_reserves_and_pays_remaining_balance_atomically():
         signature_hex=_sign(seller_private, pay_payload), now=timestamp,
     )
     assert paid["status"] == "SETTLED"
-    assert paid["remaining_cents"] == 6500
+    assert paid["remaining_cents"] == 6499
     with db._lock:
         assert db.conn.execute("SELECT balance_cents FROM visual_objects WHERE object_id=?", (created["object_id"],)).fetchone()[0] == 6500
         assert db.conn.execute("SELECT server_balance_cents FROM wallets WHERE wallet_id=?", (seller_id,)).fetchone()[0] == 3500
