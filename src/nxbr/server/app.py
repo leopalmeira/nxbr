@@ -360,7 +360,7 @@ def create_app(
         @app.get("/download/apk/pessoal", include_in_schema=False)
         def download_personal_apk() -> RedirectResponse:
             return RedirectResponse(
-                "https://github.com/leopalmeira/nxbr/releases/download/android-latest/nxbr-pessoal.apk",
+                "https://github.com/leopalmeira/nxbr/releases/download/android-latest/app-pessoal-debug.apk",
                 status_code=302,
                 headers={"Cache-Control": "no-store"},
             )
@@ -368,7 +368,7 @@ def create_app(
         @app.get("/download/apk/vendedor", include_in_schema=False)
         def download_merchant_apk() -> RedirectResponse:
             return RedirectResponse(
-                "https://github.com/leopalmeira/nxbr/releases/download/android-latest/nxbr-vendedor.apk",
+                "https://github.com/leopalmeira/nxbr/releases/download/android-latest/app-vendedor-debug.apk",
                 status_code=302,
                 headers={"Cache-Control": "no-store"},
             )
