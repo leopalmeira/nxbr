@@ -46,6 +46,16 @@ class NxBrDatabase:
             );
             CREATE INDEX IF NOT EXISTS idx_account_credentials_wallet ON account_credentials(wallet_id);
 
+            CREATE TABLE IF NOT EXISTS wallet_encrypted_backups (
+                wallet_id TEXT PRIMARY KEY,
+                salt_hex TEXT NOT NULL,
+                iv_hex TEXT NOT NULL,
+                cipher_b64 TEXT NOT NULL,
+                version INTEGER NOT NULL DEFAULT 1,
+                updated_at INTEGER NOT NULL,
+                FOREIGN KEY (wallet_id) REFERENCES wallets(wallet_id)
+            );
+
             CREATE TABLE IF NOT EXISTS ca_state (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 public_key_hex TEXT NOT NULL,
