@@ -6,3 +6,5 @@ pydantic>=2.10.0,<3.0.0
 segno>=1.6.1
 pytest>=8.3.0
 httpx>=0.28.0
+opencv-python-headless>=4.10.0.84,<5.0.0
+numpy>=1.26.0,<3.0.0
