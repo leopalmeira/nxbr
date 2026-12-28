@@ -119,8 +119,8 @@ def create_app(
     service = NxBrServerService(database, quarantine_seconds=quarantine_seconds)
 
     app = FastAPI(
-        title="NxBr — Plataforma de Carteira Digital Offline",
-        version="0.1.0",
+        title="NXBR — Rede P2P e Carteira Digital Experimental",
+        version="0.2.0",
         docs_url="/api/docs",
         redoc_url=None,
     )
