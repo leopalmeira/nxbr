@@ -49,6 +49,11 @@ class CreatePixLoadRequest(BaseModel):
     amount_cents: int = Field(gt=0, le=10_000_000)
 
 
+class ClaimTestCreditRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+
+
 class RedeemCreditCodeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
@@ -229,6 +234,11 @@ def create_app(
         res = service.sync_wallet(envelope)
         res["latest_crl"] = res["latest_crl"].model_dump()
         return res
+
+    @app.post("/api/v1/test-credit/claim")
+    def claim_test_credit(req: ClaimTestCreditRequest) -> dict[str, Any]:
+        voucher = service.claim_test_credit(req.wallet_id)
+        return {"status": "ISSUED", "load_voucher": voucher.model_dump(), "classification": "TEST_ONLY_NON_REDEEMABLE"}
 
     @app.post("/api/v1/credits/redeem")
     def redeem_credit_code(req: RedeemCreditCodeRequest) -> dict[str, Any]:
