@@ -4,80 +4,88 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#050505">
-  <meta name="description" content="NXBR: pagamentos presenciais entre carteiras, mesmo sem internet, com taxa NXBR zero nas transferências offline.">
-  <title>NXBR — Liberdade em movimento</title>
+  <meta name="description" content="NXBR: proposta de rede P2P descentralizada para movimentação de valor digital, com validadores independentes e taxa de protocolo planejada.">
+  <title>NXBR — Rede digital descentralizada</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/landing.css?v=20261211-handshake-mobile-v5">
+  <link rel="stylesheet" href="/static/landing.css?v=20261228-network-v1">
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="/" aria-label="NXBR início"><span class="brand-mark">N</span><span>NXBR</span></a>
     <nav aria-label="Navegação principal">
-      <a href="#como-funciona">Como funciona</a>
+      <a href="#rede">A rede</a>
       <a href="#vantagens">Vantagens</a>
-      <a class="nav-cta" href="/download/">Acessar carteira <span aria-hidden="true">↗</span></a>
+      <a class="nav-cta" href="/download/">Conhecer a carteira <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
   <main>
     <section class="hero">
       <div class="hero-copy">
-        <p class="eyebrow"><span></span> MOEDA DIGITAL · PAGAMENTOS OFFLINE</p>
-        <h1>Seu dinheiro digital.<br><em>Sua liberdade.</em></h1>
-        <p class="lead">Pague, receba e venda sem pagar taxas ou comissões à NXBR. Faça transferências presenciais entre carteiras, mesmo sem internet, com uma experiência simples e criada para funcionar onde a conexão não chega.</p>
+        <p class="eyebrow"><span></span> REDE P2P · PROTOCOLO EM DESENVOLVIMENTO</p>
+        <h1>Valor digital.<br><em>Rede sem fronteiras.</em></h1>
+        <p class="lead">A NXBR está sendo construída para permitir que carteiras se conectem diretamente por uma rede P2P, com transações assinadas, validadores independentes e um histórico compartilhado. A proposta é dar mais autonomia às movimentações digitais, sem depender de um único operador para validar cada transferência.</p>
         <div class="hero-actions">
           <a class="button button-light" href="/download/">Conhecer a carteira <span aria-hidden="true">↗</span></a>
-          <a class="button button-quiet" href="#como-funciona">Entenda como funciona</a>
+          <a class="button button-quiet" href="#rede">Conheça a arquitetura</a>
         </div>
-        <p class="hero-note"><span class="silver-dot"></span> Zero taxas e comissões cobradas pela NXBR para pagar, receber e transferir.</p>
+        <p class="hero-note"><span class="silver-dot"></span> Projeto experimental. Rede, consenso e integração financeira ainda estão em desenvolvimento.</p>
       </div>
       <figure class="hero-art">
-        <img src="/static/handshake-monochrome.svg" alt="Duas pessoas com rostos visíveis sorrindo e apertando as mãos em um acordo comercial, em fotografia monocromática." fetchpriority="high">
-        <figcaption class="art-caption">PARCERIAS SEM FRONTEIRAS <small>NXBR · LIBERDADE EM MOVIMENTO</small></figcaption>
+        <img src="/static/handshake-monochrome.svg" alt="Duas pessoas apertando as mãos em um acordo, em fotografia monocromática." fetchpriority="high">
+        <figcaption class="art-caption">VALOR CONECTA PESSOAS <small>NXBR · REDE P2P</small></figcaption>
       </figure>
     </section>
 
-    <section class="promise-strip" aria-label="Pilares do NXBR">
-      <article><strong>100% OFFLINE*</strong><span>Pagamentos presenciais sem internet</span></article>
-      <article><strong>R$ 0</strong><span>Sem taxas ou comissão da NXBR para pagar e receber</span></article>
-      <article><strong>1 : 1</strong><span>Paridade planejada: 1 NXBR = R$ 1,00</span></article>
+    <section class="promise-strip" aria-label="Princípios propostos da NXBR">
+      <article><strong>P2P</strong><span>Comunicação direta entre nós da rede</span></article>
+      <article><strong>0,01 NXBR</strong><span>Taxa de protocolo proposta por operação tarifável</span></article>
+      <article><strong>1 : 1</strong><span>Paridade pretendida: 1 NXBR = R$ 1,00, condicionada à reserva</span></article>
     </section>
 
-    <section class="section" id="como-funciona">
+    <section class="section" id="rede">
       <div class="section-heading">
-        <p class="eyebrow">SIMPLES COMO DEVE SER</p>
-        <h2>Transferir valor.<br><em>Mesmo sem sinal.</em></h2>
-        <p>Prepare sua carteira com conexão. Depois, pagamentos presenciais entre aparelhos podem ser realizados offline por QR Code. A sincronização acontece quando a internet voltar.</p>
+        <p class="eyebrow">UMA REDE, VÁRIOS PARTICIPANTES</p>
+        <h2>Validação distribuída.<br><em>Regras verificáveis.</em></h2>
+        <p>A arquitetura proposta separa a rede de movimentação interna da ponte financeira. Nós independentes verificam transações e participam do consenso. Um parceiro financeiro aprovado será responsável pela conexão com Pix, reserva em reais e resgates.</p>
       </div>
       <div class="steps">
-        <article class="step"><span class="step-number">01</span><div class="step-icon">↗</div><h3>Quem recebe cobra</h3><p>Informa o valor e apresenta o QR Code da cobrança.</p></article>
-        <article class="step"><span class="step-number">02</span><div class="step-icon">⌁</div><h3>Quem paga confirma</h3><p>Confere o destinatário, autoriza na carteira e gera o comprovante digital.</p></article>
-        <article class="step"><span class="step-number">03</span><div class="step-icon">✓</div><h3>O recebedor valida</h3><p>Confere o comprovante no próprio aparelho. Os registros podem ser sincronizados depois.</p></article>
+        <article class="step"><span class="step-number">01</span><div class="step-icon">⌘</div><h3>Carteiras e assinaturas</h3><p>As operações são autorizadas por chaves criptográficas da carteira, sem compartilhar a chave privada.</p></article>
+        <article class="step"><span class="step-number">02</span><div class="step-icon">◈</div><h3>Rede P2P e validadores</h3><p>Nós independentes propagam e verificam transações conforme as regras públicas do protocolo.</p></article>
+        <article class="step"><span class="step-number">03</span><div class="step-icon">▤</div><h3>Histórico compartilhado</h3><p>O registro distribuído mantém a sequência das operações e permite auditoria do histórico da rede.</p></article>
       </div>
-      <p class="fineprint">*Offline refere-se ao fluxo presencial entre carteiras previamente preparadas. Cadastro, recarga, retirada e sincronização podem exigir internet.</p>
+      <p class="fineprint">A descentralização completa depende da implementação do consenso, da independência real dos validadores e de auditorias. Esses recursos não devem ser considerados prontos antes da validação técnica.</p>
     </section>
 
     <section class="feature-band" id="vantagens">
-      <div class="feature-intro"><p class="eyebrow">O ESSENCIAL, SEM COMPLICAÇÃO</p><h2>Mais autonomia.<br><em>Menos barreiras.</em></h2></div>
+      <div class="feature-intro"><p class="eyebrow">O QUE A NXBR PRETENDE OFERECER</p><h2>Autonomia com<br><em>transparência.</em></h2></div>
       <div class="feature-list">
-        <article><span>01</span><div><h3>Pagamentos e recebimentos sem taxas</h3><p>A NXBR não cobra taxa ou comissão própria para pagar, receber ou vender usando a carteira. Eventuais custos de serviços externos são informados separadamente.</p></div></article>
-        <article><span>02</span><div><h3>Venda sem comissão da plataforma</h3><p>Receba o valor combinado sem pagar comissão à NXBR pela venda. Isso não elimina tributos ou obrigações legais que possam se aplicar à atividade.</p></div></article>
-        <article><span>03</span><div><h3>Pagamentos offline</h3><p>Transfira presencialmente sem depender de Wi-Fi ou dados móveis no momento do pagamento.</p></div></article>
-        <article><span>04</span><div><h3>QR Code e NFC compatível</h3><p>QR Code como fluxo principal e NFC em aparelhos compatíveis. Sem dependência de Bluetooth.</p></div></article>
-        <article><span>05</span><div><h3>Valor de referência</h3><p>O projeto adota como objetivo a paridade de 1 NXBR para R$ 1,00. Isso não representa garantia atual de conversão ou resgate.</p></div></article>
+        <article><span>01</span><div><h3>Sem validador único</h3><p>O desenho prevê vários operadores independentes para verificar operações e participar do consenso.</p></div></article>
+        <article><span>02</span><div><h3>Taxa de protocolo clara</h3><p>Regra proposta: desconto único de 0,01 NXBR por operação tarifável, com distribuição definida por governança. A regra ainda não está aprovada para produção.</p></div></article>
+        <article><span>03</span><div><h3>Dinheiro visual</h3><p>Conceito em desenvolvimento para vincular um saldo reservado à identidade visual de um papel ou objeto, permitindo pagamentos sucessivos com saldo remanescente.</p></div></article>
+        <article><span>04</span><div><h3>Pagamentos presenciais</h3><p>QR Code e NFC compatível são meios previstos para aproximar carteiras. Operações offline exigem limites e conciliação para evitar gasto duplo.</p></div></article>
+        <article><span>05</span><div><h3>Paridade pretendida</h3><p>Objetivo de 1 NXBR = R$ 1,00, condicionado à reserva integral, ao parceiro financeiro e à estrutura regulatória adequada. Não há garantia atual de resgate.</p></div></article>
+      </div>
+    </section>
+
+    <section class="section" id="dinheiro-visual">
+      <div class="section-heading">
+        <p class="eyebrow">IDENTIDADE DIGITAL PARA OBJETOS FÍSICOS</p>
+        <h2>Um papel na mão.<br><em>Saldo controlado na rede.</em></h2>
+        <p>O conceito NXBR Visual prevê fotografar um papel ou objeto, marcar cinco pontos de referência do centro para fora e associar uma identidade digital a um saldo reservado. Ao pagar, o vendedor consulta a identidade, informa o valor e recebe o crédito; o objeto permanece com o saldo restante. A identificação visual e os controles antifraude ainda precisam ser implementados e testados.</p>
       </div>
     </section>
 
     <section class="closing">
-      <p class="eyebrow">NXBR · LIBERDADE EM MOVIMENTO</p>
-      <h2>Seu dinheiro acompanha<br><em>você. Até offline.</em></h2>
-      <a class="button button-light" href="/download/">Acessar a carteira <span aria-hidden="true">↗</span></a>
-      <p class="closing-note">Projeto em desenvolvimento. Não utilize para movimentar dinheiro real.</p>
+      <p class="eyebrow">NXBR · PROJETO EM DESENVOLVIMENTO</p>
+      <h2>Conheça a proposta.<br><em>Acompanhe a evolução.</em></h2>
+      <a class="button button-light" href="/download/">Conhecer a carteira <span aria-hidden="true">↗</span></a>
+      <p class="closing-note">A carteira atual é experimental. Não utilize para movimentar dinheiro real.</p>
     </section>
   </main>
   <footer>
     <a class="brand footer-brand" href="/"><span class="brand-mark">N</span><span>NXBR</span></a>
-    <p>Projeto experimental de carteira digital para pagamentos presenciais offline.</p>
-    <small>As transferências offline e a taxa NXBR zero são características do projeto em desenvolvimento. A paridade de 1 NXBR = R$ 1,00 é uma referência planejada, não uma garantia de conversão. Integração Pix real, auditoria independente e homologações ainda não foram concluídas. Tributos e obrigações legais aplicáveis não são eliminados pelo uso da plataforma.</small>
+    <p>Projeto experimental de rede P2P e carteira digital.</p>
+    <small>A NXBR ainda não opera como moeda resgatável. Consenso distribuído, validadores independentes, reconhecimento visual antifraude e integração Pix real ainda não foram concluídos. A paridade de 1 NXBR = R$ 1,00 é uma meta condicionada a reserva integral e parceiro financeiro aprovado. A taxa de 0,01 NXBR é uma regra proposta, não uma tarifa em produção.</small>
   </footer>
 </body>
 </html>
