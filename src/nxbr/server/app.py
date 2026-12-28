@@ -357,10 +357,18 @@ def create_app(
         def serve_wallet() -> FileResponse:
             return FileResponse(WEB_DIR / "index.html")
 
-        @app.get("/download/apk", include_in_schema=False)
-        def download_android_apk() -> RedirectResponse:
+        @app.get("/download/apk/pessoal", include_in_schema=False)
+        def download_personal_apk() -> RedirectResponse:
             return RedirectResponse(
-                "https://github.com/leopalmeira/nxbr/releases/download/android-latest/nxbr.apk",
+                "https://github.com/leopalmeira/nxbr/releases/download/android-latest/nxbr-pessoal.apk",
+                status_code=302,
+                headers={"Cache-Control": "no-store"},
+            )
+
+        @app.get("/download/apk/vendedor", include_in_schema=False)
+        def download_merchant_apk() -> RedirectResponse:
+            return RedirectResponse(
+                "https://github.com/leopalmeira/nxbr/releases/download/android-latest/nxbr-vendedor.apk",
                 status_code=302,
                 headers={"Cache-Control": "no-store"},
             )
