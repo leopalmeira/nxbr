@@ -245,11 +245,14 @@
         const reg = await apiFetch("/api/v1/wallets/register", { method: "POST", body: JSON.stringify({ holder_name, whatsapp, email, role, device_id, public_key_hex: Ed.bytesToHex(kp.publicKey) }) });
         const wallet = await Crypto.BrowserOfflineWallet.create({ caPublicKey: reg.ca_public_key, certificate: reg.certificate, crl: reg.crl, privateKeyBytes: kp.privateKey, pin, recoveryCode: reg.recovery_code });
         kp.privateKey.fill(0);
+        if (reg.test_credit_voucher) {
+          wallet.applyLoadVoucher(reg.test_credit_voucher);
+        }
         const storage = await window.NxBrWalletStore.createContext(pin);
         Object.defineProperty(wallet, "__nxbrStorageKey", { value: storage.key });
         Object.defineProperty(wallet, "__nxbrStorageSalt", { value: storage.saltHex });
         await wallet.unlockSession(pin);
-        await window.NxBrWalletStore.saveWallet(wallet, storage.key, { email, whatsapp });
+        await window.NxBrWalletStore.saveWallet(wallet, storage.key, { email, whatsapp, accountType: reg.account_type || "STANDARD" });
         state.caPublicKey = reg.ca_public_key; state.latestCrl = reg.crl;
         state.wallets = { current: { wallet, demoPin: null } };
         state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
