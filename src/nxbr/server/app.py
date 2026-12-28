@@ -49,10 +49,36 @@ class CreatePixLoadRequest(BaseModel):
     amount_cents: int = Field(gt=0, le=10_000_000)
 
 
+class ClaimTestCreditRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+
+
 class RedeemCreditCodeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
     code: str = Field(min_length=8, max_length=80)
+
+
+class VisualCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    amount_cents: int = Field(gt=0, le=10_000_000)
+    image_b64: str = Field(min_length=100, max_length=5_500_000)
+    points: list[dict[str, int]] = Field(min_length=5, max_length=5)
+    nonce: str = Field(min_length=32, max_length=64, pattern=r"^[0-9a-f]+$")
+    timestamp: int = Field(gt=0)
+    signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
+
+
+class VisualPayRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    amount_cents: int = Field(gt=0, le=10_000_000)
+    image_b64: str = Field(min_length=100, max_length=5_500_000)
+    nonce: str = Field(min_length=32, max_length=64, pattern=r"^[0-9a-f]+$")
+    timestamp: int = Field(gt=0)
+    signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
 
 
 class ReportTheftRequest(BaseModel):
@@ -98,8 +124,8 @@ def create_app(
     service = NxBrServerService(database, quarantine_seconds=quarantine_seconds)
 
     app = FastAPI(
-        title="NxBr — Plataforma de Carteira Digital Offline",
-        version="0.1.0",
+        title="NXBR — Rede P2P e Carteira Digital Experimental",
+        version="0.2.0",
         docs_url="/api/docs",
         redoc_url=None,
     )
@@ -159,6 +185,8 @@ def create_app(
             "crl": result["crl"].model_dump(),
             "ca_public_key": result["ca_public_key"],
             "recovery_code": result["recovery_code"],
+            "test_credit_voucher": result["test_credit_voucher"].model_dump() if result.get("test_credit_voucher") else None,
+            "account_type": "TEST" if result.get("test_credit_voucher") else "STANDARD",
         }
 
     @app.get("/api/v1/wallets")
@@ -207,6 +235,11 @@ def create_app(
         res["latest_crl"] = res["latest_crl"].model_dump()
         return res
 
+    @app.post("/api/v1/test-credit/claim")
+    def claim_test_credit(req: ClaimTestCreditRequest) -> dict[str, Any]:
+        voucher = service.claim_test_credit(req.wallet_id)
+        return {"status": "ISSUED", "load_voucher": voucher.model_dump(), "classification": "TEST_ONLY_NON_REDEEMABLE"}
+
     @app.post("/api/v1/credits/redeem")
     def redeem_credit_code(req: RedeemCreditCodeRequest) -> dict[str, Any]:
         voucher = service.redeem_one_time_credit_code(wallet_id=req.wallet_id, code=req.code)
@@ -226,6 +259,32 @@ def create_app(
             status_code=503,
             detail="Saque Pix indisponível: o provedor de pagamentos ainda não foi integrado. Seu saldo não foi alterado.",
         )
+
+    @app.post("/api/v1/visual/objects", status_code=201)
+    def create_visual_object(req: VisualCreateRequest) -> dict[str, Any]:
+        """Reserva NXBR do saldo confirmado e cria identidade visual do objeto."""
+        return service.create_visual_object(
+            wallet_id=req.wallet_id, amount_cents=req.amount_cents,
+            image_b64=req.image_b64, points=req.points, nonce=req.nonce,
+            timestamp=req.timestamp, signature_hex=req.signature_hex,
+        )
+
+    @app.post("/api/v1/visual/pay")
+    def pay_with_visual_object(req: VisualPayRequest) -> dict[str, Any]:
+        """Reconhece objeto, debita seu saldo e credita vendedor atomicamente."""
+        return service.pay_with_visual_object(
+            wallet_id=req.wallet_id, amount_cents=req.amount_cents,
+            image_b64=req.image_b64, nonce=req.nonce,
+            timestamp=req.timestamp, signature_hex=req.signature_hex,
+        )
+
+    @app.get("/api/v1/visual/fees")
+    def get_visual_fee_pool() -> dict[str, Any]:
+        return service.get_visual_fee_pool()
+
+    @app.get("/api/v1/visual/objects/{object_id}")
+    def get_visual_object(object_id: str) -> dict[str, Any]:
+        return service.get_visual_object(object_id)
 
     @app.post("/api/v1/security/report-theft")
     def report_theft(req: ReportTheftRequest) -> dict[str, Any]:
