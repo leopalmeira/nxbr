@@ -724,7 +724,7 @@
         <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Pagamento confirmado</span></div>
         <div class="visual-created-mark">✓</div><h2 class="visual-result-title">Você recebeu</h2>
         <p class="visual-result-balance">${formatNXBR(slot.data.paidCents || 0)}</p>
-        <p class="visual-step-hint">Saldo que permaneceu no papel: <strong>${formatNXBR(slot.data.remainingCents || 0)}</strong></p>
+        <p class="visual-step-hint">Saldo que permaneceu na moeda: <strong>${formatNXBR(slot.data.remainingCents || 0)}</strong></p>
         <p class="visual-step-hint">Identidade: ${escapeHtml(slot.data.objectId || "")}</p>
         <button class="cta-btn" type="button" data-act="visual-home">Concluir</button>
       `;
