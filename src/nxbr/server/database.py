@@ -93,6 +93,7 @@ class NxBrDatabase:
 
             CREATE TABLE IF NOT EXISTS test_credit_grants (
                 wallet_id TEXT PRIMARY KEY,
+                identity_hash TEXT NOT NULL UNIQUE,
                 amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
                 load_id TEXT NOT NULL UNIQUE,
                 granted_at INTEGER NOT NULL,
