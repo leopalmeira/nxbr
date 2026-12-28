@@ -3,15 +3,16 @@
 
 # NXBR
 
-### Dinheiro digital. Pagamentos presenciais. Operação offline.
+### Rede P2P, blockchain e pagamentos com paridade pretendida de 1:1.
 
-**Uma carteira digital experimental para transferências entre aparelhos sem conexão com a internet.**
+**Projeto experimental de moeda digital com validadores independentes, taxa de 0,01 NXBR por operação tarifável e integração financeira condicionada à aprovação de parceiro.**
 
 <br/>
 
 [![Status](https://img.shields.io/badge/status-em%20desenvolvimento-orange?style=for-the-badge)](https://github.com/leopalmeira/nxbr)
 [![Plataforma](https://img.shields.io/badge/plataforma-Web%20%2F%20PWA%20%2F%20Android-2563eb?style=for-the-badge)](https://github.com/leopalmeira/nxbr)
-[![Pagamentos](https://img.shields.io/badge/pagamento-QR%20offline-0f766e?style=for-the-badge)](https://github.com/leopalmeira/nxbr)
+[![Rede](https://img.shields.io/badge/rede-P2P%20%2F%20validadores-0f766e?style=for-the-badge)](https://github.com/leopalmeira/nxbr)
+[![Taxa](https://img.shields.io/badge/taxa-0%2C01%20NXBR-285c9f?style=for-the-badge)](https://github.com/leopalmeira/nxbr)
 [![Licença](https://img.shields.io/badge/uso-projeto%20experimental-64748b?style=for-the-badge)](https://github.com/leopalmeira/nxbr)
 
 <br/>
@@ -24,6 +25,52 @@
 **[Visão geral](#-visão-geral) · [Como funciona](#-como-funciona) · [Segurança](#-segurança-e-validação) · [Tecnologia](#-tecnologia) · [Instalação](#-instalação-e-execução) · [Limitações](#-o-que-falta-para-produção)**
 
 </div>
+
+---
+
+## 🧩 Arquitetura NXBR — visão do projeto
+
+> **Estado atual:** especificação e preparação técnica. A camada financeira de produção permanece condicionada à aprovação formal de um banco ou instituição de pagamento que aceite a estrutura de recebimento, reserva, emissão e resgate. Até lá, não receber Pix do público, não emitir NXBR resgatável e não anunciar paridade como garantia operacional.
+
+<div align="center">
+
+![Arquitetura geral da rede NXBR](docs/images/nxbr-arquitetura-geral.svg)
+
+<sub>Rede P2P e blockchain independentes para operações internas; parceiro financeiro separado para entrada, reserva e resgate de reais.</sub>
+
+</div>
+
+### Compra e emissão de NXBR
+
+<div align="center">
+
+![Fluxo de compra e emissão de NXBR](docs/images/nxbr-fluxo-emissao.svg)
+
+</div>
+
+A emissão pretendida ocorre somente após o parceiro confirmar e conciliar o Pix liquidado. O evento deve ser autenticado e idempotente: notificações repetidas não podem emitir unidades em duplicidade. A reserva elegível deve cobrir integralmente o NXBR resgatável em circulação.
+
+### Validadores e taxa da rede
+
+<div align="center">
+
+![Validadores independentes e distribuição da taxa NXBR](docs/images/nxbr-validadores-taxas.svg)
+
+</div>
+
+A regra proposta é descontar **0,01 NXBR uma única vez por operação tarifável**. No exemplo de transferência, o remetente paga o valor enviado mais 0,01 NXBR, e o destinatário recebe o valor integral. A divisão 60% / 30% / 10% mostrada no diagrama é apenas ilustrativa e depende de decisão de governança.
+
+### Resgate e queima
+
+<div align="center">
+
+![Fluxo de resgate e queima de NXBR](docs/images/nxbr-fluxo-resgate.svg)
+
+</div>
+
+O saldo é bloqueado durante o pedido. A queima definitiva só acontece depois que o parceiro confirmar o pagamento Pix. Se o pagamento falhar ou expirar, o saldo deve ser desbloqueado ou o processo revertido de forma auditável.
+
+**O que é descentralizável:** carteiras, assinatura de transações, propagação P2P, validação, consenso, histórico e cálculo/distribuição de taxas. **O que continua dependente do parceiro:** entrada de reais, manutenção da reserva e resgates em Pix. A blockchain não comprova sozinha que os reais existem.
 
 ---
 
