@@ -35,7 +35,7 @@ jobs:
           node --check src/nxbr/web/wallet-store.js
           node --check src/nxbr/web/nfc-bridge.js
           node --check src/nxbr/web/sw.js
-      - name: Verify OpenCV visual engine is available
+      - name: Verify OpenCV visual recognition engine
         run: python -c "import cv2; print('OpenCV', cv2.__version__)"
       - name: Run Python test suite
         run: pytest
