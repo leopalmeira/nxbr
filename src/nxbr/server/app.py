@@ -26,6 +26,7 @@ from ..core.models import OfflinePolicyLimits, SyncEnvelope
 from .database import NxBrDatabase
 from .security import SecurityHeadersMiddleware, SlidingWindowRateLimiter
 from .service import NxBrServerService
+from .recovery import build_recovery_router
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
@@ -131,6 +132,7 @@ def create_app(
     )
     app.state.nxbr_service = service
     app.state.nxbr_db = database
+    app.include_router(build_recovery_router(service))
 
     app.add_middleware(
         SecurityHeadersMiddleware,
