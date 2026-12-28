@@ -247,8 +247,9 @@ class NxBrServerService:
                 wallet = self.db.conn.execute(
                     "SELECT server_balance_cents FROM wallets WHERE wallet_id = ?", (wallet_id,)
                 ).fetchone()
-                if wallet is None or wallet["server_balance_cents"] < amount_cents:
-                    raise InsufficientFundsError("Saldo confirmado no servidor insuficiente. Sincronize a carteira antes de reservar o valor.")
+                total_debit = amount_cents + 1  # taxa única da rede: 0,01 NXBR
+                if wallet is None or wallet["server_balance_cents"] < total_debit:
+                    raise InsufficientFundsError("Saldo confirmado insuficiente para a reserva e a taxa de 0,01 NXBR.")
                 object_id = "NVO-" + secrets.token_hex(12).upper()
                 self.db.conn.execute(
                     """INSERT INTO visual_objects
@@ -258,7 +259,10 @@ class NxBrServerService:
                 )
                 self.db.conn.execute(
                     "UPDATE wallets SET server_balance_cents = server_balance_cents - ? WHERE wallet_id = ?",
-                    (amount_cents, wallet_id),
+                    (total_debit, wallet_id),
+                )
+                self.db.conn.execute(
+                    "UPDATE network_fee_pool SET balance_cents = balance_cents + 1, updated_at = ? WHERE id = 1", (ts,)
                 )
                 self.db.append_audit(
                     event_type="VISUAL_VALUE_RESERVED", wallet_id=wallet_id,
@@ -268,8 +272,8 @@ class NxBrServerService:
                 receipt_payload = {
                     "kind": "VISUAL_RESERVE", "receipt_id": "vrc_" + secrets.token_hex(12),
                     "object_id": object_id, "wallet_id": wallet_id,
-                    "amount_cents": amount_cents, "remaining_cents": amount_cents,
-                    "issued_at": ts,
+                    "amount_cents": total_debit, "reserved_cents": amount_cents,
+                    "fee_cents": 1, "remaining_cents": amount_cents, "issued_at": ts,
                 }
                 receipt = self._visual_receipt(receipt_payload)
                 self.db.conn.commit()
@@ -333,15 +337,19 @@ class NxBrServerService:
                 row, anchors, features = matches[0]
                 if row["creator_wallet_id"] == wallet_id:
                     raise ProtocolError("A carteira que criou o objeto não pode receber pagamento do próprio objeto.")
-                if row["balance_cents"] < amount_cents:
+                total_debit = amount_cents + 1  # taxa única da rede: 0,01 NXBR
+                if row["balance_cents"] < total_debit:
                     raise InsufficientFundsError(
-                        f"Saldo do objeto insuficiente. Restam {row['balance_cents']} centavos."
+                        f"Saldo do objeto insuficiente para o pagamento e a taxa de 0,01 NXBR. Restam {row['balance_cents']} centavos."
                     )
-                remaining = row["balance_cents"] - amount_cents
+                remaining = row["balance_cents"] - total_debit
                 tx_id = "nvt_" + secrets.token_hex(12)
                 self.db.conn.execute(
                     "UPDATE visual_objects SET balance_cents = ?, status = ?, updated_at = ? WHERE object_id = ?",
                     (remaining, "ACTIVE" if remaining > 0 else "EMPTY", ts, row["object_id"]),
+                )
+                self.db.conn.execute(
+                    "UPDATE network_fee_pool SET balance_cents = balance_cents + 1, updated_at = ? WHERE id = 1", (ts,)
                 )
                 self.db.conn.execute(
                     "UPDATE wallets SET server_balance_cents = server_balance_cents + ?, last_sync_at = ? WHERE wallet_id = ?",
@@ -363,8 +371,8 @@ class NxBrServerService:
                 receipt_payload = {
                     "kind": "VISUAL_CREDIT", "receipt_id": tx_id,
                     "object_id": row["object_id"], "wallet_id": wallet_id,
-                    "amount_cents": amount_cents, "remaining_cents": remaining,
-                    "issued_at": ts,
+                    "amount_cents": amount_cents, "fee_cents": 1,
+                    "remaining_cents": remaining, "issued_at": ts,
                 }
                 receipt = self._visual_receipt(receipt_payload)
                 self.db.conn.commit()
