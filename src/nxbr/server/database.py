@@ -91,6 +91,14 @@ class NxBrDatabase:
                 FOREIGN KEY (wallet_id) REFERENCES wallets(wallet_id)
             );
 
+            CREATE TABLE IF NOT EXISTS test_credit_grants (
+                wallet_id TEXT PRIMARY KEY,
+                amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
+                load_id TEXT NOT NULL UNIQUE,
+                granted_at INTEGER NOT NULL,
+                FOREIGN KEY (wallet_id) REFERENCES wallets(wallet_id)
+            );
+
             CREATE TABLE IF NOT EXISTS redeemed_credit_codes (
                 code_hash TEXT PRIMARY KEY,
                 wallet_id TEXT NOT NULL,
