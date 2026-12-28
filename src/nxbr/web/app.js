@@ -510,12 +510,12 @@
           <div class="visual-step-kicker">NOVA MOEDA · 01</div>
           <h2 class="visual-work-title">Fotografe e carregue seu saldo</h2>
           <p class="visual-work-copy">A imagem será registrada no sistema e ficará vinculada ao valor reservado.</p>
-          <label class="visual-camera-button" for="visual-create-file-${slot.id}">
+          <button class="visual-camera-button" id="visual-create-camera-${slot.id}" type="button">
             <span class="visual-camera-icon">◎</span>
             <span><strong>Habilitar câmera e tirar foto</strong><small>Use a câmera traseira e enquadre o papel inteiro</small></span>
             <span class="visual-camera-arrow">›</span>
-            <input id="visual-create-file-${slot.id}" type="file" accept="image/*" capture="environment">
-          </label>
+          </button>
+          <input id="visual-create-file-${slot.id}" type="file" accept="image/*" capture="environment" hidden>
           <div class="visual-photo-stage" id="visual-create-stage-${slot.id}">
             <div class="visual-photo-empty"><span>＋</span><strong>Nenhuma foto selecionada</strong><small>A prévia aparecerá aqui</small></div>
             <img id="visual-create-preview-${slot.id}" alt="Prévia da moeda fotografada" hidden>
@@ -536,6 +536,12 @@
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "visual-intro");
       const file = el.querySelector(`#visual-create-file-${slot.id}`);
+      const cameraButton = el.querySelector(`#visual-create-camera-${slot.id}`);
+      cameraButton.addEventListener("click", () => {
+        error.textContent = "";
+        try { file.click(); }
+        catch (_e) { error.textContent = "Não foi possível abrir a câmera. Verifique a permissão de câmera do NXBR."; }
+      });
       const preview = el.querySelector(`#visual-create-preview-${slot.id}`);
       const stage = el.querySelector(`#visual-create-stage-${slot.id}`);
       const submit = el.querySelector(`#visual-create-submit-${slot.id}`);
@@ -555,9 +561,12 @@
           stage.classList.add("has-photo");
           stage.querySelector(".visual-photo-empty")?.remove();
           submit.disabled = false;
+          submit.textContent = "VALIDAR E CRIAR MOEDA";
+          cameraButton.querySelector("strong").textContent = "Fotografia carregada — tirar outra";
         } catch (e) {
           imageB64 = null; preview.hidden = true; submit.disabled = true;
-          error.textContent = e.message;
+          submit.textContent = "Aguardando fotografia";
+          error.textContent = e.message || "Não foi possível carregar a fotografia.";
         }
       });
       submit.onclick = async () => {
