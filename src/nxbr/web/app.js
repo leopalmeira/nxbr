@@ -247,13 +247,29 @@
         state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
         state.layoutMode = "single"; renderStage(); resetInactivityLock();
       } catch (e) {
-        // Keep the login form and entered email visible; don't send the user
-        // back to the splash screen and force a second login attempt.
-        if (errorBox) {
-          errorBox.textContent = String(e && e.message ? e.message : e);
+        const detail = String(e && e.message ? e.message : e);
+        // A wallet is device-encrypted: email + PIN cannot recreate its private
+        // key on a new phone. Route missing-local-wallet cases to the verified
+        // recovery flow instead of telling the user to register a second account.
+        if (detail.includes("E-mail não encontrado neste aparelho") || detail.includes("Carteira não encontrada")) {
+          const recoveryPanel = document.getElementById("nxbr-recover-panel");
+          const loginPanel = document.getElementById("nxbr-login-panel");
+          const recoveryEmail = document.getElementById("nxbr-recover-email");
+          const recoveryError = document.getElementById("nxbr-recover-error");
+          if (recoveryEmail) recoveryEmail.value = String(emailInput.value || "").trim().toLowerCase();
+          if (loginPanel) loginPanel.hidden = true;
+          if (recoveryPanel) recoveryPanel.hidden = false;
+          document.body.classList.add("nxbr-auth-form");
+          document.body.classList.remove("nxbr-splash-home");
+          if (recoveryError) {
+            recoveryError.textContent = "Esta carteira não está salva neste aparelho. Não crie outra conta. Para transferir o acesso, é necessário validar o e-mail e revogar o aparelho anterior.";
+            recoveryError.hidden = false;
+          }
+        } else if (errorBox) {
+          errorBox.textContent = detail;
           errorBox.hidden = false;
         } else {
-          alert(String(e && e.message ? e.message : e));
+          alert(detail);
         }
       } finally {
         const currentButton = document.getElementById("nxbr-unlock");
