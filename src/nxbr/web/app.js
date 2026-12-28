@@ -323,7 +323,7 @@
       const pin = document.getElementById("nxbr-recover-pin").value;
       try {
         if (!navigator.onLine) throw new Error("A recuperação exige conexão com a internet.");
-        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error("Informe o e-mail cadastrado.");
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Informe o e-mail cadastrado.");
         Crypto.validatePin(pin, true);
         if (!code) {
           await apiFetch("/api/v1/security/email-recovery/start", {
