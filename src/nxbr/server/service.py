@@ -520,7 +520,7 @@ class NxBrServerService:
                 if test_amount != 1_000_000:
                     raise ProtocolError("O crédito de teste deve permanecer limitado a 10.000 NXBR.")
                 existing_grant = self.db.conn.execute(
-                    "SELECT load_id FROM test_credit_grants WHERE identity_hash = ?", (wid,)
+                    "SELECT load_id FROM test_credit_grants WHERE identity_hash = ?", (doc_hash,)
                 ).fetchone()
                 if existing_grant is None:
                     load_id = "test_" + secrets.token_hex(12)
