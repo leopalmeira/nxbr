@@ -70,6 +70,20 @@ def test_visual_object_reserves_and_pays_remaining_balance_atomically():
     )
     assert created["status"] == "RESERVED"
     assert created["balance_cents"] == 10000
+    duplicate_nonce = "d" * 32
+    duplicate_payload = {
+        "action": "VISUAL_CREATE", "wallet_id": owner_id,
+        "amount_cents": 1000, "image_hash": image_hash,
+        "points": points, "nonce": duplicate_nonce, "timestamp": timestamp,
+    }
+    with pytest.raises(Exception, match="já possui uma identidade visual ativa"):
+        service.create_visual_object(
+            wallet_id=owner_id, amount_cents=1000, image_b64=image_b64,
+            points=points, nonce=duplicate_nonce, timestamp=timestamp,
+            signature_hex=_sign(owner_private, duplicate_payload), now=timestamp,
+        )
+    with db._lock:
+        assert db.conn.execute("SELECT balance_cents FROM network_fee_pool WHERE id=1").fetchone()[0] == 1
     with db._lock:
         assert db.conn.execute("SELECT server_balance_cents FROM wallets WHERE wallet_id=?", (owner_id,)).fetchone()[0] == 1999
 
