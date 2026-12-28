@@ -484,16 +484,16 @@
         <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">NXBR Visual</span></div>
         <div class="visual-intro-head">
           <div class="visual-mark">NX</div>
-          <h2>Dinheiro que acompanha o papel</h2>
+          <h2>Uma imagem. Um saldo disponível.</h2>
           <p>Reserve parte do saldo confirmado da sua carteira em um papel ou objeto. A reserva e cada pagamento têm taxa de rede de 0,01 NXBR. Quem receber o objeto poderá apresentá-lo para pagar; o saldo restante continua nele.</p>
         </div>
         <div class="visual-actions">
-          <button class="cta-btn" type="button" data-act="visual-create">Criar papel com saldo</button>
-          <button class="secondary-btn" type="button" data-act="visual-pay">Pagar com papel</button>
+          <button class="cta-btn" type="button" data-act="visual-create">Criar moeda com saldo</button>
+          <button class="secondary-btn" type="button" data-act="visual-pay">Pagar com moeda</button>
         </div>
         <div class="visual-security-note">
           <strong>Como funciona</strong>
-          <span>Na criação, você fotografa o objeto e marca cinco pontos, começando pelo centro e seguindo para fora. No pagamento, o vendedor fotografa o mesmo objeto e o servidor procura sua identidade visual. O servidor debita do objeto o valor informado mais 0,01 NXBR de taxa e credita o valor integral na carteira do vendedor, na mesma transação.</span>
+          <span>Na criação, você habilita a câmera, fotografa o papel ou objeto e informa o valor. A imagem fica salva e vinculada ao saldo reservado. No pagamento, o vendedor fotografa o mesmo objeto e o servidor procura sua identidade visual. O servidor debita do objeto o valor informado mais 0,01 NXBR de taxa e credita o valor integral na carteira do vendedor, na mesma transação.</span>
           <span>O reconhecimento visual não é inviolável: uma fotografia ou impressão copiada pode ser apresentada. Por isso, mantenha valores limitados e trate o recurso como piloto experimental, não como dinheiro físico seguro.</span>
         </div>
       `;
@@ -504,7 +504,7 @@
     }
 
     if (slot.screen === "visual-create") {
-      el.innerHTML = \`
+      el.innerHTML = `
         <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Criar moeda visual</span></div>
         <section class="visual-workspace">
           <div class="visual-step-kicker">NOVA MOEDA · 01</div>
@@ -533,13 +533,13 @@
           <div id="visual-create-error-${slot.id}" class="visual-feedback" role="status"></div>
           <div class="visual-secure-foot"><span>▣</span> Foto e saldo ficam vinculados ao registro da moeda no sistema.</div>
         </section>
-      \`;
+      `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "visual-intro");
-      const file = el.querySelector(\`#visual-create-file-\${slot.id}\`);
-      const preview = el.querySelector(\`#visual-create-preview-\${slot.id}\`);
-      const stage = el.querySelector(\`#visual-create-stage-\${slot.id}\`);
-      const submit = el.querySelector(\`#visual-create-submit-\${slot.id}\`);
-      const error = el.querySelector(\`#visual-create-error-\${slot.id}\`);
+      const file = el.querySelector(`#visual-create-file-\${slot.id}`);
+      const preview = el.querySelector(`#visual-create-preview-\${slot.id}`);
+      const stage = el.querySelector(`#visual-create-stage-\${slot.id}`);
+      const submit = el.querySelector(`#visual-create-submit-\${slot.id}`);
+      const error = el.querySelector(`#visual-create-error-\${slot.id}`);
       let imageB64 = null;
       const points = [
         { x: 5000, y: 5000 }, { x: 6000, y: 5000 }, { x: 7000, y: 5000 },
@@ -564,10 +564,10 @@
         submit.disabled = true; submit.classList.add("is-loading");
         try {
           if (!imageB64) throw new Error("Habilite a câmera e fotografe a moeda.");
-          const amountCents = parseReaisToCents(el.querySelector(\`#visual-create-amount-\${slot.id}\`).value);
+          const amountCents = parseReaisToCents(el.querySelector(`#visual-create-amount-\${slot.id}`).value);
           if (wallet.balanceCents < amountCents + 1) throw new Error("Saldo insuficiente para o valor e a taxa de criação de 0,01 NXBR.");
-          const pin = el.querySelector(\`#visual-create-pin-\${slot.id}\`).value;
-          if (!/^\\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
+          const pin = el.querySelector(`#visual-create-pin-\${slot.id}`).value;
+          if (!/^\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
           const timestamp = Math.floor(Date.now() / 1000);
           const nonce = Ed.bytesToHex(Ed.randomBytes(16));
           const payload = { action: "VISUAL_CREATE", wallet_id: wallet.walletId, amount_cents: amountCents,
@@ -588,7 +588,7 @@
 
     if (slot.screen === "visual-created") {
       el.innerHTML = `
-        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Papel ativado</span></div>
+        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Moeda criada</span></div>
         <div class="visual-created-mark">✓</div><h2 class="visual-result-title">Moeda visual criada</h2>
         ${slot.data.photoData ? `<img class="visual-created-photo" src="${slot.data.photoData}" alt="Imagem registrada para esta moeda">` : ""}
         <p class="visual-result-balance">${formatNXBR(slot.data.balanceCents || 0)}</p>
@@ -602,7 +602,7 @@
     }
 
     if (slot.screen === "visual-pay") {
-      el.innerHTML = \`
+      el.innerHTML = `
         <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Pagar com moeda visual</span></div>
         <section class="visual-workspace">
           <div class="visual-step-kicker">PAGAMENTO · 02</div>
@@ -631,13 +631,13 @@
           <div id="visual-pay-error-${slot.id}" class="visual-feedback" role="status"></div>
           <div class="visual-secure-foot"><span>◈</span> O saldo é debitado e o vendedor recebe na mesma operação.</div>
         </section>
-      \`;
+      `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "visual-intro");
-      const file = el.querySelector(\`#visual-pay-file-\${slot.id}\`);
-      const preview = el.querySelector(\`#visual-pay-preview-\${slot.id}\`);
-      const stage = el.querySelector(\`#visual-pay-stage-\${slot.id}\`);
-      const submit = el.querySelector(\`#visual-pay-submit-\${slot.id}\`);
-      const error = el.querySelector(\`#visual-pay-error-\${slot.id}\`);
+      const file = el.querySelector(`#visual-pay-file-\${slot.id}`);
+      const preview = el.querySelector(`#visual-pay-preview-\${slot.id}`);
+      const stage = el.querySelector(`#visual-pay-stage-\${slot.id}`);
+      const submit = el.querySelector(`#visual-pay-submit-\${slot.id}`);
+      const error = el.querySelector(`#visual-pay-error-\${slot.id}`);
       let imageB64 = null;
       file.addEventListener("change", async () => {
         try {
@@ -658,9 +658,9 @@
         submit.disabled = true; submit.classList.add("is-loading");
         try {
           if (!imageB64) throw new Error("Fotografe a moeda apresentada pelo cliente.");
-          const amountCents = parseReaisToCents(el.querySelector(\`#visual-pay-amount-\${slot.id}\`).value);
-          const pin = el.querySelector(\`#visual-pay-pin-\${slot.id}\`).value;
-          if (!/^\\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
+          const amountCents = parseReaisToCents(el.querySelector(`#visual-pay-amount-\${slot.id}`).value);
+          const pin = el.querySelector(`#visual-pay-pin-\${slot.id}`).value;
+          if (!/^\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
           const timestamp = Math.floor(Date.now() / 1000);
           const nonce = Ed.bytesToHex(Ed.randomBytes(16));
           const payload = { action: "VISUAL_PAY", wallet_id: wallet.walletId, amount_cents: amountCents,
