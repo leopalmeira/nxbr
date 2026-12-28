@@ -93,6 +93,15 @@ class VisualCreateRequest(BaseModel):
     signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
 
 
+class VisualInspectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    image_b64: str = Field(min_length=100, max_length=5_500_000)
+    nonce: str = Field(min_length=32, max_length=64, pattern=r"^[0-9a-f]+$")
+    timestamp: int = Field(gt=0)
+    signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
+
+
 class VisualPayRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
@@ -429,6 +438,14 @@ def create_app(
         return service.create_visual_object(
             wallet_id=req.wallet_id, amount_cents=req.amount_cents,
             image_b64=req.image_b64, points=req.points, nonce=req.nonce,
+            timestamp=req.timestamp, signature_hex=req.signature_hex,
+        )
+
+    @app.post("/api/v1/visual/inspect")
+    def inspect_visual_object(req: VisualInspectRequest) -> dict[str, Any]:
+        """Consulta identidade e saldo restante sem debitar a moeda."""
+        return service.inspect_visual_object(
+            wallet_id=req.wallet_id, image_b64=req.image_b64, nonce=req.nonce,
             timestamp=req.timestamp, signature_hex=req.signature_hex,
         )
 
