@@ -75,13 +75,16 @@ def extract_fingerprint(image: np.ndarray, points: list[dict]) -> dict:
         if desc is None or len(desc) < 4:
             raise ValueError("Um dos cinco pontos não tem detalhes visuais suficientes. Escolha um objeto impresso ou texturizado, com boa iluminação.")
         anchors.append(base64.b64encode(desc[:80].tobytes()).decode("ascii"))
-    _global_kp, global_desc = orb.detectAndCompute(image, None)
+    global_kp, global_desc = orb.detectAndCompute(image, None)
     if global_desc is None or len(global_desc) < 20:
         raise ValueError("A fotografia precisa conter detalhes suficientes em toda a superfície.")
+    global_kp = global_kp[:len(global_desc[:ORB_FEATURES])]
     return {
         "version": 1,
         "anchors": anchors,
+        "points": [{"x": x, "y": y} for x, y in coords],
         "global_descriptors": base64.b64encode(global_desc[:ORB_FEATURES].tobytes()).decode("ascii"),
+        "global_keypoints": [[round(k.pt[0], 2), round(k.pt[1], 2)] for k in global_kp],
         "descriptor_bytes": 32,
     }
 
@@ -98,11 +101,21 @@ def match_fingerprint(fingerprint: dict, image: np.ndarray) -> tuple[bool, int, 
     try:
         global_raw = base64.b64decode(fingerprint["global_descriptors"], validate=True)
         global_reference = np.frombuffer(global_raw, dtype=np.uint8).reshape((-1, 32))
+        reference_points = np.asarray(fingerprint["global_keypoints"], dtype=np.float32)
+        if len(reference_points) != len(global_reference):
+            return False, 0, 0
     except Exception:
         return False, 0, 0
     global_pairs = matcher.knnMatch(global_reference, query, k=2)
     global_good = [m for pair in global_pairs if len(pair) == 2 for m, n in [pair]
                    if m.distance < 0.78 * n.distance and m.distance <= 58]
+    inliers = 0
+    if len(global_good) >= 8:
+        src = np.float32([reference_points[m.queryIdx] for m in global_good]).reshape(-1, 1, 2)
+        dst = np.float32([_kp[m.trainIdx].pt for m in global_good]).reshape(-1, 1, 2)
+        _homography, mask = cv2.findHomography(src, dst, cv2.RANSAC, 5.0)
+        if mask is not None:
+            inliers = int(mask.ravel().sum())
     matched_anchors = 0
     for encoded in anchors:
         try:
@@ -115,4 +128,4 @@ def match_fingerprint(fingerprint: dict, image: np.ndarray) -> tuple[bool, int, 
                 if m.distance < 0.78 * n.distance and m.distance <= 58]
         if len(good) >= 1:
             matched_anchors += 1
-    return len(global_good) >= 12 and matched_anchors >= 2, matched_anchors, len(global_good)
+    return len(global_good) >= 12 and inliers >= 8 and matched_anchors >= 2, matched_anchors, inliers
