@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import io
 import os
+import time
 from pathlib import Path
 from typing import Any, Literal
 
@@ -35,6 +38,7 @@ class RegisterWalletRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     holder_name: str = Field(min_length=2, max_length=80)
     email: str | None = Field(default=None, min_length=5, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+    password: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
     whatsapp: str | None = Field(default=None, min_length=10, max_length=24)
     document: str | None = Field(default=None, min_length=5, max_length=32)
     role: Literal["CLIENT", "MERCHANT", "SUPPLIER"]
@@ -42,6 +46,12 @@ class RegisterWalletRequest(BaseModel):
     public_key_hex: str = Field(pattern=r"^[0-9a-f]{64}$")
     wallet_id: str | None = Field(default=None, pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
     limits: OfflinePolicyLimits | None = None
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(min_length=5, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+    password: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
 
 
 class CreatePixLoadRequest(BaseModel):
@@ -99,6 +109,10 @@ class WithdrawPixRequest(BaseModel):
     request_nonce: str = Field(min_length=32, max_length=64, pattern=r"^[0-9a-f]+$")
     timestamp: int = Field(gt=0)
     signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
+
+
+def _hash_login_password(password: str, salt: bytes) -> bytes:
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 310_000, dklen=32)
 
 
 def _status_code_for_error(exc: NxBrError) -> int:
@@ -174,6 +188,10 @@ def create_app(
         identity_token = req.email.strip().lower() if req.email else req.document
         if not identity_token:
             raise HTTPException(status_code=422, detail="Informe o e-mail para cadastro.")
+        email = req.email.strip().lower()
+        with database._lock:
+            if database.conn.execute("SELECT 1 FROM account_credentials WHERE lower(email) = ?", (email,)).fetchone():
+                raise HTTPException(status_code=409, detail="Conta já cadastrada com este e-mail.")
         result = service.register_wallet(
             holder_name=req.holder_name,
             document=identity_token,
@@ -183,6 +201,14 @@ def create_app(
             wallet_id=req.wallet_id,
             limits=req.limits,
         )
+        salt = os.urandom(16)
+        password_hash = _hash_login_password(req.password, salt)
+        with database._lock:
+            database.conn.execute(
+                "INSERT INTO account_credentials (email, wallet_id, password_salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+                (email, result["wallet_id"], salt, password_hash, int(time.time())),
+            )
+            database.conn.commit()
         return {
             "wallet_id": result["wallet_id"],
             "certificate": result["certificate"].model_dump(),
@@ -192,6 +218,52 @@ def create_app(
             "test_credit_voucher": result["test_credit_voucher"].model_dump() if result.get("test_credit_voucher") else None,
             "account_type": "TEST" if result.get("test_credit_voucher") else "STANDARD",
         }
+
+    @app.post("/api/v1/auth/login")
+    def login(req: LoginRequest) -> dict[str, Any]:
+        email = req.email.strip().lower()
+        now = int(time.time())
+        with database._lock:
+            row = database.conn.execute(
+                """SELECT ac.wallet_id, ac.password_salt, ac.password_hash,
+                          ac.failed_attempts, ac.locked_until,
+                          w.holder_name, w.role, w.status, w.server_balance_cents
+                   FROM account_credentials ac
+                   JOIN wallets w ON w.wallet_id = ac.wallet_id
+                   WHERE lower(ac.email) = ?""",
+                (email,),
+            ).fetchone()
+            if row is None:
+                _hash_login_password(req.password, b"NXBR-login-dummy-salt")
+                raise HTTPException(status_code=401, detail="E-mail ou senha inválidos.")
+            if int(row["locked_until"] or 0) > now:
+                raise HTTPException(status_code=429, detail="Acesso temporariamente bloqueado por segurança.")
+            expected = bytes(row["password_hash"])
+            supplied = _hash_login_password(req.password, bytes(row["password_salt"]))
+            if not hmac.compare_digest(expected, supplied):
+                failures = int(row["failed_attempts"] or 0) + 1
+                locked_until = now + 900 if failures >= 5 else 0
+                database.conn.execute(
+                    "UPDATE account_credentials SET failed_attempts = ?, locked_until = ? WHERE lower(email) = ?",
+                    (0 if locked_until else failures, locked_until, email),
+                )
+                database.conn.commit()
+                raise HTTPException(status_code=401, detail="E-mail ou senha inválidos.")
+            if row["status"] != "ACTIVE":
+                raise HTTPException(status_code=403, detail="Conta indisponível. Entre em contato com o suporte.")
+            database.conn.execute(
+                "UPDATE account_credentials SET failed_attempts = 0, locked_until = 0 WHERE lower(email) = ?",
+                (email,),
+            )
+            database.conn.commit()
+            return {
+                "authenticated": True,
+                "wallet_id": row["wallet_id"],
+                "holder_name": row["holder_name"],
+                "role": row["role"],
+                "status": row["status"],
+                "server_balance_cents": int(row["server_balance_cents"]),
+            }
 
     @app.get("/api/v1/wallets")
     def list_wallets() -> dict[str, Any]:
