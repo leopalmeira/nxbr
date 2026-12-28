@@ -214,6 +214,12 @@
         const email = String(emailInput.value || "").trim().toLowerCase();
         const pin = String(pinInput.value || "");
         if (!email || !pin) throw new Error("Informe seu e-mail e sua senha.");
+        if (!navigator.onLine) throw new Error("Conecte-se à internet para validar seu acesso.");
+        const auth = await apiFetch("/api/v1/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ email, password: pin })
+        });
+        if (!auth.authenticated || !auth.wallet_id) throw new Error("Não foi possível autenticar a conta.");
         const wallet = await window.NxBrWalletStore.unlockWalletByEmail(email, pin);
         if (navigator.onLine) {
           try {
@@ -240,7 +246,7 @@
         // fingir autenticação; email + PIN não reconstroem a chave privada.
         if (errorBox) {
           errorBox.textContent = (detail.includes("E-mail não encontrado neste aparelho") || detail.includes("Carteira não encontrada"))
-            ? "Não foi encontrada uma carteira salva neste aparelho. O acesso direto funciona quando a carteira original está neste dispositivo."
+            ? "Conta autenticada no servidor, mas a chave privada não está salva neste aparelho. A restauração segura da carteira ainda é necessária."
             : detail;
           errorBox.hidden = false;
         } else {
@@ -269,7 +275,7 @@
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Informe um e-mail válido.");
         const kp = Ed.generateKeyPair();
         const device_id = "DEV-" + Ed.bytesToHex(Ed.randomBytes(12));
-        const reg = await apiFetch("/api/v1/wallets/register", { method: "POST", body: JSON.stringify({ holder_name, whatsapp, email, role, device_id, public_key_hex: Ed.bytesToHex(kp.publicKey) }) });
+        const reg = await apiFetch("/api/v1/wallets/register", { method: "POST", body: JSON.stringify({ holder_name, whatsapp, email, password: pin, role, device_id, public_key_hex: Ed.bytesToHex(kp.publicKey) }) });
         const wallet = await Crypto.BrowserOfflineWallet.create({ caPublicKey: reg.ca_public_key, certificate: reg.certificate, crl: reg.crl, privateKeyBytes: kp.privateKey, pin, recoveryCode: reg.recovery_code });
         kp.privateKey.fill(0);
         if (reg.test_credit_voucher) {
