@@ -220,7 +220,7 @@ A carteira inclui um fluxo experimental de objeto portador com saldo reservado:
 3. O backend extrai descritores ORB dos cinco recortes da imagem e cria uma identidade `NVO-...`.
 4. O servidor reserva o valor informado mais a taxa única de 0,01 NXBR no saldo confirmado da carteira.
 5. O objeto pode ser apresentado a outro participante; o vendedor fotografa o objeto, informa quanto deseja receber e assina a solicitação com sua chave Ed25519.
-6. O backend compara os descritores, bloqueia o registro em transação SQLite, debita do objeto o valor do pagamento mais 0,01 NXBR e credita o vendedor pelo valor integral.
+6. O backend compara descritores ORB, verifica consistência geométrica por homografia/RANSAC e rejeita identidades duplicadas; depois bloqueia o registro em transação SQLite e debita do objeto o valor do pagamento mais 0,01 NXBR e credita o vendedor pelo valor integral.
 7. O objeto continua ativo com o saldo remanescente. Quando chega a zero, muda para `EMPTY`.
 
 ### Endpoints do protótipo
@@ -228,6 +228,7 @@ A carteira inclui um fluxo experimental de objeto portador com saldo reservado:
 - `POST /api/v1/visual/objects` — cria a identidade e reserva o saldo.
 - `POST /api/v1/visual/pay` — reconhece o objeto e liquida o pagamento.
 - `GET /api/v1/visual/objects/{object_id}` — consulta status e saldo remanescente.
+- `GET /api/v1/visual/fees` — consulta o total acumulado no pool de taxas do NXBR Visual.
 
 As solicitações de criação e pagamento são assinadas com Ed25519, incluem nonce anti-replay e timestamp de curta validade. O backend emite recibos assinados pela Root CA, que a carteira verifica antes de alterar seu saldo local. A reserva e o pagamento atualizam o ledger central e a trilha de auditoria na mesma transação de banco de dados.
 
