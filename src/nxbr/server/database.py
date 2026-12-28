@@ -170,6 +170,7 @@ class NxBrDatabase:
                 balance_cents INTEGER NOT NULL CHECK(balance_cents >= 0),
                 status TEXT NOT NULL DEFAULT 'ACTIVE',
                 fingerprint_json TEXT NOT NULL,
+                image_b64 TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL,
                 FOREIGN KEY (creator_wallet_id) REFERENCES wallets(wallet_id)
@@ -233,6 +234,10 @@ class NxBrDatabase:
             );
             """
         )
+        # Migração segura para bancos criados antes do armazenamento da fotografia original.
+        visual_columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(visual_objects)").fetchall()}
+        if "image_b64" not in visual_columns:
+            self.conn.execute("ALTER TABLE visual_objects ADD COLUMN image_b64 TEXT NOT NULL DEFAULT ''")
         self.conn.commit()
 
     def append_audit(
