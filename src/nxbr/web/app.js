@@ -220,7 +220,17 @@
           body: JSON.stringify({ email, password: pin })
         });
         if (!auth.authenticated || !auth.wallet_id) throw new Error("Não foi possível autenticar a conta.");
-        const wallet = await window.NxBrWalletStore.unlockWalletByEmail(email, pin);
+        await window.NxBrWalletStore.setBackupAuth(email, pin);
+        let wallet;
+        try {
+          wallet = await window.NxBrWalletStore.unlockWalletByEmail(email, pin);
+        } catch (localError) {
+          const missingLocal = String(localError.message || localError).includes("E-mail não encontrado neste aparelho") || String(localError.message || localError).includes("Carteira não encontrada");
+          if (!missingLocal) throw localError;
+          const restored = await window.NxBrWalletStore.restoreBackup(email, pin, auth.wallet_id);
+          if (!restored) throw new Error("Conta autenticada, mas ainda não existe backup criptografado desta carteira. Faça login no aparelho onde ela foi criada e conecte-se à internet para enviar o primeiro backup.");
+          wallet = await window.NxBrWalletStore.unlockWallet(auth.wallet_id, pin);
+        }
         if (navigator.onLine) {
           try {
             const claim = await apiFetch("/api/v1/test-credit/claim", { method: "POST", body: JSON.stringify({ wallet_id: wallet.walletId }) });
@@ -281,6 +291,7 @@
         if (reg.test_credit_voucher) {
           wallet.applyLoadVoucher(reg.test_credit_voucher);
         }
+        await window.NxBrWalletStore.setBackupAuth(email, pin);
         const storage = await window.NxBrWalletStore.createContext(pin);
         Object.defineProperty(wallet, "__nxbrStorageKey", { value: storage.key });
         Object.defineProperty(wallet, "__nxbrStorageSalt", { value: storage.saltHex });
