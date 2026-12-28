@@ -371,7 +371,10 @@ def create_app(
         @app.get("/carteira", include_in_schema=False)
         @app.get("/carteira/", include_in_schema=False)
         def serve_wallet() -> FileResponse:
-            return FileResponse(WEB_DIR / "index.html")
+            return FileResponse(
+                WEB_DIR / "index.html",
+                headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache"},
+            )
 
         @app.get("/download/apk/pessoal", include_in_schema=False)
         def download_personal_apk() -> RedirectResponse:
@@ -394,7 +397,11 @@ def create_app(
             return FileResponse(
                 WEB_DIR / "sw.js",
                 media_type="application/javascript",
-                headers={"Service-Worker-Allowed": "/"},
+                headers={
+                    "Service-Worker-Allowed": "/",
+                    "Cache-Control": "no-cache, no-store, must-revalidate",
+                    "Pragma": "no-cache",
+                },
             )
 
         app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
