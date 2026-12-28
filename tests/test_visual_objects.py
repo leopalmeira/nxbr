@@ -87,8 +87,9 @@ def test_visual_object_reserves_and_pays_remaining_balance_atomically():
     assert paid["status"] == "SETTLED"
     assert paid["remaining_cents"] == 6499
     with db._lock:
-        assert db.conn.execute("SELECT balance_cents FROM visual_objects WHERE object_id=?", (created["object_id"],)).fetchone()[0] == 6500
+        assert db.conn.execute("SELECT balance_cents FROM visual_objects WHERE object_id=?", (created["object_id"],)).fetchone()[0] == 6499
         assert db.conn.execute("SELECT server_balance_cents FROM wallets WHERE wallet_id=?", (seller_id,)).fetchone()[0] == 3500
+        assert db.conn.execute("SELECT balance_cents FROM network_fee_pool WHERE id=1").fetchone()[0] == 2
     db.close()
 
 
