@@ -266,6 +266,10 @@ def create_app(
             timestamp=req.timestamp, signature_hex=req.signature_hex,
         )
 
+    @app.get("/api/v1/visual/fees")
+    def get_visual_fee_pool() -> dict[str, Any]:
+        return service.get_visual_fee_pool()
+
     @app.get("/api/v1/visual/objects/{object_id}")
     def get_visual_object(object_id: str) -> dict[str, Any]:
         return service.get_visual_object(object_id)
