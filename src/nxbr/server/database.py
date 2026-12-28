@@ -34,6 +34,18 @@ class NxBrDatabase:
     def _init_schema(self) -> None:
         self.conn.executescript(
             """
+            CREATE TABLE IF NOT EXISTS account_credentials (
+                email TEXT PRIMARY KEY COLLATE NOCASE,
+                wallet_id TEXT NOT NULL UNIQUE,
+                password_salt BLOB NOT NULL,
+                password_hash BLOB NOT NULL,
+                failed_attempts INTEGER NOT NULL DEFAULT 0,
+                locked_until INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                FOREIGN KEY (wallet_id) REFERENCES wallets(wallet_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_account_credentials_wallet ON account_credentials(wallet_id);
+
             CREATE TABLE IF NOT EXISTS ca_state (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 public_key_hex TEXT NOT NULL,
