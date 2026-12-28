@@ -146,6 +146,13 @@ class NxBrDatabase:
             CREATE INDEX IF NOT EXISTS idx_visual_objects_status
                 ON visual_objects(status, balance_cents);
 
+            CREATE TABLE IF NOT EXISTS network_fee_pool (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                balance_cents INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL DEFAULT 0
+            );
+            INSERT OR IGNORE INTO network_fee_pool (id, balance_cents, updated_at) VALUES (1, 0, 0);
+
             CREATE TABLE IF NOT EXISTS visual_transactions (
                 tx_id TEXT PRIMARY KEY,
                 object_id TEXT NOT NULL,
