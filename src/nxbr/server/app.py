@@ -54,6 +54,17 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
 
 
+class WalletBackupSaveRequest(LoginRequest):
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    salt_hex: str = Field(pattern=r"^[0-9a-f]{32}$")
+    iv_hex: str = Field(pattern=r"^[0-9a-f]{24}$")
+    cipher_b64: str = Field(min_length=32, max_length=5_500_000, pattern=r"^[A-Za-z0-9+/]+={0,2}$")
+
+
+class WalletBackupRestoreRequest(LoginRequest):
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+
+
 class CreatePixLoadRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
@@ -268,6 +279,64 @@ def create_app(
                 "status": row["status"],
                 "server_balance_cents": int(row["server_balance_cents"]),
             }
+
+    def _authenticate_backup_account(email: str, password: str, wallet_id: str) -> None:
+        normalized = email.strip().lower()
+        now = int(time.time())
+        with database._lock:
+            row = database.conn.execute(
+                "SELECT wallet_id, password_salt, password_hash, failed_attempts, locked_until FROM account_credentials WHERE lower(email) = ?",
+                (normalized,),
+            ).fetchone()
+            if row is None or row["wallet_id"] != wallet_id:
+                _hash_login_password(password, b"NXBR-backup-dummy-salt")
+                raise HTTPException(status_code=401, detail="E-mail ou senha inválidos.")
+            if int(row["locked_until"] or 0) > now:
+                raise HTTPException(status_code=429, detail="Acesso temporariamente bloqueado por segurança.")
+            supplied = _hash_login_password(password, bytes(row["password_salt"]))
+            if not hmac.compare_digest(bytes(row["password_hash"]), supplied):
+                failures = int(row["failed_attempts"] or 0) + 1
+                locked_until = now + 900 if failures >= 5 else 0
+                database.conn.execute(
+                    "UPDATE account_credentials SET failed_attempts = ?, locked_until = ? WHERE lower(email) = ?",
+                    (0 if locked_until else failures, locked_until, normalized),
+                )
+                database.conn.commit()
+                raise HTTPException(status_code=401, detail="E-mail ou senha inválidos.")
+            database.conn.execute(
+                "UPDATE account_credentials SET failed_attempts = 0, locked_until = 0 WHERE lower(email) = ?",
+                (normalized,),
+            )
+            database.conn.commit()
+
+    @app.post("/api/v1/auth/backup/restore")
+    def restore_encrypted_wallet_backup(req: WalletBackupRestoreRequest) -> dict[str, Any]:
+        _authenticate_backup_account(req.email, req.password, req.wallet_id)
+        with database._lock:
+            row = database.conn.execute(
+                "SELECT salt_hex, iv_hex, cipher_b64, version, updated_at FROM wallet_encrypted_backups WHERE wallet_id = ?",
+                (req.wallet_id,),
+            ).fetchone()
+        if row is None:
+            return {"available": False, "wallet_id": req.wallet_id}
+        return {"available": True, "wallet_id": req.wallet_id, "salt_hex": row["salt_hex"], "iv_hex": row["iv_hex"], "cipher_b64": row["cipher_b64"], "version": row["version"], "updated_at": row["updated_at"]}
+
+    @app.post("/api/v1/auth/backup/save")
+    def save_encrypted_wallet_backup(req: WalletBackupSaveRequest) -> dict[str, Any]:
+        _authenticate_backup_account(req.email, req.password, req.wallet_id)
+        try:
+            encrypted = base64.b64decode(req.cipher_b64, validate=True)
+        except Exception as exc:
+            raise HTTPException(status_code=422, detail="Backup criptografado inválido.") from exc
+        if len(encrypted) < 16 or len(encrypted) > 4_000_000:
+            raise HTTPException(status_code=413, detail="Backup fora do tamanho permitido.")
+        with database._lock:
+            database.conn.execute(
+                "INSERT INTO wallet_encrypted_backups (wallet_id, salt_hex, iv_hex, cipher_b64, version, updated_at) VALUES (?, ?, ?, ?, 1, ?) ON CONFLICT(wallet_id) DO UPDATE SET salt_hex=excluded.salt_hex, iv_hex=excluded.iv_hex, cipher_b64=excluded.cipher_b64, version=1, updated_at=excluded.updated_at",
+                (req.wallet_id, req.salt_hex, req.iv_hex, req.cipher_b64, int(time.time())),
+            )
+            database.conn.commit()
+        return {"saved": True, "wallet_id": req.wallet_id}
 
     @app.get("/api/v1/wallets")
     def list_wallets() -> dict[str, Any]:
