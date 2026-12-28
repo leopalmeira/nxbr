@@ -348,7 +348,7 @@
         state.wallets = { current: { wallet, demoPin: null } };
         state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
         state.layoutMode = "single"; renderStage(); resetInactivityLock();
-        alert("Carteira recuperada e aparelho antigo revogado. O saldo confirmado foi preservado em quarentena de segurança. Seu novo código de recuperação é: " + result.new_recovery_code + "\\nGuarde-o fora do celular.");
+        alert("Carteira recuperada e aparelho antigo revogado. O saldo confirmado foi preservado em quarentena de segurança. Seu novo código de recuperação é: " + result.new_recovery_code + "\nGuarde-o fora do celular.");
       } catch (e) {
         if (kp?.privateKey) kp.privateKey.fill(0);
         if (errorBox) { errorBox.textContent = String(e?.message || e); errorBox.hidden = false; }
