@@ -501,7 +501,7 @@
         <div class="visual-intro-head">
           <div class="visual-mark">NX</div>
           <h2>Dinheiro que acompanha o papel</h2>
-          <p>Reserve parte do saldo da sua carteira em um papel ou objeto. Quem receber esse objeto poderá apresentá-lo para pagar; o saldo restante continua nele.</p>
+          <p>Reserve parte do saldo confirmado da sua carteira em um papel ou objeto. A reserva e cada pagamento têm taxa de rede de 0,01 NXBR. Quem receber o objeto poderá apresentá-lo para pagar; o saldo restante continua nele.</p>
         </div>
         <div class="visual-actions">
           <button class="cta-btn" type="button" data-act="visual-create">Criar papel com saldo</button>
@@ -509,7 +509,7 @@
         </div>
         <div class="visual-security-note">
           <strong>Como funciona</strong>
-          <span>Na criação, você fotografa o objeto e marca cinco pontos, começando pelo centro e seguindo para fora. No pagamento, o vendedor fotografa o mesmo objeto e o servidor procura sua identidade visual. O servidor debita o saldo do objeto e credita a carteira do vendedor na mesma transação.</span>
+          <span>Na criação, você fotografa o objeto e marca cinco pontos, começando pelo centro e seguindo para fora. No pagamento, o vendedor fotografa o mesmo objeto e o servidor procura sua identidade visual. O servidor debita do objeto o valor informado mais 0,01 NXBR de taxa e credita o valor integral na carteira do vendedor, na mesma transação.</span>
           <span>O reconhecimento visual não é inviolável: uma fotografia ou impressão copiada pode ser apresentada. Por isso, mantenha valores limitados e trate o recurso como piloto experimental, não como dinheiro físico seguro.</span>
         </div>
       `;
@@ -527,7 +527,7 @@
         <div class="visual-canvas-wrap"><canvas id="visual-create-canvas-${slot.id}" aria-label="Marque cinco pontos na fotografia"></canvas></div>
         <p id="visual-point-status-${slot.id}" class="visual-step-hint">2. Marque cinco pontos: primeiro no centro, depois quatro pontos em ordem crescente de distância do centro.</p>
         <div class="visual-form-row">
-          <label>Valor a reservar (NXBR)<input id="visual-create-amount-${slot.id}" inputmode="decimal" placeholder="0,00"></label>
+          <label>Valor a reservar (NXBR) · taxa 0,01<input id="visual-create-amount-${slot.id}" inputmode="decimal" placeholder="0,00"></label>
           <label>Senha da carteira<input id="visual-create-pin-${slot.id}" type="password" inputmode="numeric" maxlength="6" placeholder="6 dígitos"></label>
         </div>
         <button class="cta-btn" id="visual-create-submit-${slot.id}" type="button" disabled>Criar identidade e reservar saldo</button>
@@ -627,7 +627,7 @@
         <label class="visual-file-label">Fotografar papel / objeto<input id="visual-pay-file-${slot.id}" type="file" accept="image/*" capture="environment"></label>
         <img id="visual-pay-preview-${slot.id}" class="visual-pay-preview" alt="Prévia do objeto" hidden>
         <div class="visual-form-row">
-          <label>Valor a cobrar (NXBR)<input id="visual-pay-amount-${slot.id}" inputmode="decimal" placeholder="0,00"></label>
+          <label>Valor que o vendedor recebe (NXBR) · taxa 0,01 debitada do papel<input id="visual-pay-amount-${slot.id}" inputmode="decimal" placeholder="0,00"></label>
           <label>Senha da carteira<input id="visual-pay-pin-${slot.id}" type="password" inputmode="numeric" maxlength="6" placeholder="6 dígitos"></label>
         </div>
         <button class="cta-btn" id="visual-pay-submit-${slot.id}" type="button" disabled>Reconhecer e receber</button>
