@@ -535,11 +535,11 @@
         </section>
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "visual-intro");
-      const file = el.querySelector(`#visual-create-file-\${slot.id}`);
-      const preview = el.querySelector(`#visual-create-preview-\${slot.id}`);
-      const stage = el.querySelector(`#visual-create-stage-\${slot.id}`);
-      const submit = el.querySelector(`#visual-create-submit-\${slot.id}`);
-      const error = el.querySelector(`#visual-create-error-\${slot.id}`);
+      const file = el.querySelector(`#visual-create-file-${slot.id}`);
+      const preview = el.querySelector(`#visual-create-preview-${slot.id}`);
+      const stage = el.querySelector(`#visual-create-stage-${slot.id}`);
+      const submit = el.querySelector(`#visual-create-submit-${slot.id}`);
+      const error = el.querySelector(`#visual-create-error-${slot.id}`);
       let imageB64 = null;
       const points = [
         { x: 5000, y: 5000 }, { x: 6000, y: 5000 }, { x: 7000, y: 5000 },
@@ -564,9 +564,9 @@
         submit.disabled = true; submit.classList.add("is-loading");
         try {
           if (!imageB64) throw new Error("Habilite a câmera e fotografe a moeda.");
-          const amountCents = parseReaisToCents(el.querySelector(`#visual-create-amount-\${slot.id}`).value);
+          const amountCents = parseReaisToCents(el.querySelector(`#visual-create-amount-${slot.id}`).value);
           if (wallet.balanceCents < amountCents + 1) throw new Error("Saldo insuficiente para o valor e a taxa de criação de 0,01 NXBR.");
-          const pin = el.querySelector(`#visual-create-pin-\${slot.id}`).value;
+          const pin = el.querySelector(`#visual-create-pin-${slot.id}`).value;
           if (!/^\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
           const timestamp = Math.floor(Date.now() / 1000);
           const nonce = Ed.bytesToHex(Ed.randomBytes(16));
@@ -633,11 +633,11 @@
         </section>
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "visual-intro");
-      const file = el.querySelector(`#visual-pay-file-\${slot.id}`);
-      const preview = el.querySelector(`#visual-pay-preview-\${slot.id}`);
-      const stage = el.querySelector(`#visual-pay-stage-\${slot.id}`);
-      const submit = el.querySelector(`#visual-pay-submit-\${slot.id}`);
-      const error = el.querySelector(`#visual-pay-error-\${slot.id}`);
+      const file = el.querySelector(`#visual-pay-file-${slot.id}`);
+      const preview = el.querySelector(`#visual-pay-preview-${slot.id}`);
+      const stage = el.querySelector(`#visual-pay-stage-${slot.id}`);
+      const submit = el.querySelector(`#visual-pay-submit-${slot.id}`);
+      const error = el.querySelector(`#visual-pay-error-${slot.id}`);
       let imageB64 = null;
       file.addEventListener("change", async () => {
         try {
@@ -658,8 +658,8 @@
         submit.disabled = true; submit.classList.add("is-loading");
         try {
           if (!imageB64) throw new Error("Fotografe a moeda apresentada pelo cliente.");
-          const amountCents = parseReaisToCents(el.querySelector(`#visual-pay-amount-\${slot.id}`).value);
-          const pin = el.querySelector(`#visual-pay-pin-\${slot.id}`).value;
+          const amountCents = parseReaisToCents(el.querySelector(`#visual-pay-amount-${slot.id}`).value);
+          const pin = el.querySelector(`#visual-pay-pin-${slot.id}`).value;
           if (!/^\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
           const timestamp = Math.floor(Date.now() / 1000);
           const nonce = Ed.bytesToHex(Ed.randomBytes(16));
