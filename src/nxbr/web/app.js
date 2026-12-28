@@ -467,41 +467,53 @@
       return;
     }
 
-    // ===================== NXBR VISUAL — GUIA DE 3 ETAPAS =====================
+    // ===================== NXBR VISUAL — CONCEITO E FLUXO PREVISTO =====================
     if (slot.screen === "visual-intro") {
       el.innerHTML = `
         <div class="screen-nav">
           <button class="back-btn" type="button" data-act="back">← Voltar</button>
-          <span class="screen-title">Dinheiro visual</span>
+          <span class="screen-title">NXBR Visual</span>
         </div>
         <div class="visual-intro-head">
           <div class="visual-mark">NX</div>
-          <h2>Leve seus NXBR em uma imagem</h2>
-          <p>Um papel ou objeto poderá identificar créditos reservados na sua carteira. Veja como funciona:</p>
+          <h2>Seu saldo pode acompanhar um objeto</h2>
+          <p>O NXBR Visual está em desenvolvimento. A proposta é vincular um saldo reservado a um papel ou objeto físico, usando sua identidade visual.</p>
         </div>
         <div class="visual-guide">
           <article class="visual-guide-card">
             <div class="visual-guide-number">01</div>
             <div class="visual-guide-icon" aria-hidden="true">▧</div>
-            <h3>Escolha o que deseja fotografar</h3>
-            <p>Escolha um papel com um rabisco ou outro objeto. Fotografe para criar a identificação visual dos seus créditos.</p>
+            <h3>Fotografe o papel ou objeto</h3>
+            <p>Escolha uma superfície com detalhes visuais próprios. A imagem inicial será a referência da identidade digital.</p>
           </article>
           <article class="visual-guide-card">
             <div class="visual-guide-number">02</div>
-            <div class="visual-guide-icon" aria-hidden="true">⌕</div>
-            <h3>Mostre ao vendedor</h3>
-            <p>Apresente o papel e peça ao vendedor para escanear. O sistema consultará o crédito e validará o pagamento.</p>
+            <div class="visual-guide-icon" aria-hidden="true">◎</div>
+            <h3>Marque cinco pontos</h3>
+            <p>O reconhecimento deverá localizar cinco referências, começando pelo centro e seguindo para fora, para formar uma assinatura visual do objeto.</p>
           </article>
           <article class="visual-guide-card">
             <div class="visual-guide-number">03</div>
+            <div class="visual-guide-icon" aria-hidden="true">▤</div>
+            <h3>Vincule um saldo reservado</h3>
+            <p>O valor será separado do saldo livre da carteira e ficará associado à identidade digital do objeto, controlado pelo servidor NXBR.</p>
+          </article>
+          <article class="visual-guide-card">
+            <div class="visual-guide-number">04</div>
+            <div class="visual-guide-icon" aria-hidden="true">↗</div>
+            <h3>Pague apresentando o papel</h3>
+            <p>O vendedor fotografa o mesmo objeto, informa o valor e solicita a validação. Após a confirmação, o valor é debitado do objeto e creditado na carteira do vendedor.</p>
+          </article>
+          <article class="visual-guide-card">
+            <div class="visual-guide-number">05</div>
             <div class="visual-guide-icon" aria-hidden="true">↩</div>
-            <h3>Receba o mesmo papel de volta</h3>
-            <p>Se houver troco, o saldo restante continua vinculado a você. Use o papel novamente ou escaneie no aplicativo para resgatar o saldo na carteira.</p>
+            <h3>Use novamente o mesmo papel</h3>
+            <p>O objeto continua vinculado ao saldo restante, que poderá ser utilizado em novos pagamentos ou resgatado de volta para a carteira, conforme as regras do serviço.</p>
           </article>
         </div>
         <div class="visual-security-note">
-          <strong>Seus créditos continuam sendo seus.</strong>
-          <span>O valor precisa ser reservado antes da emissão. A imagem identifica o crédito; o saldo verdadeiro é controlado pelo sistema NXBR.</span>
+          <strong>Reconhecimento visual não é, sozinho, prova de autenticidade.</strong>
+          <span>O recurso ainda não está habilitado para pagamentos. Antes de movimentar saldo, precisa de reconhecimento visual testado, autenticação criptográfica, bloqueio contra reutilização e liquidação atômica no servidor. Nenhum dinheiro real está disponível nesta função.</span>
         </div>
         <button class="cta-btn" type="button" data-act="visual-understood">Entendi</button>
       `;
