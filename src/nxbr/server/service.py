@@ -210,7 +210,7 @@ class NxBrServerService:
         points: list[dict], nonce: str, timestamp: int, signature_hex: str,
         now: int | None = None,
     ) -> dict[str, Any]:
-        from .visual import decode_image, extract_fingerprint
+        from .visual import decode_image, extract_fingerprint, match_fingerprint
 
         ts = int(time.time()) if now is None else int(now)
         if isinstance(amount_cents, bool) or not isinstance(amount_cents, int) or not 0 < amount_cents <= 10_000_000:
@@ -229,7 +229,8 @@ class NxBrServerService:
         }
         # Extração ocorre antes da transação; nenhum saldo é alterado se a foto falhar.
         try:
-            fingerprint = extract_fingerprint(decode_image(image_b64), points)
+            image = decode_image(image_b64)
+            fingerprint = extract_fingerprint(image, points)
         except ValueError as exc:
             raise ProtocolError(str(exc)) from exc
 
@@ -250,6 +251,16 @@ class NxBrServerService:
                 total_debit = amount_cents + 1  # taxa única da rede: 0,01 NXBR
                 if wallet is None or wallet["server_balance_cents"] < total_debit:
                     raise InsufficientFundsError("Saldo confirmado insuficiente para a reserva e a taxa de 0,01 NXBR.")
+                existing_objects = self.db.conn.execute(
+                    "SELECT fingerprint_json FROM visual_objects WHERE status = 'ACTIVE' AND balance_cents > 0 LIMIT 1000"
+                ).fetchall()
+                for existing in existing_objects:
+                    try:
+                        duplicate, _anchors, _features = match_fingerprint(json.loads(existing["fingerprint_json"]), image)
+                    except Exception:
+                        duplicate = False
+                    if duplicate:
+                        raise ProtocolError("Este papel/objeto já possui uma identidade visual ativa. Não crie uma segunda reserva para a mesma peça.")
                 object_id = "NVO-" + secrets.token_hex(12).upper()
                 self.db.conn.execute(
                     """INSERT INTO visual_objects
@@ -382,6 +393,13 @@ class NxBrServerService:
             except Exception:
                 self.db.conn.rollback()
                 raise
+
+    def get_visual_fee_pool(self) -> dict[str, Any]:
+        with self.db._lock:
+            row = self.db.conn.execute(
+                "SELECT balance_cents, updated_at FROM network_fee_pool WHERE id = 1"
+            ).fetchone()
+            return {"balance_cents": row["balance_cents"], "updated_at": row["updated_at"]}
 
     def get_visual_object(self, object_id: str) -> dict[str, Any]:
         with self.db._lock:
