@@ -2,6 +2,7 @@ package com.nxbr.wallet
 import android.app.Activity
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.tech.IsoDep
@@ -22,6 +23,7 @@ class MainActivity : Activity() {
     private var nfcAdapter: NfcAdapter? = null
     private var trustedWebHost: String? = null
     private var pendingCameraPermission: PermissionRequest? = null
+    private var pendingFileChooser: android.webkit.ValueCallback<Array<Uri>>? = null
     private val io = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,6 +37,27 @@ class MainActivity : Activity() {
         val url = BuildConfig.NXBR_WEB_URL.trim()
         trustedWebHost = runCatching { android.net.Uri.parse(url).host }.getOrNull()
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                view: WebView?,
+                filePathCallback: android.webkit.ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                // WebView não abre <input type="file"> sem este callback.
+                // O atributo capture="environment" do HTML solicita a câmera traseira.
+                pendingFileChooser?.onReceiveValue(null)
+                pendingFileChooser = filePathCallback
+                return try {
+                    val intent = fileChooserParams?.createIntent()
+                        ?: throw IllegalStateException("Seletor de imagem indisponível.")
+                    startActivityForResult(intent, FILE_CHOOSER_REQUEST_CODE)
+                    true
+                } catch (_: Exception) {
+                    pendingFileChooser?.onReceiveValue(null)
+                    pendingFileChooser = null
+                    false
+                }
+            }
+
             override fun onPermissionRequest(request: PermissionRequest) {
                 runOnUiThread {
                     val origin = request.origin
@@ -62,6 +85,20 @@ class MainActivity : Activity() {
             "<html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='font:16px sans-serif;padding:24px'><h2>NxBr Android</h2><p>Configure nxbrWebUrl com a URL HTTPS da aplicação NxBr ao compilar. Depois de abrir uma vez online, o shell PWA poderá ser usado offline.</p></body></html>",
             "text/html", "UTF-8"
         )
+    }
+
+    @Deprecated("Usado pelo retorno do seletor de arquivos do WebView.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == FILE_CHOOSER_REQUEST_CODE) {
+            val callback = pendingFileChooser
+            pendingFileChooser = null
+            callback?.onReceiveValue(
+                if (resultCode == RESULT_OK && callback != null)
+                    WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+                else null
+            )
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -170,5 +207,5 @@ class MainActivity : Activity() {
             webView.evaluateJavascript("window.NxBrNfc && window.NxBrNfc._complete($idJs,$payloadJs,$errorJs);", null)
         }
     }
-    companion object { private const val CAMERA_REQUEST_CODE = 8102 }
+    companion object { private const val CAMERA_REQUEST_CODE = 8102; private const val FILE_CHOOSER_REQUEST_CODE = 8103 }
 }
