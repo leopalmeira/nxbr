@@ -38,7 +38,7 @@ class RegisterWalletRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     holder_name: str = Field(min_length=2, max_length=80)
     email: str | None = Field(default=None, min_length=5, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
-    password: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    password: str | None = Field(default=None, min_length=6, max_length=6, pattern=r"^\d{6}$")
     whatsapp: str | None = Field(default=None, min_length=10, max_length=24)
     document: str | None = Field(default=None, min_length=5, max_length=32)
     role: Literal["CLIENT", "MERCHANT", "SUPPLIER"]
