@@ -193,12 +193,13 @@
           <div id="nxbr-recover-panel" class="nxbr-auth-panel" hidden>
             <button type="button" class="nxbr-back-link" data-auth-tab="login">← Voltar ao acesso</button>
             <h2>Recuperar carteira</h2>
-            <p class="nxbr-auth-note">Use esta opção em um novo aparelho, com internet.</p>
-            <label for="nxbr-recover-wallet">Identificador da carteira</label><input id="nxbr-recover-wallet" class="code-entry-input" autocomplete="off" placeholder="NXBR-USER-...">
-            <label for="nxbr-recover-code">Código de recuperação</label><input id="nxbr-recover-code" class="code-entry-input" type="password" autocomplete="off" placeholder="Seu código de recuperação">
+            <p class="nxbr-auth-note">Informe o e-mail cadastrado. Enviaremos um código válido por 10 minutos.</p>
+            <div id="nxbr-recover-error" class="error-toast" role="alert" aria-live="polite" hidden></div>
+            <label for="nxbr-recover-email">E-mail cadastrado</label><input id="nxbr-recover-email" type="email" class="code-entry-input" autocomplete="email" placeholder="seu@email.com">
+            <label for="nxbr-recover-otp">Código recebido por e-mail</label><input id="nxbr-recover-otp" class="code-entry-input" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Código de 6 dígitos">
             <label for="nxbr-recover-pin">Nova senha de 6 dígitos</label><input id="nxbr-recover-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Crie uma nova senha">
-            <button id="nxbr-recover" class="cta-btn" type="button">Recuperar carteira</button>
-            <p class="nxbr-auth-note">O aparelho anterior será revogado no servidor quando a recuperação for concluída online. Limites de segurança offline continuam necessários.</p>
+            <button id="nxbr-recover" class="cta-btn" type="button">Enviar código por e-mail</button>
+            <p class="nxbr-auth-note">Após validar o código, o aparelho antigo será revogado. O saldo confirmado ficará protegido em conciliação de segurança.</p>
           </div>
         </div>
       </section>`;
@@ -300,31 +301,63 @@
     if (recover) recover.onclick = async () => {
       recover.disabled = true;
       let kp = null;
+      const errorBox = document.getElementById("nxbr-recover-error");
+      const email = document.getElementById("nxbr-recover-email").value.trim().toLowerCase();
+      const code = document.getElementById("nxbr-recover-otp").value.trim();
+      const pin = document.getElementById("nxbr-recover-pin").value;
       try {
-        if (!navigator.onLine) throw new Error("A recuperação contra roubo exige internet.");
-        const walletId = document.getElementById("nxbr-recover-wallet").value.trim();
-        const recoveryCode = document.getElementById("nxbr-recover-code").value.trim();
-        const pin = document.getElementById("nxbr-recover-pin").value;
+        if (!navigator.onLine) throw new Error("A recuperação exige conexão com a internet.");
+        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error("Informe o e-mail cadastrado.");
         Crypto.validatePin(pin, true);
-        if (!/^NXBR-[A-Z0-9_-]{4,40}$/.test(walletId) || recoveryCode.length < 8) throw new Error("Informe o ID da carteira e o código de recuperação válidos.");
+        if (!code) {
+          await apiFetch("/api/v1/security/email-recovery/start", {
+            method: "POST", body: JSON.stringify({ email })
+          });
+          recover.textContent = "Confirmar código e recuperar";
+          if (errorBox) {
+            errorBox.textContent = "Se o e-mail corresponder a uma carteira, o código chegará em alguns instantes. Digite-o acima para continuar.";
+            errorBox.hidden = false;
+          }
+          return;
+        }
+        if (!/^[0-9]{6}$/.test(code)) throw new Error("Digite o código de 6 dígitos enviado por e-mail.");
         kp = Ed.generateKeyPair();
         const deviceId = "DEV-" + Ed.bytesToHex(Ed.randomBytes(12));
-        const result = await apiFetch("/api/v1/security/report-theft", { method: "POST", body: JSON.stringify({ wallet_id: walletId, recovery_code: recoveryCode, new_device_id: deviceId, new_public_key_hex: Ed.bytesToHex(kp.publicKey), reason: "THEFT" }) });
-        const ca = await apiFetch("/api/v1/ca");
-        const wallet = await Crypto.BrowserOfflineWallet.create({ caPublicKey: ca.ca_public_key, certificate: result.new_certificate, crl: result.crl, privateKeyBytes: kp.privateKey, pin, recoveryCode: result.new_recovery_code });
+        const result = await apiFetch("/api/v1/security/email-recovery/complete", {
+          method: "POST",
+          body: JSON.stringify({
+            email, code, new_device_id: deviceId,
+            new_public_key_hex: Ed.bytesToHex(kp.publicKey)
+          })
+        });
+        const wallet = await Crypto.BrowserOfflineWallet.create({
+          caPublicKey: result.ca_public_key,
+          certificate: result.new_certificate,
+          crl: result.crl,
+          privateKeyBytes: kp.privateKey,
+          pin,
+          recoveryCode: result.new_recovery_code
+        });
         kp.privateKey.fill(0); kp = null;
         const storage = await window.NxBrWalletStore.createContext(pin);
         Object.defineProperty(wallet, "__nxbrStorageKey", { value: storage.key });
         Object.defineProperty(wallet, "__nxbrStorageSalt", { value: storage.saltHex });
         await wallet.unlockSession(pin);
-        await window.NxBrWalletStore.saveWallet(wallet, storage.key);
-        state.caPublicKey = ca.ca_public_key; state.latestCrl = result.crl;
+        await window.NxBrWalletStore.saveWallet(wallet, storage.key, { email, accountType: "RECOVERED" });
+        state.caPublicKey = result.ca_public_key; state.latestCrl = result.crl;
         state.wallets = { current: { wallet, demoPin: null } };
         state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
         state.layoutMode = "single"; renderStage(); resetInactivityLock();
-        alert("Aparelho antigo revogado no servidor. O saldo sincronizado está em quarentena por segurança. Seu NOVO código de recuperação é: " + result.new_recovery_code + "\nGuarde-o fora do celular. O código anterior foi invalidado.");
-      } catch (e) { if (kp?.privateKey) kp.privateKey.fill(0); showWalletGate(e.message); }
-      finally { const btn = document.getElementById("nxbr-recover"); if (btn) btn.disabled = false; }
+        alert("Carteira recuperada e aparelho antigo revogado. O saldo confirmado foi preservado em quarentena de segurança. Seu novo código de recuperação é: " + result.new_recovery_code + "\\nGuarde-o fora do celular.");
+      } catch (e) {
+        if (kp?.privateKey) kp.privateKey.fill(0);
+        if (errorBox) { errorBox.textContent = String(e?.message || e); errorBox.hidden = false; }
+        else showWalletGate(String(e?.message || e));
+      } finally {
+        recover.disabled = false;
+        if (document.getElementById("nxbr-recover-otp").value.trim()) recover.textContent = "Confirmar código e recuperar";
+        else recover.textContent = "Enviar código por e-mail";
+      }
     };
   }
 
