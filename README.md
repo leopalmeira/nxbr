@@ -601,3 +601,220 @@ O sistema deve permitir revogar a carteira/aparelho perdido e impedir que uma c�
 O objetivo arquitetural é que o conteúdo comercial detalhado permaneça nas carteiras dos participantes, enquanto a rede recebe apenas provas e metadados estritamente necessários à segurança e à conciliação. O protocolo não precisa consultar um banco ou um servidor central a cada pagamento presencial. Internet pode ser necessária para aquisição inicial de créditos, resgate em reais, sincronização, recuperação e outros serviços externos.
 
 O projeto não promete anonimato absoluto, ausência de registros legalmente exigíveis, imunidade a fiscalização ou dispensa de obrigações fiscais dos comerciantes. A operação offline é uma característica técnica do meio de pagamento, não uma autorização para deixar de cumprir a legislação aplicável.
+
+
+---
+
+# 🧭 Arquitetura do protocolo NXBR — projeto em espera de parceiro financeiro
+
+> **Status do projeto: especificação e preparação técnica.** O desenvolvimento da camada financeira de produção permanece condicionado à aprovação formal de um banco ou instituição de pagamento parceira que aceite, por contrato, a estrutura de entrada em reais, reserva, emissão e resgate descrita abaixo. Até essa aprovação, **não receber Pix do público, não emitir NXBR resgatável e não anunciar paridade como garantia operacional**.
+
+## 1. Objetivo e princípios
+
+O NXBR está sendo planejado como uma rede P2P para movimentação de unidades digitais, com paridade pretendida de **1 NXBR = R$ 1,00**. A rede deve permitir que carteiras assinem operações, nós independentes propaguem e verifiquem transações e validadores participem do consenso sem exigir autorização bancária a cada transferência interna.
+
+A paridade com o real, porém, não nasce da blockchain: depende de reais efetivamente recebidos, reserva disponível, reconciliação, direito de resgate e uma estrutura financeira aceita pelo parceiro e compatível com as regras aplicáveis.
+
+Princípios do projeto:
+
+- Emissão somente depois de confirmação e conciliação de reais efetivamente liquidados.
+- Cobertura integral pretendida: reserva elegível de pelo menos R$ 1,00 para cada 1 NXBR resgatável em circulação.
+- Transferências internas validadas pelo protocolo, sem chamada bancária por operação.
+- Nós e validadores operados por entidades realmente independentes.
+- Regras públicas, auditáveis e previsíveis para emissão, queima, taxas e governança.
+- Privacidade e segurança sem ocultar operações nem contornar obrigações legais.
+
+## 2. Camadas da arquitetura
+
+| Camada | Responsabilidade |
+|---|---|
+| Carteiras | Gestão de chaves, assinatura, saldo, histórico e autorização das operações. |
+| Rede P2P | Propagação de transações e blocos entre nós. |
+| Validadores e consenso | Verificação das regras e acordo sobre a ordem das transações. |
+| Blockchain | Registro replicado de emissões, transferências, taxas e queimas. |
+| Módulo de taxas | Desconto de 0,01 NXBR por operação tarifável e distribuição segundo regra pública. |
+| Ponte financeira | Integração com parceiro para Pix, reserva, resgates, conciliação e evidências financeiras. |
+
+## 3. Referência do Bitcoin e adaptação ao NXBR
+
+O Bitcoin utiliza carteiras com chaves criptográficas, transações assinadas, nós que verificam as regras e uma blockchain replicada. Mineradores propõem blocos por prova de trabalho; os nós verificam se esses blocos obedecem ao protocolo.
+
+O NXBR pode aproveitar assinaturas digitais, nós completos, propagação P2P, histórico encadeado, validação determinística e incentivos por taxas. Não é obrigatório copiar a mineração do Bitcoin: o consenso deve ser escolhido conforme abertura da rede, quantidade de validadores, disponibilidade, custo, segurança e governança.
+
+**Diferença essencial:** Bitcoin não promete conversibilidade fixa em reais. O NXBR pretende manter paridade 1:1 e, por isso, precisa comprovar a existência e disponibilidade da reserva. Uma blockchain não prova, por si só, que há reais depositados.
+
+## 4. Transferência interna e taxa de 0,01 NXBR
+
+A regra econômica proposta é descontar **0,01 NXBR uma única vez por operação tarifável**. No exemplo de transferência, o remetente paga o valor enviado mais a taxa; o destinatário recebe integralmente o valor informado.
+
+Exemplo: Maria envia 100,00 NXBR para João.
+
+| Item | Valor |
+|---|---:|
+| Saldo inicial de Maria | 150,00 NXBR |
+| Valor enviado a João | 100,00 NXBR |
+| Taxa única da rede | 0,01 NXBR |
+| Débito total de Maria | 100,01 NXBR |
+| Crédito de João | 100,00 NXBR |
+| Saldo final de Maria | 49,99 NXBR |
+
+Fluxo:
+
+```mermaid
+flowchart TD
+  A[Carteira do remetente cria a operação] --> B[Assina a transação]
+  B --> C[Propaga aos nós P2P]
+  C --> D[Verificação de assinatura, saldo e anti-gasto-duplo]
+  D --> E[Consenso dos validadores]
+  E --> F[Débito do valor + 0,01 NXBR]
+  F --> G[Crédito integral ao destinatário]
+  G --> H[Registro e distribuição da taxa]
+```
+
+A governança ainda precisa definir quais eventos serão tarifáveis: transferência, pagamento, compra/emissão, resgate, estorno, operação offline e contratos. A política deve impedir cobrança duplicada para o mesmo evento. A taxa do protocolo não substitui nem elimina eventuais tarifas cobradas pelo banco por Pix, conta, KYC ou outros serviços.
+
+### Distribuição ilustrativa da taxa
+
+| Destino | Percentual ilustrativo | Por operação |
+|---|---:|---:|
+| Tesouraria / desenvolvimento | 60% | 0,006 NXBR |
+| Pool de validadores | 30% | 0,003 NXBR |
+| Manutenção / segurança | 10% | 0,001 NXBR |
+| **Total** | **100%** | **0,010 NXBR** |
+
+Os percentuais são apenas uma hipótese de trabalho, não uma decisão definitiva. A governança deverá definir custódia da tesouraria, auditoria, critérios de remuneração e alterações de parâmetros.
+
+### Simulação de arrecadação bruta
+
+| Operações por dia | Taxas por dia | Taxas em 30 dias |
+|---:|---:|---:|
+| 10.000 | 100 NXBR | 3.000 NXBR |
+| 100.000 | 1.000 NXBR | 30.000 NXBR |
+| 300.000 | 3.000 NXBR | 90.000 NXBR |
+| 1.000.000 | 10.000 NXBR | 300.000 NXBR |
+
+São cenários matemáticos, não previsão de volume ou lucro. Devem ser descontados infraestrutura, segurança, auditoria, suporte, tributos e demais despesas.
+
+## 5. Validadores e consenso
+
+Validadores executam o protocolo, verificam transações e participam do consenso. Descentralização exige operadores diferentes, controle independente das chaves, diversidade de infraestrutura e governança que impeça uma única organização de controlar a maioria.
+
+Um exemplo didático com sete participantes pode ser analisado em protocolos BFT. Em uma família clássica com regra 3f + 1, sete validadores permitem tolerar até dois participantes bizantinos sob hipóteses específicas. Isso não torna automaticamente seguro qualquer conjunto de sete servidores. O protocolo precisa ser conhecido, implementado corretamente, auditado e testado.
+
+Alternativas a avaliar:
+
+- **Proof of Work:** segurança por competição computacional; maior consumo de energia e necessidade de mineração.
+- **Proof of Stake:** validadores comprometem participação; exige desenho contra concentração e regras de penalidade.
+- **BFT:** consenso entre validadores; pode oferecer finalização rápida, mas requer política de entrada, saída e independência dos operadores.
+
+Celulares podem atuar como carteiras e nós leves. Não devem ser tratados automaticamente como validadores críticos: disponibilidade, bateria, conectividade, adulteração e identidade Sybil são desafios importantes.
+
+## 6. Compra, emissão e lastro
+
+Fluxo pretendido:
+
+```mermaid
+flowchart TD
+  A[Usuário solicita compra] --> B[Parceiro recebe o Pix]
+  B --> C[Parceiro confirma liquidação por canal autenticado]
+  C --> D[Conciliação e verificação de evento único]
+  D --> E[Protocolo emite a quantidade correspondente]
+  E --> F[Carteira recebe o NXBR]
+```
+
+A emissão deve ocorrer somente após a confirmação autenticada e conciliada do pagamento. Comprovante em imagem enviado pelo usuário não é evidência suficiente. Webhooks repetidos precisam ser idempotentes: o mesmo Pix não pode gerar duas emissões.
+
+A reserva elegível deve cobrir integralmente o passivo de NXBR resgatável. Depósitos não liquidados, promessas de pagamento ou valores indisponíveis não podem ser contados como lastro.
+
+## 7. Resgate e queima
+
+A queima definitiva deve ocorrer apenas depois de confirmação do pagamento em reais. O fluxo evita que o usuário perca tokens sem receber o Pix.
+
+```mermaid
+flowchart TD
+  A[1. Usuário solicita resgate] --> B[2. Saldo é bloqueado]
+  B --> C[3. Rede verifica saldo e regras]
+  C --> D[4. Parceiro processa o Pix]
+  D --> E{Pagamento confirmado?}
+  E -->|Sim| F[5. Protocolo queima os NXBR]
+  E -->|Não| G[Desbloqueio ou tratamento de falha]
+  F --> H[6. Conciliação da reserva e da queima]
+```
+
+Estados recomendados: REQUESTED, LOCKED, PAYOUT_PENDING, PAID_CONFIRMED, BURNED, FAILED e EXPIRED. Se o Pix falhar ou expirar, o saldo deve ser desbloqueado ou o processo revertido de forma auditável. Nunca queimar irreversivelmente antes da confirmação do pagamento.
+
+## 8. Banco ou instituição parceira — condição para avançar
+
+O parceiro precisa aceitar formalmente o caso de uso completo, não apenas oferecer uma conta PJ ou uma API Pix genérica. A negociação deve esclarecer:
+
+- Estrutura jurídica e operacional da reserva (segregada, vinculada, escrow ou outra) e sua adequação a uma reserva contínua.
+- Titularidade dos recursos e direito econômico aos rendimentos.
+- Recebimentos Pix, identificação, webhooks, limites, tarifas e conciliação.
+- Pagamentos Pix de resgate, confirmação de liquidação e tratamento de falhas.
+- Extratos, relatórios e evidências para auditoria independente.
+- KYC/KYB, monitoramento, prevenção a ilícitos e responsabilidades de cada parte.
+- Bloqueio, indisponibilidade, encerramento contratual e plano de continuidade.
+- Aprovação expressa do modelo de emissão, circulação e resgate do NXBR.
+
+**O projeto fica em espera para a camada financeira de produção até encontrar e contratar um parceiro que aprove esse desenho.** Não presumir que uma API pública, uma conta escrow de marketplace ou uma conta comum autorizam manter reserva permanente para tokens resgatáveis.
+
+## 9. O que é e o que não é descentralizado
+
+| Função | Natureza |
+|---|---|
+| Criação e assinatura de transferências | Descentralizável nas carteiras dos usuários |
+| Propagação P2P | Descentralizável entre nós |
+| Validação e consenso | Descentralizável se os operadores forem independentes |
+| Histórico da blockchain | Replicado pelos nós |
+| Cálculo e distribuição da taxa | Automatizável pelo protocolo |
+| Entrada de reais | Depende de parceiro e infraestrutura Pix |
+| Reserva e resgate em reais | Dependem de recursos reais, contratos e instituição |
+| Auditoria da reserva | Exige evidência externa e auditoria |
+
+A rede pode reduzir a dependência de um operador central nas transferências internas. A conversibilidade em reais, entretanto, continuará dependendo da reserva e de uma ponte financeira verificável.
+
+## 10. Segurança e pagamentos offline
+
+Controles essenciais: assinaturas digitais, proteção de chaves, prevenção a gasto duplo, identificadores únicos, idempotência, monitoramento, backups, releases assinados, testes de falha e auditoria independente.
+
+Pagamentos offline têm risco adicional: dois aparelhos desconectados podem tentar gastar o mesmo saldo antes de sincronizar. Um QR assinado, sozinho, não elimina esse risco. Opções incluem limites baixos, saldo previamente reservado para uso offline, sequência de transações, recibos assinados, hardware seguro quando disponível e sincronização posterior. A rede deve indicar claramente quando uma operação é provisória e quando se torna final.
+
+## 11. Governança e decisões pendentes
+
+Ainda precisam ser deliberados: mecanismo de consenso, número e critérios de entrada de validadores, política de taxa e eventos tarifáveis, percentuais de distribuição, controle da tesouraria, atualizações do protocolo, gestão de emergência, regras offline e estrutura jurídica da reserva.
+
+A empresa pode iniciar o desenvolvimento e, ao longo do tempo, compartilhar poder de governança. Essa descentralização só é real se forem verificáveis os poderes de alterar código, parâmetros, validadores, tesouraria e regras de emissão.
+
+## 12. Etapas para retomada
+
+1. Fechar a especificação do protocolo e o modelo de transações.
+2. Implementar protótipo local com carteiras, assinaturas, nós e taxa.
+3. Montar testnet com validadores independentes e consenso.
+4. Executar testes de gasto duplo, falhas, partições e recuperação.
+5. Fazer revisão de segurança e auditoria independente.
+6. Negociar e obter aprovação formal de parceiro financeiro.
+7. Integrar Pix, reserva, emissão, resgate e conciliação em sandbox.
+8. Obter análise jurídica, regulatória, contábil e tributária antes de qualquer piloto com recursos reais.
+9. Realizar piloto controlado com limites, suporte e auditoria.
+10. Somente então avaliar produção e abertura mais ampla da rede.
+
+## 13. Questões jurídicas e regulatórias
+
+O enquadramento depende da atividade efetiva: quem emite, promete resgate, mantém a reserva, presta serviços de pagamento, controla contas e oferece serviços relacionados a ativos virtuais. Descentralização técnica não elimina deveres de identificação, registros, tributação, prevenção a ilícitos ou cooperação com autoridades.
+
+Antes de receber recursos do público, obter parecer especializado sobre emissor, moeda eletrônica/serviços de pagamento, ativos virtuais, papel do parceiro, adequação da Inova Simples, contabilidade, tributos, proteção de dados e deveres de prevenção a ilícitos. Este README é uma especificação de projeto, não um parecer jurídico nem autorização para operar.
+
+## 14. Status atual
+
+- [x] Conceito de rede P2P e paridade pretendida documentados.
+- [x] Regra proposta de taxa única de 0,01 NXBR por operação tarifável documentada.
+- [x] Fluxos conceituais de compra/emissão e resgate/queima documentados.
+- [x] Dependência de parceiro financeiro e reserva integral explicitadas.
+- [ ] Parceiro financeiro aprovado e contrato assinado.
+- [ ] Modelo jurídico-regulatório validado.
+- [ ] Consenso e governança implementados e auditados.
+- [ ] Testnet com validadores independentes aprovada.
+- [ ] Integração financeira e conciliação testadas ponta a ponta.
+- [ ] Auditoria de segurança e autorização para piloto concluídas.
+
+**Até que as condições acima sejam atendidas, o NXBR permanece um projeto experimental/documental. Não há promessa de disponibilidade, paridade efetiva ou resgate em reais.**
