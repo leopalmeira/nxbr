@@ -515,7 +515,7 @@
             <span><strong>Habilitar câmera e tirar foto</strong><small>Use a câmera traseira e enquadre o papel inteiro</small></span>
             <span class="visual-camera-arrow">›</span>
           </button>
-          <input id="visual-create-file-${slot.id}" type="file" accept="image/*" capture="environment" hidden>
+          <input id="visual-create-file-${slot.id}" type="file" accept="image/*" capture="environment" aria-label="Fotografar moeda visual" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;">
           <div class="visual-photo-stage" id="visual-create-stage-${slot.id}">
             <div class="visual-photo-empty"><span>＋</span><strong>Nenhuma foto selecionada</strong><small>A prévia aparecerá aqui</small></div>
             <img id="visual-create-preview-${slot.id}" alt="Prévia da moeda fotografada" hidden>
@@ -537,15 +537,24 @@
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "visual-intro");
       const file = el.querySelector(`#visual-create-file-${slot.id}`);
       const cameraButton = el.querySelector(`#visual-create-camera-${slot.id}`);
-      cameraButton.addEventListener("click", () => {
-        error.textContent = "";
-        try { file.click(); }
-        catch (_e) { error.textContent = "Não foi possível abrir a câmera. Verifique a permissão de câmera do NXBR."; }
-      });
       const preview = el.querySelector(`#visual-create-preview-${slot.id}`);
       const stage = el.querySelector(`#visual-create-stage-${slot.id}`);
       const submit = el.querySelector(`#visual-create-submit-${slot.id}`);
       const error = el.querySelector(`#visual-create-error-${slot.id}`);
+      cameraButton.addEventListener("click", () => {
+        error.textContent = "";
+        if (!file) {
+          error.textContent = "O recurso de fotografia não foi carregado. Atualize o aplicativo e tente novamente.";
+          return;
+        }
+        try {
+          // O clique no seletor acontece diretamente no gesto do usuário.
+          file.value = "";
+          file.click();
+        } catch (_e) {
+          error.textContent = "Não foi possível abrir a câmera. Verifique a permissão de câmera do NXBR.";
+        }
+      });
       let imageB64 = null;
       const points = [
         { x: 5000, y: 5000 }, { x: 6000, y: 5000 }, { x: 7000, y: 5000 },
