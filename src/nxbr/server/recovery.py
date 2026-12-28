@@ -22,12 +22,12 @@ from ..core.exceptions import AccountFrozenError
 
 class RecoveryStartRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    email: str = Field(min_length=5, max_length=254, pattern=r"^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+    email: str = Field(min_length=5, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
 class RecoveryCompleteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    email: str = Field(min_length=5, max_length=254, pattern=r"^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+    email: str = Field(min_length=5, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
     code: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
     new_device_id: str = Field(min_length=8, max_length=128)
     new_public_key_hex: str = Field(pattern=r"^[0-9a-f]{64}$")
