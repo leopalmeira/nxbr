@@ -357,6 +357,14 @@ def create_app(
         def serve_wallet() -> FileResponse:
             return FileResponse(WEB_DIR / "index.html")
 
+        @app.get("/download/apk", include_in_schema=False)
+        def download_android_apk() -> RedirectResponse:
+            return RedirectResponse(
+                "https://github.com/leopalmeira/nxbr/releases/download/android-latest/nxbr.apk",
+                status_code=302,
+                headers={"Cache-Control": "no-store"},
+            )
+
         @app.get("/sw.js", include_in_schema=False)
         def serve_sw() -> FileResponse:
             return FileResponse(
