@@ -75,7 +75,15 @@ def extract_fingerprint(image: np.ndarray, points: list[dict]) -> dict:
         if desc is None or len(desc) < 4:
             raise ValueError("Um dos cinco pontos não tem detalhes visuais suficientes. Escolha um objeto impresso ou texturizado, com boa iluminação.")
         anchors.append(base64.b64encode(desc[:80].tobytes()).decode("ascii"))
-    return {"version": 1, "anchors": anchors, "descriptor_bytes": 32}
+    _global_kp, global_desc = orb.detectAndCompute(image, None)
+    if global_desc is None or len(global_desc) < 20:
+        raise ValueError("A fotografia precisa conter detalhes suficientes em toda a superfície.")
+    return {
+        "version": 1,
+        "anchors": anchors,
+        "global_descriptors": base64.b64encode(global_desc[:ORB_FEATURES].tobytes()).decode("ascii"),
+        "descriptor_bytes": 32,
+    }
 
 
 def match_fingerprint(fingerprint: dict, image: np.ndarray) -> tuple[bool, int, int]:
@@ -84,11 +92,18 @@ def match_fingerprint(fingerprint: dict, image: np.ndarray) -> tuple[bool, int, 
         return False, 0, 0
     orb = cv2.ORB_create(nfeatures=ORB_FEATURES, scaleFactor=1.2, nlevels=8, fastThreshold=7)
     _kp, query = orb.detectAndCompute(image, None)
-    if query is None or len(query) < 12:
+    if query is None or len(query) < 20:
         return False, 0, 0
     matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
+    try:
+        global_raw = base64.b64decode(fingerprint["global_descriptors"], validate=True)
+        global_reference = np.frombuffer(global_raw, dtype=np.uint8).reshape((-1, 32))
+    except Exception:
+        return False, 0, 0
+    global_pairs = matcher.knnMatch(global_reference, query, k=2)
+    global_good = [m for pair in global_pairs if len(pair) == 2 for m, n in [pair]
+                   if m.distance < 0.78 * n.distance and m.distance <= 58]
     matched_anchors = 0
-    total_good = 0
     for encoded in anchors:
         try:
             raw = base64.b64decode(encoded, validate=True)
@@ -96,8 +111,8 @@ def match_fingerprint(fingerprint: dict, image: np.ndarray) -> tuple[bool, int, 
         except Exception:
             return False, 0, 0
         pairs = matcher.knnMatch(reference, query, k=2)
-        good = [m for pair in pairs if len(pair) == 2 for m, n in [pair] if m.distance < 0.72 * n.distance and m.distance <= 52]
-        if len(good) >= 2:
+        good = [m for pair in pairs if len(pair) == 2 for m, n in [pair]
+                if m.distance < 0.78 * n.distance and m.distance <= 58]
+        if len(good) >= 1:
             matched_anchors += 1
-            total_good += len(good)
-    return matched_anchors >= 3 and total_good >= 9, matched_anchors, total_good
+    return len(global_good) >= 12 and matched_anchors >= 2, matched_anchors, len(global_good)
