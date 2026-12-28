@@ -350,9 +350,7 @@ class NxBrServerService:
                     raise ProtocolError("A carteira que criou o objeto não pode receber pagamento do próprio objeto.")
                 total_debit = amount_cents + 1  # taxa única da rede: 0,01 NXBR
                 if row["balance_cents"] < total_debit:
-                    raise InsufficientFundsError(
-                        f"Saldo do objeto insuficiente para o pagamento e a taxa de 0,01 NXBR. Restam {row['balance_cents']} centavos."
-                    )
+                    raise InsufficientFundsError("Saldo insuficiente.")
                 remaining = row["balance_cents"] - total_debit
                 tx_id = "nvt_" + secrets.token_hex(12)
                 self.db.conn.execute(
@@ -383,7 +381,7 @@ class NxBrServerService:
                     "kind": "VISUAL_CREDIT", "receipt_id": tx_id,
                     "object_id": row["object_id"], "wallet_id": wallet_id,
                     "amount_cents": amount_cents, "fee_cents": 1,
-                    "remaining_cents": remaining, "issued_at": ts,
+                    "issued_at": ts,
                 }
                 receipt = self._visual_receipt(receipt_payload)
                 self.db.conn.commit()
@@ -447,11 +445,8 @@ class NxBrServerService:
                     raise ProtocolError("A carteira que criou a moeda não pode consultar a própria moeda como vendedor.")
                 self.db.conn.commit()
                 return {
-                    "status": "AVAILABLE",
-                    "object_id": row["object_id"],
-                    "balance_cents": int(row["balance_cents"]),
-                    "anchors_matched": anchors,
-                    "features_matched": features,
+                    "status": "RECOGNIZED",
+                    "recognized": True,
                 }
             except Exception:
                 self.db.conn.rollback()
