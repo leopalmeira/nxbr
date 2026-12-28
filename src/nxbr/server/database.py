@@ -96,6 +96,7 @@ class NxBrDatabase:
                 identity_hash TEXT NOT NULL UNIQUE,
                 amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
                 load_id TEXT NOT NULL UNIQUE,
+                voucher_json TEXT NOT NULL,
                 granted_at INTEGER NOT NULL,
                 FOREIGN KEY (wallet_id) REFERENCES wallets(wallet_id)
             );
