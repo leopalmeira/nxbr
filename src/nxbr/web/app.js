@@ -88,6 +88,33 @@
     box.prepend(div);
   }
 
+  async function visualImageToDataUrl(file, maxSide = 1200) {
+    if (!file || !file.type || !file.type.startsWith("image/")) throw new Error("Selecione uma fotografia válida.");
+    if (file.size > 12 * 1024 * 1024) throw new Error("A fotografia original deve ter até 12 MB.");
+    const url = URL.createObjectURL(file);
+    try {
+      const image = await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("Não foi possível abrir a fotografia."));
+        img.src = url;
+      });
+      const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(image.naturalWidth * scale);
+      canvas.height = Math.round(image.naturalHeight * scale);
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/jpeg", 0.82);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  function visualImageHash(imageB64) {
+    return Ed.bytesToHex(Ed.sha256Sync(new TextEncoder().encode(imageB64)));
+  }
+
   async function apiFetch(path, options = {}) {
     if (state.airplaneMode) {
       throw new Error("Modo Avião ativo: esta ação exige conexão com a internet.");
@@ -117,7 +144,6 @@
   }
 
   async function showWalletGate(message = "") {
-    const requestedRole = new URLSearchParams(window.location.search).get("perfil") === "MERCHANT" ? "MERCHANT" : "CLIENT";
     document.body.classList.add("nxbr-locked", "nxbr-splash-home");
     const stage = document.getElementById("phones-stage");
     const saved = [];
@@ -131,9 +157,9 @@
         <div class="nxbr-splash-center">
           <div class="nxbr-metal-mark" aria-hidden="true"><span>N</span></div>
           <h1>NXBR</h1>
-          <p class="nxbr-splash-subtitle">Moeda Digital Offline</p>
-          <p class="nxbr-splash-claim">Segura <i>•</i> Descentralizada <i>•</i> Sem Internet</p>
-          <p class="nxbr-splash-motto">Sua liberdade financeira<br>em suas mãos!</p>
+          <p class="nxbr-splash-subtitle">Carteira Digital NXBR</p>
+          <p class="nxbr-splash-claim">P2P <i>•</i> Assinaturas digitais <i>•</i> Autonomia</p>
+          <p class="nxbr-splash-motto">Valor digital<br>em rede compartilhada.</p>
         </div>
         ${message ? '<div class="error-toast nxbr-splash-error">' + escapeHtml(message) + '</div>' : ''}
         <div class="nxbr-auth-card">
@@ -159,7 +185,7 @@
             <label class="nxbr-input-wrap"><span>✉</span><input id="nxbr-email" type="email" autocomplete="email" placeholder="E-mail" aria-label="E-mail"></label>
             <label class="nxbr-input-wrap"><span>♙</span><input id="nxbr-new-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Senha (6 dígitos)" aria-label="Senha"></label>
             <label class="nxbr-input-wrap"><span>♙</span><input id="nxbr-confirm-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Confirmar senha" aria-label="Confirmar senha"></label>
-            <input id="nxbr-role" type="hidden" value="${requestedRole}">
+            <input id="nxbr-role" type="hidden" value="CLIENT">
             <button id="nxbr-create" class="cta-btn" type="button">Cadastrar</button>
             <p class="nxbr-auth-note nxbr-security-note">♢ Seus dados são protegidos com criptografia avançada.</p>
           </div>
@@ -192,6 +218,20 @@
       unlock.disabled = true;
       try {
         const wallet = await window.NxBrWalletStore.unlockWalletByEmail(document.getElementById("nxbr-login-email").value, document.getElementById("nxbr-unlock-pin").value);
+        if (navigator.onLine) {
+          try {
+            const claim = await apiFetch("/api/v1/test-credit/claim", { method: "POST", body: JSON.stringify({ wallet_id: wallet.walletId }) });
+            if (claim.load_voucher) {
+              try { wallet.applyLoadVoucher(claim.load_voucher); }
+              catch (creditError) {
+                if (!String(creditError.message || creditError).includes("já aplicada")) throw creditError;
+              }
+              await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+            }
+          } catch (claimError) {
+            if (!String(claimError.message || claimError).includes("não está autorizada")) throw claimError;
+          }
+        }
         state.caPublicKey = wallet.caPublicKey; state.latestCrl = wallet.crl;
         state.wallets = { current: { wallet, demoPin: null } };
         state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
@@ -219,11 +259,14 @@
         const reg = await apiFetch("/api/v1/wallets/register", { method: "POST", body: JSON.stringify({ holder_name, whatsapp, email, role, device_id, public_key_hex: Ed.bytesToHex(kp.publicKey) }) });
         const wallet = await Crypto.BrowserOfflineWallet.create({ caPublicKey: reg.ca_public_key, certificate: reg.certificate, crl: reg.crl, privateKeyBytes: kp.privateKey, pin, recoveryCode: reg.recovery_code });
         kp.privateKey.fill(0);
+        if (reg.test_credit_voucher) {
+          wallet.applyLoadVoucher(reg.test_credit_voucher);
+        }
         const storage = await window.NxBrWalletStore.createContext(pin);
         Object.defineProperty(wallet, "__nxbrStorageKey", { value: storage.key });
         Object.defineProperty(wallet, "__nxbrStorageSalt", { value: storage.saltHex });
         await wallet.unlockSession(pin);
-        await window.NxBrWalletStore.saveWallet(wallet, storage.key, { email, whatsapp });
+        await window.NxBrWalletStore.saveWallet(wallet, storage.key, { email, whatsapp, accountType: reg.account_type || "STANDARD" });
         state.caPublicKey = reg.ca_public_key; state.latestCrl = reg.crl;
         state.wallets = { current: { wallet, demoPin: null } };
         state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
@@ -390,8 +433,8 @@
           </button>
           <button class="action-tile accent" type="button" data-act="go-charge">
             <span class="tile-icon">▦</span>
-            <span class="tile-label">Cobrar</span>
-            <span class="tile-sub">Gerar cobrança QR</span>
+            <span class="tile-label">Receber</span>
+            <span class="tile-sub">Gerar QR e chave</span>
           </button>
           <button class="action-tile visual-tile" type="button" data-act="go-visual">
             <span class="tile-icon">▧</span>
@@ -468,43 +511,190 @@
       return;
     }
 
-    // ===================== NXBR VISUAL — GUIA DE 3 ETAPAS =====================
+    // ===================== NXBR VISUAL — OBJETO PORTADOR COM SALDO RESERVADO =====================
     if (slot.screen === "visual-intro") {
       el.innerHTML = `
-        <div class="screen-nav">
-          <button class="back-btn" type="button" data-act="back">← Voltar</button>
-          <span class="screen-title">Dinheiro visual</span>
-        </div>
+        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">NXBR Visual</span></div>
         <div class="visual-intro-head">
           <div class="visual-mark">NX</div>
-          <h2>Leve seus NXBR em uma imagem</h2>
-          <p>Um papel ou objeto poderá identificar créditos reservados na sua carteira. Veja como funciona:</p>
+          <h2>Dinheiro que acompanha o papel</h2>
+          <p>Reserve parte do saldo confirmado da sua carteira em um papel ou objeto. A reserva e cada pagamento têm taxa de rede de 0,01 NXBR. Quem receber o objeto poderá apresentá-lo para pagar; o saldo restante continua nele.</p>
         </div>
-        <div class="visual-guide">
-          <article class="visual-guide-card">
-            <div class="visual-guide-number">01</div>
-            <h3>Escolha o que deseja fotografar</h3>
-            <p>Escolha um papel com um rabisco ou outro objeto. Fotografe para criar a identificação visual dos seus créditos.</p>
-          </article>
-          <article class="visual-guide-card">
-            <div class="visual-guide-number">02</div>
-            <h3>Mostre ao vendedor</h3>
-            <p>Apresente o papel e peça ao vendedor para escanear. O sistema consultará o crédito e validará o pagamento.</p>
-          </article>
-          <article class="visual-guide-card">
-            <div class="visual-guide-number">03</div>
-            <h3>Receba o mesmo papel de volta</h3>
-            <p>Se houver troco, o saldo restante continua vinculado a você. Use o papel novamente ou escaneie no aplicativo para resgatar o saldo na carteira.</p>
-          </article>
+        <div class="visual-actions">
+          <button class="cta-btn" type="button" data-act="visual-create">Criar papel com saldo</button>
+          <button class="secondary-btn" type="button" data-act="visual-pay">Pagar com papel</button>
         </div>
         <div class="visual-security-note">
-          <strong>Seus créditos continuam sendo seus.</strong>
-          <span>O valor precisa ser reservado antes da emissão. A imagem identifica o crédito; o saldo verdadeiro é controlado pelo sistema NXBR.</span>
+          <strong>Como funciona</strong>
+          <span>Na criação, você fotografa o objeto e marca cinco pontos, começando pelo centro e seguindo para fora. No pagamento, o vendedor fotografa o mesmo objeto e o servidor procura sua identidade visual. O servidor debita do objeto o valor informado mais 0,01 NXBR de taxa e credita o valor integral na carteira do vendedor, na mesma transação.</span>
+          <span>O reconhecimento visual não é inviolável: uma fotografia ou impressão copiada pode ser apresentada. Por isso, mantenha valores limitados e trate o recurso como piloto experimental, não como dinheiro físico seguro.</span>
         </div>
-        <button class="cta-btn" type="button" data-act="visual-understood">Entendi</button>
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
-      (el.querySelector('[data-act="visual-understood"]') || {}).onclick = () => setScreen(slot, "home");
+      (el.querySelector('[data-act="visual-create"]') || {}).onclick = () => setScreen(slot, "visual-create");
+      (el.querySelector('[data-act="visual-pay"]') || {}).onclick = () => setScreen(slot, "visual-pay");
+      return;
+    }
+
+    if (slot.screen === "visual-create") {
+      el.innerHTML = `
+        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Criar papel com saldo</span></div>
+        <p class="visual-step-hint">1. Fotografe o papel ou objeto com boa luz e detalhes visuais.</p>
+        <label class="visual-file-label">Tirar foto / escolher imagem<input id="visual-create-file-${slot.id}" type="file" accept="image/*" capture="environment"></label>
+        <div class="visual-canvas-wrap"><canvas id="visual-create-canvas-${slot.id}" aria-label="Marque cinco pontos na fotografia"></canvas></div>
+        <p id="visual-point-status-${slot.id}" class="visual-step-hint">2. Marque cinco pontos: primeiro no centro, depois quatro pontos em ordem crescente de distância do centro.</p>
+        <div class="visual-form-row">
+          <label>Valor a reservar (NXBR) · taxa 0,01<input id="visual-create-amount-${slot.id}" inputmode="decimal" placeholder="0,00"></label>
+          <label>Senha da carteira<input id="visual-create-pin-${slot.id}" type="password" inputmode="numeric" maxlength="6" placeholder="6 dígitos"></label>
+        </div>
+        <button class="cta-btn" id="visual-create-submit-${slot.id}" type="button" disabled>Criar identidade e reservar saldo</button>
+        <div id="visual-create-error-${slot.id}" class="visual-step-hint" role="status"></div>
+      `;
+      (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "visual-intro");
+      const file = el.querySelector(`#visual-create-file-${slot.id}`);
+      const canvas = el.querySelector(`#visual-create-canvas-${slot.id}`);
+      const ctx = canvas.getContext("2d");
+      const status = el.querySelector(`#visual-point-status-${slot.id}`);
+      const submit = el.querySelector(`#visual-create-submit-${slot.id}`);
+      const error = el.querySelector(`#visual-create-error-${slot.id}`);
+      let imageB64 = null, imageBitmap = null, points = [];
+      const paint = () => {
+        if (!imageBitmap) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(imageBitmap, 0, 0, canvas.width, canvas.height);
+        points.forEach((p, i) => {
+          const x = p.x * canvas.width / 10000, y = p.y * canvas.height / 10000;
+          ctx.beginPath(); ctx.arc(x, y, Math.max(9, canvas.width / 75), 0, Math.PI * 2);
+          ctx.fillStyle = "#f4c542"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "#111"; ctx.stroke();
+          ctx.fillStyle = "#111"; ctx.font = "bold 15px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(String(i + 1), x, y);
+        });
+      };
+      file.addEventListener("change", async () => {
+        try {
+          points = []; error.textContent = ""; submit.disabled = true;
+          if (imageBitmap) imageBitmap.close?.();
+          imageB64 = await visualImageToDataUrl(file.files[0]);
+          imageBitmap = await createImageBitmap(await (await fetch(imageB64)).blob());
+          canvas.width = imageBitmap.width; canvas.height = imageBitmap.height;
+          canvas.style.display = "block"; paint();
+          status.textContent = "Marque o ponto 1 no centro do objeto. Depois marque os pontos 2 a 5, sempre se afastando do centro.";
+        } catch (e) { error.textContent = e.message; }
+      });
+      canvas.addEventListener("click", (event) => {
+        if (!imageB64 || points.length >= 5) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = Math.round((event.clientX - rect.left) / rect.width * 10000);
+        const y = Math.round((event.clientY - rect.top) / rect.height * 10000);
+        const dist = (x - 5000) ** 2 + (y - 5000) ** 2;
+        if (points.length === 0 && (Math.abs(x - 5000) > 2200 || Math.abs(y - 5000) > 2200)) {
+          status.textContent = "O primeiro ponto precisa ficar próximo do centro. Tente novamente."; return;
+        }
+        if (points.length > 0) {
+          const prev = points[points.length - 1];
+          const prevDist = (prev.x - 5000) ** 2 + (prev.y - 5000) ** 2;
+          if (dist < prevDist + 10000) { status.textContent = "Cada novo ponto deve ficar mais distante do centro que o anterior."; return; }
+        }
+        if (points.some(p => Math.hypot(p.x - x, p.y - y) < 250)) { status.textContent = "Escolha cinco pontos diferentes."; return; }
+        points.push({ x, y }); paint();
+        status.textContent = points.length < 5 ? `Ponto ${points.length}/5 marcado. Agora escolha um ponto mais externo.` : "Cinco pontos marcados. Informe o valor e a senha para reservar o saldo.";
+        submit.disabled = points.length !== 5;
+      });
+      submit.onclick = async () => {
+        submit.disabled = true;
+        try {
+          if (!imageB64 || points.length !== 5) throw new Error("Fotografe o objeto e marque os cinco pontos.");
+          const amountCents = parseReaisToCents(el.querySelector(`#visual-create-amount-${slot.id}`).value);
+          if (wallet.balanceCents < amountCents) throw new Error("Saldo local insuficiente.");
+          const pin = el.querySelector(`#visual-create-pin-${slot.id}`).value;
+          const timestamp = Math.floor(Date.now() / 1000);
+          const nonce = Ed.bytesToHex(Ed.randomBytes(16));
+          const payload = { action: "VISUAL_CREATE", wallet_id: wallet.walletId, amount_cents: amountCents,
+            image_hash: visualImageHash(imageB64), points, nonce, timestamp };
+          const signature_hex = await wallet.signApiRequest(pin, payload);
+          const result = await apiFetch("/api/v1/visual/objects", { method: "POST",
+            body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: amountCents, image_b64: imageB64,
+              points, nonce, timestamp, signature_hex }) });
+          wallet.applyVisualReceipt(result.receipt);
+          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+          setScreen(slot, "visual-created", { objectId: result.object_id, balanceCents: result.balance_cents });
+        } catch (e) { error.textContent = e.message; submit.disabled = false; }
+      };
+      return;
+    }
+
+    if (slot.screen === "visual-created") {
+      el.innerHTML = `
+        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Papel ativado</span></div>
+        <div class="visual-created-mark">✓</div><h2 class="visual-result-title">Saldo reservado no objeto</h2>
+        <p class="visual-result-balance">${formatNXBR(slot.data.balanceCents || 0)}</p>
+        <p class="visual-step-hint">Identidade digital: <strong>${escapeHtml(slot.data.objectId || "")}</strong></p>
+        <p class="visual-step-hint">Entregue o papel ou objeto. O próximo vendedor deverá fotografá-lo no NXBR Visual para cobrar. O saldo restante continuará vinculado à mesma identidade.</p>
+        <button class="cta-btn" type="button" data-act="visual-home">Concluir</button>
+      `;
+      (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
+      (el.querySelector('[data-act="visual-home"]') || {}).onclick = () => setScreen(slot, "home");
+      return;
+    }
+
+    if (slot.screen === "visual-pay") {
+      el.innerHTML = `
+        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Pagar com papel</span></div>
+        <p class="visual-step-hint">Fotografe o papel ou objeto apresentado pelo cliente. O servidor tentará reconhecer a identidade visual.</p>
+        <label class="visual-file-label">Fotografar papel / objeto<input id="visual-pay-file-${slot.id}" type="file" accept="image/*" capture="environment"></label>
+        <img id="visual-pay-preview-${slot.id}" class="visual-pay-preview" alt="Prévia do objeto" hidden>
+        <div class="visual-form-row">
+          <label>Valor que o vendedor recebe (NXBR) · taxa 0,01 debitada do papel<input id="visual-pay-amount-${slot.id}" inputmode="decimal" placeholder="0,00"></label>
+          <label>Senha da carteira<input id="visual-pay-pin-${slot.id}" type="password" inputmode="numeric" maxlength="6" placeholder="6 dígitos"></label>
+        </div>
+        <button class="cta-btn" id="visual-pay-submit-${slot.id}" type="button" disabled>Reconhecer e receber</button>
+        <div id="visual-pay-error-${slot.id}" class="visual-step-hint" role="status"></div>
+      `;
+      (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "visual-intro");
+      const file = el.querySelector(`#visual-pay-file-${slot.id}`);
+      const preview = el.querySelector(`#visual-pay-preview-${slot.id}`);
+      const submit = el.querySelector(`#visual-pay-submit-${slot.id}`);
+      const error = el.querySelector(`#visual-pay-error-${slot.id}`);
+      let imageB64 = null;
+      file.addEventListener("change", async () => {
+        try {
+          imageB64 = await visualImageToDataUrl(file.files[0]);
+          preview.src = imageB64; preview.hidden = false; submit.disabled = false; error.textContent = "";
+        } catch (e) { error.textContent = e.message; submit.disabled = true; }
+      });
+      submit.onclick = async () => {
+        submit.disabled = true;
+        try {
+          if (!imageB64) throw new Error("Fotografe o objeto para continuar.");
+          const amountCents = parseReaisToCents(el.querySelector(`#visual-pay-amount-${slot.id}`).value);
+          const pin = el.querySelector(`#visual-pay-pin-${slot.id}`).value;
+          const timestamp = Math.floor(Date.now() / 1000);
+          const nonce = Ed.bytesToHex(Ed.randomBytes(16));
+          const payload = { action: "VISUAL_PAY", wallet_id: wallet.walletId, amount_cents: amountCents,
+            image_hash: visualImageHash(imageB64), nonce, timestamp };
+          const signature_hex = await wallet.signApiRequest(pin, payload);
+          const result = await apiFetch("/api/v1/visual/pay", { method: "POST",
+            body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: amountCents,
+              image_b64: imageB64, nonce, timestamp, signature_hex }) });
+          wallet.applyVisualReceipt(result.receipt);
+          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+          setScreen(slot, "visual-paid", { paidCents: result.paid_cents, remainingCents: result.remaining_cents, objectId: result.object_id });
+        } catch (e) { error.textContent = e.message; submit.disabled = false; }
+      };
+      return;
+    }
+
+    if (slot.screen === "visual-paid") {
+      el.innerHTML = `
+        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Pagamento confirmado</span></div>
+        <div class="visual-created-mark">✓</div><h2 class="visual-result-title">Você recebeu</h2>
+        <p class="visual-result-balance">${formatNXBR(slot.data.paidCents || 0)}</p>
+        <p class="visual-step-hint">Saldo que permaneceu no papel: <strong>${formatNXBR(slot.data.remainingCents || 0)}</strong></p>
+        <p class="visual-step-hint">Identidade: ${escapeHtml(slot.data.objectId || "")}</p>
+        <button class="cta-btn" type="button" data-act="visual-home">Concluir</button>
+      `;
+      (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
+      (el.querySelector('[data-act="visual-home"]') || {}).onclick = () => setScreen(slot, "home");
       return;
     }
 
@@ -725,24 +915,9 @@
             )
             .join("")}
         </div>
-        ${slot.data.action === "pay" && pinVal.length === 6 ? '<button class="cta-btn" type="button" data-act="confirm-pin-payment">Pagar</button>' : ""}
       `;
 
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
-      const confirmPayButton = el.querySelector('[data-act="confirm-pin-payment"]');
-      if (confirmPayButton) confirmPayButton.onclick = async () => {
-        confirmPayButton.disabled = true;
-        confirmPayButton.textContent = "PROCESSANDO...";
-        try {
-          const token2 = await wallet.payCharge(slot.data.charge, slot.data.pin);
-          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
-          const qrStr = Crypto.encodeQrPacket("NX2", token2);
-          state.latestPaymentOnScreen = { token: token2, qr: qrStr };
-          setScreen(slot, "pay-receipt", { token: token2, qr: qrStr, receiverName: slot.data.charge.receiver_name });
-        } catch (err) {
-          setScreen(slot, "pin", { ...slot.data, pin: "", error: err.message });
-        }
-      };
 
       const handleDigit = async (digit) => {
         let next = pinVal;
@@ -760,13 +935,15 @@
           renderStage();
           return;
         }
-        // Pagamento offline só é debitado após o toque explícito no botão Pagar.
-        if (slot.data.action === "pay") {
-          renderStage();
-          return;
-        }
+        // Executa a ação assim que completar 6 dígitos!
         try {
-          if (slot.data.action === "sync") {
+          if (slot.data.action === "pay") {
+            const token2 = await wallet.payCharge(slot.data.charge, next);
+            await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+            const qrStr = Crypto.encodeQrPacket("NX2", token2);
+            state.latestPaymentOnScreen = { token: token2, qr: qrStr };
+            setScreen(slot, "pay-receipt", { token: token2, qr: qrStr, receiverName: slot.data.charge.receiver_name });
+          } else if (slot.data.action === "sync") {
             const env = await wallet.buildSyncEnvelope(next);
             const res = await apiFetch("/api/v1/sync", { method: "POST", body: JSON.stringify(env) });
             wallet.confirmSync(res);
