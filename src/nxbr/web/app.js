@@ -224,7 +224,7 @@
             if (claim.load_voucher) {
               try { wallet.applyLoadVoucher(claim.load_voucher); }
               catch (creditError) {
-                if (!String(creditError.message || creditError).includes("já foi aplicado")) throw creditError;
+                if (!String(creditError.message || creditError).includes("já aplicada")) throw creditError;
               }
               await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
             }
