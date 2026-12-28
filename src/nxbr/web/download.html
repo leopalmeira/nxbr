@@ -4,61 +4,57 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#050505">
-  <meta name="description" content="Instale a carteira NXBR no seu celular ou computador.">
-  <title>Instalar NXBR — Carteira Digital</title>
+  <meta name="description" content="Conheça e instale a carteira experimental NXBR.">
+  <title>Conhecer a carteira NXBR</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/static/manifest.json">
-  <link rel="stylesheet" href="/static/landing.css?v=20261216-download-v2">
+  <link rel="stylesheet" href="/static/landing.css?v=20261228-network-v1">
   <style>
-    html,body{height:100%;min-height:100%;overflow:hidden}
-    .install-page{height:calc(100svh - 76px);min-height:0;max-width:900px;margin:auto;padding:20px 24px;display:flex;align-items:center;justify-content:center;text-align:center}
-    .install-content{width:100%;max-width:560px;display:flex;flex-direction:column;align-items:center;gap:12px}
+    html,body{min-height:100%;overflow-x:hidden}
+    .install-page{min-height:calc(100svh - 76px);max-width:1100px;margin:auto;padding:54px 24px;display:grid;place-items:center}
+    .install-content{width:100%;max-width:900px;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:44px}
+    .install-copy{display:flex;flex-direction:column;align-items:flex-start;gap:15px}
     .download-mark{width:58px;height:58px;border:1px solid #aaa;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#fff,#888);color:#050505;font:800 36px Manrope,sans-serif}
-    .install-content .eyebrow{margin:0}
-    .install-content h1{font:800 clamp(30px,6vw,48px)/1.04 Manrope,sans-serif;letter-spacing:-.05em;margin:0}
-    .install-content h1 em{font-style:normal;color:#aaa}
-    .install-description{max-width:490px;color:#aaa;line-height:1.55;font-size:13px;margin:0}
-    .install-action{width:100%;max-width:340px;margin:6px auto 0;border:0;cursor:pointer}
+    .install-copy .eyebrow{margin:0}
+    .install-copy h1{font:800 clamp(34px,5vw,54px)/1.04 Manrope,sans-serif;letter-spacing:-.05em;margin:0}
+    .install-copy h1 em{font-style:normal;color:#aaa}
+    .install-description{max-width:490px;color:#aaa;line-height:1.65;font-size:14px;margin:0}
+    .install-action{width:100%;max-width:340px;margin:5px 0 0;border:0;cursor:pointer}
     .install-action[hidden]{display:none}
     .install-instructions{max-width:490px;color:#888;font-size:11px;line-height:1.5;margin:0}
-    .install-instructions strong{color:#ddd}
-    .download-links{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin-top:4px;font-size:11px;color:#bbb}
-    .download-warning{max-width:500px;margin:0!important;font-size:10px!important;line-height:1.45;color:#777!important}
-    @media(max-width:760px){
-      .install-page{height:calc(100svh - 68px);padding:14px 20px}
-      .install-content{gap:10px}
-      .download-mark{width:48px;height:48px;font-size:30px}
-      .install-content h1{font-size:clamp(30px,8vw,40px)}
-      .install-description{font-size:12px;line-height:1.45}
-      .install-action{min-height:48px;margin-top:4px}
-      .install-instructions{font-size:10px;line-height:1.4}
-      .download-links{font-size:10px}
-      .download-warning{font-size:9px!important}
-    }
-    @media(max-height:650px){
-      .install-page{padding-top:8px;padding-bottom:8px}
-      .install-content{gap:7px}
-      .download-mark{width:40px;height:40px;font-size:26px}
-      .install-content h1{font-size:30px}
-    }
+    .download-links{display:flex;gap:18px;flex-wrap:wrap;margin-top:4px;font-size:11px;color:#bbb}
+    .download-warning{max-width:500px;margin:0!important;font-size:10px!important;line-height:1.5;color:#777!important}
+    .install-benefits{display:grid;gap:12px}
+    .install-benefit{padding:18px;border:1px solid #292929;border-radius:16px;background:linear-gradient(145deg,#141414,#080808)}
+    .install-benefit strong{display:block;font:700 15px Manrope;margin-bottom:7px;color:#eee}
+    .install-benefit span{font-size:12px;line-height:1.6;color:#999}
+    @media(max-width:760px){.topbar{height:68px}.install-page{min-height:calc(100svh - 68px);padding:32px 20px}.install-content{grid-template-columns:1fr;gap:26px}.install-copy{gap:12px}.install-copy h1{font-size:clamp(34px,9vw,44px)}.install-description{font-size:13px}.install-action{min-height:50px}.install-benefit{padding:15px}.install-benefit strong{font-size:14px}}
   </style>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="/" aria-label="NXBR início"><span class="brand-mark">N</span><span>NXBR</span></a>
-    <nav aria-label="Navegação principal"><a href="/">Página inicial</a><a class="nav-cta" href="/carteira/">Instalar carteira <span aria-hidden="true">↗</span></a></nav>
+    <nav aria-label="Navegação principal"><a href="/">Página inicial</a><a class="nav-cta" href="/carteira/">Abrir carteira <span aria-hidden="true">↗</span></a></nav>
   </header>
   <main class="install-page">
     <section class="install-content">
-      <div class="download-mark" aria-hidden="true">N</div>
-      <p class="eyebrow">NXBR · CARTEIRA DIGITAL</p>
-      <h1>Sua carteira.<br><em>Em qualquer lugar.</em></h1>
-      <p class="install-description">Instale a NXBR no seu aparelho para abrir a carteira como um aplicativo. A instalação usa o recurso PWA do navegador; não é necessário baixar um APK separado.</p>
-      <button id="install-app" class="button button-light install-action" type="button" hidden>Instalar carteira <span aria-hidden="true">↓</span></button>
-      <a id="open-wallet" class="button button-light install-action" href="/carteira/">Instalar carteira <span aria-hidden="true">↗</span></a>
-      <p class="install-instructions"><strong>Como instalar:</strong> no Android, abra a carteira e escolha “Instalar aplicativo” no menu do Chrome. No iPhone, toque em Compartilhar e depois em “Adicionar à Tela de Início”.</p>
-      <div class="download-links"><a href="/">Voltar ao site</a><a href="https://github.com/leopalmeira/nxbr">Código-fonte no GitHub</a></div>
-      <p class="download-warning">Projeto experimental em desenvolvimento. Não utilize para movimentar dinheiro real. O APK Android independente ainda não está publicado.</p>
+      <div class="install-copy">
+        <div class="download-mark" aria-hidden="true">N</div>
+        <p class="eyebrow">NXBR · CARTEIRA EXPERIMENTAL</p>
+        <h1>Conheça a carteira.<br><em>Entenda a rede.</em></h1>
+        <p class="install-description">Explore a experiência da carteira NXBR e acompanhe a proposta de uma rede P2P com validadores independentes, transações assinadas e histórico compartilhado.</p>
+        <a id="open-wallet" class="button button-light install-action" href="/carteira/">Abrir carteira <span aria-hidden="true">↗</span></a>
+        <button id="install-app" class="button button-quiet install-action" type="button" hidden>Instalar no aparelho <span aria-hidden="true">↓</span></button>
+        <p class="install-instructions"><strong>Instalação:</strong> no Android, use “Instalar aplicativo” no menu do Chrome. No iPhone, toque em Compartilhar e depois em “Adicionar à Tela de Início”. A versão atual é um PWA; APK independente ainda não está publicado.</p>
+        <div class="download-links"><a href="/">Voltar ao site</a><a href="https://github.com/leopalmeira/nxbr">Código-fonte no GitHub</a></div>
+        <p class="download-warning">Ambiente experimental: não deposite nem utilize dinheiro real. Paridade, pagamentos visuais, consenso descentralizado e integração Pix ainda não estão disponíveis como serviços de produção.</p>
+      </div>
+      <div class="install-benefits" aria-label="Características planejadas">
+        <article class="install-benefit"><strong>Rede P2P</strong><span>Comunicação entre nós e validadores independentes, conforme o protocolo a ser implementado.</span></article>
+        <article class="install-benefit"><strong>Taxa proposta de 0,01 NXBR</strong><span>Desconto único por operação tarifável, com distribuição pública definida pela governança.</span></article>
+        <article class="install-benefit"><strong>NXBR Visual</strong><span>Conceito para associar um saldo reservado à identidade visual de um papel ou objeto.</span></article>
+        <article class="install-benefit"><strong>Paridade pretendida 1:1</strong><span>Depende de reserva integral em reais e de parceiro financeiro formalmente aprovado.</span></article>
+      </div>
     </section>
   </main>
   <script>
@@ -69,7 +65,6 @@
       event.preventDefault();
       installPrompt = event;
       installButton.hidden = false;
-      openLink.hidden = true;
     });
     installButton.addEventListener("click", async () => {
       if (!installPrompt) return;
@@ -77,13 +72,11 @@
       await installPrompt.userChoice;
       installPrompt = null;
       installButton.hidden = true;
-      openLink.hidden = false;
     });
     window.addEventListener("appinstalled", () => {
       installButton.hidden = true;
       openLink.textContent = "Abrir carteira";
       openLink.href = "/carteira/";
-      openLink.hidden = false;
     });
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
