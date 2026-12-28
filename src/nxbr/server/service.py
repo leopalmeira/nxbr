@@ -386,8 +386,7 @@ class NxBrServerService:
                 receipt = self._visual_receipt(receipt_payload)
                 self.db.conn.commit()
                 return {"status": "SETTLED", "transaction_id": tx_id,
-                        "object_id": row["object_id"], "paid_cents": amount_cents,
-                        "remaining_cents": remaining, "receipt": receipt}
+                        "paid_cents": amount_cents, "receipt": receipt}
             except Exception:
                 self.db.conn.rollback()
                 raise
