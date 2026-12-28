@@ -157,9 +157,9 @@
         <div class="nxbr-splash-center">
           <div class="nxbr-metal-mark" aria-hidden="true"><span>N</span></div>
           <h1>NXBR</h1>
-          <p class="nxbr-splash-subtitle">Moeda Digital Offline</p>
-          <p class="nxbr-splash-claim">Segura <i>•</i> Descentralizada <i>•</i> Sem Internet</p>
-          <p class="nxbr-splash-motto">Sua liberdade financeira<br>em suas mãos!</p>
+          <p class="nxbr-splash-subtitle">Carteira Digital NXBR</p>
+          <p class="nxbr-splash-claim">P2P <i>•</i> Assinaturas digitais <i>•</i> Autonomia</p>
+          <p class="nxbr-splash-motto">Valor digital<br>em rede compartilhada.</p>
         </div>
         ${message ? '<div class="error-toast nxbr-splash-error">' + escapeHtml(message) + '</div>' : ''}
         <div class="nxbr-auth-card">
