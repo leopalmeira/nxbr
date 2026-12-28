@@ -3,6 +3,9 @@ import android.app.Activity
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.content.Intent
+import android.content.ContentValues
+import android.provider.MediaStore
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.tech.IsoDep
@@ -24,6 +27,7 @@ class MainActivity : Activity() {
     private var trustedWebHost: String? = null
     private var pendingCameraPermission: PermissionRequest? = null
     private var pendingFileChooser: android.webkit.ValueCallback<Array<Uri>>? = null
+    private var pendingCameraOutput: Uri? = null
     private val io = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,11 +51,31 @@ class MainActivity : Activity() {
                 pendingFileChooser?.onReceiveValue(null)
                 pendingFileChooser = filePathCallback
                 return try {
-                    val intent = fileChooserParams?.createIntent()
-                        ?: throw IllegalStateException("Seletor de imagem indisponível.")
-                    startActivityForResult(intent, FILE_CHOOSER_REQUEST_CODE)
+                    val params = fileChooserParams
+                        ?: throw IllegalStateException("Parâmetros da câmera indisponíveis.")
+                    // capture="environment": abre diretamente a câmera traseira.
+                    if (params.isCaptureEnabled &&
+                        params.acceptTypes.any { it.isBlank() || it.contains("image", ignoreCase = true) }) {
+                        val values = ContentValues().apply {
+                            put(MediaStore.Images.Media.DISPLAY_NAME, "nxbr-" + System.currentTimeMillis() + ".jpg")
+                            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/NXBR")
+                        }
+                        val output = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                            ?: throw IllegalStateException("Não foi possível preparar o arquivo da fotografia.")
+                        pendingCameraOutput = output
+                        val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                            putExtra(MediaStore.EXTRA_OUTPUT, output)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                        }
+                        startActivityForResult(cameraIntent, FILE_CHOOSER_REQUEST_CODE)
+                    } else {
+                        startActivityForResult(params.createIntent(), FILE_CHOOSER_REQUEST_CODE)
+                    }
                     true
                 } catch (_: Exception) {
+                    pendingCameraOutput?.let { runCatching { contentResolver.delete(it, null, null) } }
+                    pendingCameraOutput = null
                     pendingFileChooser?.onReceiveValue(null)
                     pendingFileChooser = null
                     false
@@ -93,11 +117,19 @@ class MainActivity : Activity() {
         if (requestCode == FILE_CHOOSER_REQUEST_CODE) {
             val callback = pendingFileChooser
             pendingFileChooser = null
-            callback?.onReceiveValue(
-                if (resultCode == RESULT_OK && callback != null)
-                    WebChromeClient.FileChooserParams.parseResult(resultCode, data)
-                else null
-            )
+            val cameraUri = pendingCameraOutput
+            pendingCameraOutput = null
+            val selected = if (resultCode == RESULT_OK) {
+                when {
+                    cameraUri != null -> arrayOf(cameraUri)
+                    data?.data != null -> arrayOf(data.data!!)
+                    else -> WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+                }
+            } else {
+                cameraUri?.let { runCatching { contentResolver.delete(it, null, null) } }
+                null
+            }
+            callback?.onReceiveValue(selected)
         }
     }
 
