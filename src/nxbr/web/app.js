@@ -288,36 +288,6 @@
       } catch (e) { showWalletGate(e.message); }
     };
 
-    const recover = document.getElementById("nxbr-recover");
-    if (recover) recover.onclick = async () => {
-      recover.disabled = true;
-      let kp = null;
-      const errorBox = document.getElementById("nxbr-recover-error");
-      const email = document.getElementById("nxbr-recover-email").value.trim().toLowerCase();
-      const code = document.getElementById("nxbr-recover-otp").value.trim();
-      const pin = document.getElementById("nxbr-recover-pin").value;
-      try {
-        if (!navigator.onLine) throw new Error("A recuperação exige conexão com a internet.");
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Informe o e-mail cadastrado.");
-        Crypto.validatePin(pin, true);
-        if (!code) {
-          await apiFetch("/api/v1/security/email-recovery/start", {
-            method: "POST", body: JSON.stringify({ email })
-          });
-          recover.textContent = "Confirmar código e recuperar";
-          if (errorBox) {
-            errorBox.textContent = "Se o e-mail corresponder a uma carteira, o código chegará em alguns instantes. Digite-o acima para continuar.";
-            errorBox.hidden = false;
-          }
-          return;
-        }
-        if (!/^[0-9]{6}$/.test(code)) throw new Error("Digite o código de 6 dígitos enviado por e-mail.");
-        kp = Ed.generateKeyPair();
-        const deviceId = "DEV-" + Ed.bytesToHex(Ed.randomBytes(12));
-        const result = await apiFetch("/api/v1/security/email-recovery/complete", {
-          method: "POST",
-          body: JSON.stringify({
-            emai    });
   }
 
   const resetDemoButton = document.getElementById("btn-reset-demo");
