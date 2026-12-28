@@ -180,6 +180,8 @@ def create_app(
             "crl": result["crl"].model_dump(),
             "ca_public_key": result["ca_public_key"],
             "recovery_code": result["recovery_code"],
+            "test_credit_voucher": result["test_credit_voucher"].model_dump() if result.get("test_credit_voucher") else None,
+            "account_type": "TEST" if result.get("test_credit_voucher") else "STANDARD",
         }
 
     @app.get("/api/v1/wallets")
