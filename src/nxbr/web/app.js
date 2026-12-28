@@ -218,6 +218,20 @@
       unlock.disabled = true;
       try {
         const wallet = await window.NxBrWalletStore.unlockWalletByEmail(document.getElementById("nxbr-login-email").value, document.getElementById("nxbr-unlock-pin").value);
+        if (navigator.onLine) {
+          try {
+            const claim = await apiFetch("/api/v1/test-credit/claim", { method: "POST", body: JSON.stringify({ wallet_id: wallet.walletId }) });
+            if (claim.load_voucher) {
+              try { wallet.applyLoadVoucher(claim.load_voucher); }
+              catch (creditError) {
+                if (!String(creditError.message || creditError).includes("já foi aplicado")) throw creditError;
+              }
+              await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+            }
+          } catch (claimError) {
+            if (!String(claimError.message || claimError).includes("não está autorizada")) throw claimError;
+          }
+        }
         state.caPublicKey = wallet.caPublicKey; state.latestCrl = wallet.crl;
         state.wallets = { current: { wallet, demoPin: null } };
         state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
