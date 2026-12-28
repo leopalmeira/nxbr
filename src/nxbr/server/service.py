@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import secrets
 import time
 
@@ -15,6 +16,7 @@ from ..core.crypto import (
     DOMAIN_API,
     constant_time_equals,
     ed25519_verify,
+    ed25519_sign,
     sha256_hex,
 )
 from ..core.exceptions import (
@@ -174,6 +176,214 @@ class NxBrServerService:
             (new_crl.crl_version, new_crl.model_dump_json(), ts),
         )
         return new_crl
+
+    # ------------------------------------------------------------------
+    # NXBR VISUAL — saldo portador associado à identidade visual de um objeto
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _visual_payload_hash(image_b64: str) -> str:
+        return sha256_hex(image_b64.encode("utf-8"))
+
+    def _verify_visual_request(
+        self, *, wallet_id: str, action: str, payload: dict[str, Any],
+        signature_hex: str, timestamp: int, now: int,
+    ) -> None:
+        if abs(now - timestamp) > 300:
+            raise AuthenticationError("Solicitação visual expirada; atualize a fotografia e tente novamente.")
+        row = self.db.conn.execute(
+            "SELECT active_public_key, status FROM wallets WHERE wallet_id = ?", (wallet_id,)
+        ).fetchone()
+        if row is None or row["status"] != "ACTIVE":
+            raise AuthenticationError("Carteira inexistente, revogada ou indisponível.")
+        if payload.get("action") != action or payload.get("wallet_id") != wallet_id:
+            raise AuthenticationError("Assinatura visual não corresponde à operação.")
+        ed25519_verify(row["active_public_key"], DOMAIN_API, payload, signature_hex)
+
+    def _visual_receipt(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **payload,
+            "signature_hex": ed25519_sign(self.ca._private_key, DOMAIN_API, payload),
+        }
+
+    def create_visual_object(
+        self, *, wallet_id: str, amount_cents: int, image_b64: str,
+        points: list[dict], nonce: str, timestamp: int, signature_hex: str,
+        now: int | None = None,
+    ) -> dict[str, Any]:
+        from .visual import decode_image, extract_fingerprint
+
+        ts = int(time.time()) if now is None else int(now)
+        if isinstance(amount_cents, bool) or not isinstance(amount_cents, int) or not 0 < amount_cents <= 10_000_000:
+            raise ProtocolError("Informe um valor entre R$ 0,01 e R$ 100.000,00.")
+        if not re.fullmatch(r"[0-9a-f]{32,64}", nonce):
+            raise ProtocolError("Nonce visual inválido.")
+        if not re.fullmatch(r"[0-9a-f]{128}", signature_hex):
+            raise ProtocolError("Assinatura visual inválida.")
+        if not isinstance(points, list) or len(points) != 5:
+            raise ProtocolError("São obrigatórios cinco pontos de referência.")
+        image_hash = self._visual_payload_hash(image_b64)
+        payload = {
+            "action": "VISUAL_CREATE", "wallet_id": wallet_id,
+            "amount_cents": amount_cents, "image_hash": image_hash,
+            "points": points, "nonce": nonce, "timestamp": timestamp,
+        }
+        # Extração ocorre antes da transação; nenhum saldo é alterado se a foto falhar.
+        try:
+            fingerprint = extract_fingerprint(decode_image(image_b64), points)
+        except ValueError as exc:
+            raise ProtocolError(str(exc)) from exc
+
+        with self.db._lock:
+            self.db.conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._verify_visual_request(
+                    wallet_id=wallet_id, action="VISUAL_CREATE", payload=payload,
+                    signature_hex=signature_hex, timestamp=timestamp, now=ts,
+                )
+                self.db.conn.execute(
+                    "INSERT INTO visual_api_nonces (nonce, wallet_id, action, created_at) VALUES (?, ?, ?, ?)",
+                    (nonce, wallet_id, "VISUAL_CREATE", ts),
+                )
+                wallet = self.db.conn.execute(
+                    "SELECT server_balance_cents FROM wallets WHERE wallet_id = ?", (wallet_id,)
+                ).fetchone()
+                if wallet is None or wallet["server_balance_cents"] < amount_cents:
+                    raise InsufficientFundsError("Saldo confirmado no servidor insuficiente. Sincronize a carteira antes de reservar o valor.")
+                object_id = "NVO-" + secrets.token_hex(12).upper()
+                self.db.conn.execute(
+                    """INSERT INTO visual_objects
+                       (object_id, creator_wallet_id, balance_cents, status, fingerprint_json, created_at, updated_at)
+                       VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?)""",
+                    (object_id, wallet_id, amount_cents, json.dumps(fingerprint, separators=(",", ":")), ts, ts),
+                )
+                self.db.conn.execute(
+                    "UPDATE wallets SET server_balance_cents = server_balance_cents - ? WHERE wallet_id = ?",
+                    (amount_cents, wallet_id),
+                )
+                self.db.append_audit(
+                    event_type="VISUAL_VALUE_RESERVED", wallet_id=wallet_id,
+                    ref_id=object_id, amount_cents=amount_cents,
+                    details={"point_count": 5, "fingerprint_version": 1}, now=ts,
+                )
+                receipt_payload = {
+                    "kind": "VISUAL_RESERVE", "receipt_id": "vrc_" + secrets.token_hex(12),
+                    "object_id": object_id, "wallet_id": wallet_id,
+                    "amount_cents": amount_cents, "remaining_cents": amount_cents,
+                    "issued_at": ts,
+                }
+                receipt = self._visual_receipt(receipt_payload)
+                self.db.conn.commit()
+                return {"status": "RESERVED", "object_id": object_id,
+                        "balance_cents": amount_cents, "receipt": receipt}
+            except Exception:
+                self.db.conn.rollback()
+                raise
+
+    def pay_with_visual_object(
+        self, *, wallet_id: str, amount_cents: int, image_b64: str,
+        nonce: str, timestamp: int, signature_hex: str,
+        now: int | None = None,
+    ) -> dict[str, Any]:
+        from .visual import decode_image, match_fingerprint
+
+        ts = int(time.time()) if now is None else int(now)
+        if isinstance(amount_cents, bool) or not isinstance(amount_cents, int) or not 0 < amount_cents <= 10_000_000:
+            raise ProtocolError("Valor de pagamento visual inválido.")
+        if not re.fullmatch(r"[0-9a-f]{32,64}", nonce) or not re.fullmatch(r"[0-9a-f]{128}", signature_hex):
+            raise ProtocolError("Nonce ou assinatura visual inválidos.")
+        image_hash = self._visual_payload_hash(image_b64)
+        payload = {
+            "action": "VISUAL_PAY", "wallet_id": wallet_id,
+            "amount_cents": amount_cents, "image_hash": image_hash,
+            "nonce": nonce, "timestamp": timestamp,
+        }
+        try:
+            image = decode_image(image_b64)
+        except ValueError as exc:
+            raise ProtocolError(str(exc)) from exc
+
+        with self.db._lock:
+            self.db.conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._verify_visual_request(
+                    wallet_id=wallet_id, action="VISUAL_PAY", payload=payload,
+                    signature_hex=signature_hex, timestamp=timestamp, now=ts,
+                )
+                self.db.conn.execute(
+                    "INSERT INTO visual_api_nonces (nonce, wallet_id, action, created_at) VALUES (?, ?, ?, ?)",
+                    (nonce, wallet_id, "VISUAL_PAY", ts),
+                )
+                rows = self.db.conn.execute(
+                    """SELECT object_id, creator_wallet_id, balance_cents, fingerprint_json
+                       FROM visual_objects WHERE status = 'ACTIVE' AND balance_cents > 0
+                       ORDER BY created_at DESC LIMIT 1000"""
+                ).fetchall()
+                matches = []
+                for row in rows:
+                    try:
+                        ok, anchors, features = match_fingerprint(json.loads(row["fingerprint_json"]), image)
+                    except Exception:
+                        continue
+                    if ok:
+                        matches.append((row, anchors, features))
+                if len(matches) == 0:
+                    raise ProtocolError("Objeto não reconhecido. Confira iluminação, enquadramento e os cinco pontos originais.")
+                if len(matches) > 1:
+                    raise ProtocolError("Imagem ambígua: mais de um objeto foi reconhecido. Isole o papel e tente novamente.")
+                row, anchors, features = matches[0]
+                if row["creator_wallet_id"] == wallet_id:
+                    raise ProtocolError("A carteira que criou o objeto não pode receber pagamento do próprio objeto.")
+                if row["balance_cents"] < amount_cents:
+                    raise InsufficientFundsError(
+                        f"Saldo do objeto insuficiente. Restam {row['balance_cents']} centavos."
+                    )
+                remaining = row["balance_cents"] - amount_cents
+                tx_id = "nvt_" + secrets.token_hex(12)
+                self.db.conn.execute(
+                    "UPDATE visual_objects SET balance_cents = ?, status = ?, updated_at = ? WHERE object_id = ?",
+                    (remaining, "ACTIVE" if remaining > 0 else "EMPTY", ts, row["object_id"]),
+                )
+                self.db.conn.execute(
+                    "UPDATE wallets SET server_balance_cents = server_balance_cents + ?, last_sync_at = ? WHERE wallet_id = ?",
+                    (amount_cents, ts, wallet_id),
+                )
+                self.db.conn.execute(
+                    """INSERT INTO visual_transactions
+                       (tx_id, object_id, seller_wallet_id, amount_cents, remaining_cents,
+                        anchors_matched, features_matched, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (tx_id, row["object_id"], wallet_id, amount_cents, remaining, anchors, features, ts),
+                )
+                self.db.append_audit(
+                    event_type="VISUAL_PAYMENT_SETTLED", wallet_id=wallet_id,
+                    ref_id=tx_id, amount_cents=amount_cents,
+                    details={"object_id": row["object_id"], "remaining_cents": remaining,
+                             "anchors_matched": anchors, "features_matched": features}, now=ts,
+                )
+                receipt_payload = {
+                    "kind": "VISUAL_CREDIT", "receipt_id": tx_id,
+                    "object_id": row["object_id"], "wallet_id": wallet_id,
+                    "amount_cents": amount_cents, "remaining_cents": remaining,
+                    "issued_at": ts,
+                }
+                receipt = self._visual_receipt(receipt_payload)
+                self.db.conn.commit()
+                return {"status": "SETTLED", "transaction_id": tx_id,
+                        "object_id": row["object_id"], "paid_cents": amount_cents,
+                        "remaining_cents": remaining, "receipt": receipt}
+            except Exception:
+                self.db.conn.rollback()
+                raise
+
+    def get_visual_object(self, object_id: str) -> dict[str, Any]:
+        with self.db._lock:
+            row = self.db.conn.execute(
+                "SELECT object_id, balance_cents, status, created_at, updated_at FROM visual_objects WHERE object_id = ?",
+                (object_id,),
+            ).fetchone()
+            if row is None:
+                raise ProtocolError("Identidade visual não encontrada.")
+            return dict(row)
 
     # ------------------------------------------------------------------
     # 1. Cadastro de Carteira (KYC Simulado + Emissão de Certificado)
