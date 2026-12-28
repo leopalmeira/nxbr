@@ -188,10 +188,13 @@ def create_app(
         identity_token = req.email.strip().lower() if req.email else req.document
         if not identity_token:
             raise HTTPException(status_code=422, detail="Informe o e-mail para cadastro.")
-        email = req.email.strip().lower()
-        with database._lock:
-            if database.conn.execute("SELECT 1 FROM account_credentials WHERE lower(email) = ?", (email,)).fetchone():
-                raise HTTPException(status_code=409, detail="Conta já cadastrada com este e-mail.")
+        email = req.email.strip().lower() if req.email else None
+        if email and not req.password:
+            raise HTTPException(status_code=422, detail="Defina uma senha de 6 dígitos.")
+        if email:
+            with database._lock:
+                if database.conn.execute("SELECT 1 FROM account_credentials WHERE lower(email) = ?", (email,)).fetchone():
+                    raise HTTPException(status_code=409, detail="Conta já cadastrada com este e-mail.")
         result = service.register_wallet(
             holder_name=req.holder_name,
             document=identity_token,
@@ -201,14 +204,15 @@ def create_app(
             wallet_id=req.wallet_id,
             limits=req.limits,
         )
-        salt = os.urandom(16)
-        password_hash = _hash_login_password(req.password, salt)
-        with database._lock:
-            database.conn.execute(
-                "INSERT INTO account_credentials (email, wallet_id, password_salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
-                (email, result["wallet_id"], salt, password_hash, int(time.time())),
-            )
-            database.conn.commit()
+        if email and req.password:
+            salt = os.urandom(16)
+            password_hash = _hash_login_password(req.password, salt)
+            with database._lock:
+                database.conn.execute(
+                    "INSERT INTO account_credentials (email, wallet_id, password_salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+                    (email, result["wallet_id"], salt, password_hash, int(time.time())),
+                )
+                database.conn.commit()
         return {
             "wallet_id": result["wallet_id"],
             "certificate": result["certificate"].model_dump(),
