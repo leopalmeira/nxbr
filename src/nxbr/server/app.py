@@ -148,7 +148,9 @@ def create_app(
     def health() -> dict[str, Any]:
         return {
             "status": "ok",
-            "mode": "PIX_PROVIDER_NOT_CONFIGURED",
+            "mode": "CENTRAL_VALIDATION",
+            "authorization_authority": "NXBR_SERVER",
+            "external_validators_enabled": False,
             "pix_provider_configured": False,
             "ca_public_key": service.ca.public_key_hex,
             "crl_version": service.get_latest_crl().crl_version,
@@ -234,6 +236,20 @@ def create_app(
         res = service.sync_wallet(envelope)
         res["latest_crl"] = res["latest_crl"].model_dump()
         return res
+
+    @app.get("/api/v1/network/validation")
+    def get_validation_status() -> dict[str, Any]:
+        """Informa quem autoriza as transações nesta fase da rede."""
+        return {
+            "mode": "CENTRAL",
+            "authority": "NXBR_SERVER",
+            "external_validators_enabled": False,
+            "consensus_required": False,
+            "transaction_endpoint": "/api/v1/sync",
+            "protocol_version": 1,
+            "phase": 1,
+            "message": "As transações sincronizadas são verificadas e autorizadas pelo servidor NXBR. A validação externa ainda não está ativada.",
+        }
 
     @app.post("/api/v1/test-credit/claim")
     def claim_test_credit(req: ClaimTestCreditRequest) -> dict[str, Any]:
