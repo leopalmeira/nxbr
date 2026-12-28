@@ -520,7 +520,7 @@ class NxBrServerService:
                 if test_amount != 1_000_000:
                     raise ProtocolError("O crédito de teste deve permanecer limitado a 10.000 NXBR.")
                 existing_grant = self.db.conn.execute(
-                    "SELECT load_id FROM test_credit_grants WHERE wallet_id = ?", (wid,)
+                    "SELECT load_id FROM test_credit_grants WHERE identity_hash = ?", (wid,)
                 ).fetchone()
                 if existing_grant is None:
                     load_id = "test_" + secrets.token_hex(12)
@@ -530,8 +530,8 @@ class NxBrServerService:
                         amount_cents=test_amount, now=ts,
                     )
                     self.db.conn.execute(
-                        "INSERT INTO test_credit_grants (wallet_id, amount_cents, load_id, granted_at) VALUES (?, ?, ?, ?)",
-                        (wid, test_amount, load_id, ts),
+                        "INSERT INTO test_credit_grants (wallet_id, identity_hash, amount_cents, load_id, granted_at) VALUES (?, ?, ?, ?, ?)",
+                        (wid, doc_hash, test_amount, load_id, ts),
                     )
                     self.db.conn.execute(
                         "UPDATE wallets SET server_balance_cents = server_balance_cents + ? WHERE wallet_id = ?",
