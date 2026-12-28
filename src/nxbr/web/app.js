@@ -172,6 +172,7 @@
             <div class="nxbr-auth-brand"><span class="nxbr-auth-mark">N</span><strong>NXBR</strong></div>
             <h2>Entrar</h2>
             <p class="nxbr-auth-intro">Entre com seu e-mail e sua senha.</p>
+            <div id="nxbr-login-error" class="error-toast" role="alert" aria-live="polite" hidden></div>
             <label class="nxbr-input-wrap"><span>✉</span><input id="nxbr-login-email" type="email" autocomplete="email" placeholder="E-mail" aria-label="E-mail" required></label><label class="nxbr-input-wrap"><span>♙</span><input id="nxbr-unlock-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Senha de 6 dígitos" aria-label="Senha" required></label><button id="nxbr-unlock" class="cta-btn" type="button">Conectar</button>
             <button type="button" class="nxbr-recover-link" data-auth-tab="recover">Recuperar carteira</button>
           </div>
@@ -215,9 +216,17 @@
     // Nenhum formulário é aberto automaticamente.
     const unlock = document.getElementById("nxbr-unlock");
     if (unlock) unlock.onclick = async () => {
+      const errorBox = document.getElementById("nxbr-login-error");
+      const emailInput = document.getElementById("nxbr-login-email");
+      const pinInput = document.getElementById("nxbr-unlock-pin");
       unlock.disabled = true;
+      unlock.textContent = "Verificando...";
+      if (errorBox) { errorBox.hidden = true; errorBox.textContent = ""; }
       try {
-        const wallet = await window.NxBrWalletStore.unlockWalletByEmail(document.getElementById("nxbr-login-email").value, document.getElementById("nxbr-unlock-pin").value);
+        const email = String(emailInput.value || "").trim().toLowerCase();
+        const pin = String(pinInput.value || "");
+        if (!email || !pin) throw new Error("Informe seu e-mail e sua senha.");
+        const wallet = await window.NxBrWalletStore.unlockWalletByEmail(email, pin);
         if (navigator.onLine) {
           try {
             const claim = await apiFetch("/api/v1/test-credit/claim", { method: "POST", body: JSON.stringify({ wallet_id: wallet.walletId }) });
@@ -236,7 +245,19 @@
         state.wallets = { current: { wallet, demoPin: null } };
         state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
         state.layoutMode = "single"; renderStage(); resetInactivityLock();
-      } catch (e) { showWalletGate(e.message); }
+      } catch (e) {
+        // Keep the login form and entered email visible; don't send the user
+        // back to the splash screen and force a second login attempt.
+        if (errorBox) {
+          errorBox.textContent = String(e && e.message ? e.message : e);
+          errorBox.hidden = false;
+        } else {
+          alert(String(e && e.message ? e.message : e));
+        }
+      } finally {
+        const currentButton = document.getElementById("nxbr-unlock");
+        if (currentButton) { currentButton.disabled = false; currentButton.textContent = "Conectar"; }
+      }
     };
     const create = document.getElementById("nxbr-create");
     if (create) create.onclick = async () => {
