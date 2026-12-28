@@ -132,6 +132,40 @@ class NxBrDatabase:
             CREATE INDEX IF NOT EXISTS idx_tx_sender_seq
                 ON settled_transactions(sender_id, seq_counter);
 
+            CREATE TABLE IF NOT EXISTS visual_objects (
+                object_id TEXT PRIMARY KEY,
+                creator_wallet_id TEXT NOT NULL,
+                balance_cents INTEGER NOT NULL CHECK(balance_cents >= 0),
+                status TEXT NOT NULL DEFAULT 'ACTIVE',
+                fingerprint_json TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                FOREIGN KEY (creator_wallet_id) REFERENCES wallets(wallet_id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_visual_objects_status
+                ON visual_objects(status, balance_cents);
+
+            CREATE TABLE IF NOT EXISTS visual_transactions (
+                tx_id TEXT PRIMARY KEY,
+                object_id TEXT NOT NULL,
+                seller_wallet_id TEXT NOT NULL,
+                amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
+                remaining_cents INTEGER NOT NULL CHECK(remaining_cents >= 0),
+                anchors_matched INTEGER NOT NULL,
+                features_matched INTEGER NOT NULL,
+                created_at INTEGER NOT NULL,
+                FOREIGN KEY (object_id) REFERENCES visual_objects(object_id),
+                FOREIGN KEY (seller_wallet_id) REFERENCES wallets(wallet_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS visual_api_nonces (
+                nonce TEXT PRIMARY KEY,
+                wallet_id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS used_sync_nonces (
                 sync_nonce TEXT PRIMARY KEY,
                 wallet_id TEXT NOT NULL,
