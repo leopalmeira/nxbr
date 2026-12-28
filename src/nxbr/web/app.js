@@ -606,126 +606,52 @@
         <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Pagar com moeda visual</span></div>
         <section class="visual-workspace">
           <div class="visual-step-kicker">PAGAMENTO · 02</div>
-          <h2 class="visual-work-title">Consulte a moeda do cliente</h2>
-          <p class="visual-work-copy">Fotografe a moeda. Primeiro consulte o saldo disponível; depois informe quanto deseja receber.</p>
-          <label class="visual-camera-button" for="visual-pay-file-${slot.id}">
-            <span class="visual-camera-icon">◎</span>
-            <span><strong>Habilitar câmera e fotografar</strong><small>Enquadre a mesma imagem cadastrada</small></span>
-            <span class="visual-camera-arrow">›</span>
-            <input id="visual-pay-file-${slot.id}" type="file" accept="image/*" capture="environment">
-          </label>
-          <div class="visual-photo-stage" id="visual-pay-stage-${slot.id}">
-            <div class="visual-photo-empty"><span>◎</span><strong>Aguardando fotografia</strong><small>A imagem será analisada pelo sistema</small></div>
-            <img id="visual-pay-preview-${slot.id}" alt="Prévia da moeda apresentada" hidden>
-          </div>
-          <div class="visual-balance-display" id="visual-pay-balance-${slot.id}" hidden>
-            <small>SALDO DISPONÍVEL NA MOEDA</small>
-            <strong id="visual-pay-balance-value-${slot.id}">—</strong>
-            <span id="visual-pay-object-id-${slot.id}"></span>
-          </div>
-          <div class="visual-field-group">
-            <label for="visual-pay-pin-${slot.id}">Senha da sua carteira de vendedor</label>
-            <input class="visual-pin-input" id="visual-pay-pin-${slot.id}" type="password" inputmode="numeric" maxlength="6" placeholder="Digite seus 6 dígitos" autocomplete="current-password">
-          </div>
-          <button class="secondary-btn visual-inspect" id="visual-pay-inspect-${slot.id}" type="button" disabled>Consultar saldo da moeda</button>
-          <div class="visual-field-group">
-            <label for="visual-pay-amount-${slot.id}">Valor da compra</label>
-            <div class="visual-amount-field"><span>NXBR</span><input id="visual-pay-amount-${slot.id}" inputmode="decimal" placeholder="0,00" autocomplete="off" disabled></div>
-            <small>O valor da compra e a taxa de 0,01 NXBR serão descontados do saldo da moeda.</small>
-          </div>
-          <button class="cta-btn visual-submit" id="visual-pay-submit-${slot.id}" type="button" disabled>Confirmar e receber</button>
-          <div id="visual-pay-error-${slot.id}" class="visual-feedback" role="status"></div>
-          <div class="visual-secure-foot"><span>◈</span> O saldo é debitado e o vendedor recebe na mesma operação.</div>
+          <h2 class="visual-work-title">Informe o valor e fotografe</h2>
+          <p class="visual-work-copy">Digite o valor da compra e fotografe o papel ou objeto apresentado pelo cliente. O saldo é verificado em segundo plano e nunca é exibido ao vendedor.</p>
+          <div class="visual-field-group"><label for="visual-pay-amount-${slot.id}">Valor da compra</label><div class="visual-amount-field"><span>NXBR</span><input id="visual-pay-amount-${slot.id}" inputmode="decimal" placeholder="0,00" autocomplete="off"></div></div>
+          <label class="visual-camera-button" for="visual-pay-file-${slot.id}"><span class="visual-camera-icon">◎</span><span><strong>Fotografar papel ou objeto</strong><small>Enquadre o objeto apresentado pelo cliente</small></span><span class="visual-camera-arrow">›</span><input id="visual-pay-file-${slot.id}" type="file" accept="image/*" capture="environment"></label>
+          <div class="visual-photo-stage" id="visual-pay-stage-${slot.id}"><div class="visual-photo-empty"><span>◎</span><strong>Aguardando fotografia</strong><small>A imagem será analisada durante a cobrança</small></div><img id="visual-pay-preview-${slot.id}" alt="Prévia do objeto fotografado" hidden></div>
+          <div class="visual-field-group"><label for="visual-pay-pin-${slot.id}">Senha da carteira do vendedor</label><input class="visual-pin-input" id="visual-pay-pin-${slot.id}" type="password" inputmode="numeric" maxlength="6" placeholder="Digite seus 6 dígitos" autocomplete="current-password"></div>
+          <button class="cta-btn visual-submit" id="visual-pay-submit-${slot.id}" type="button" disabled>Confirmar compra</button>
+          <div id="visual-pay-error-${slot.id}" class="visual-feedback" role="status" aria-live="polite"></div>
+          <div class="visual-secure-foot"><span>◈</span> O sistema valida o saldo sem revelá-lo ao vendedor.</div>
         </section>
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "visual-intro");
       const file = el.querySelector("#visual-pay-file-" + slot.id);
       const preview = el.querySelector("#visual-pay-preview-" + slot.id);
       const stage = el.querySelector("#visual-pay-stage-" + slot.id);
-      const inspect = el.querySelector("#visual-pay-inspect-" + slot.id);
       const amountInput = el.querySelector("#visual-pay-amount-" + slot.id);
       const pinInput = el.querySelector("#visual-pay-pin-" + slot.id);
-      const balanceBox = el.querySelector("#visual-pay-balance-" + slot.id);
-      const balanceValue = el.querySelector("#visual-pay-balance-value-" + slot.id);
-      const objectLabel = el.querySelector("#visual-pay-object-id-" + slot.id);
       const submit = el.querySelector("#visual-pay-submit-" + slot.id);
       const error = el.querySelector("#visual-pay-error-" + slot.id);
-      let imageB64 = null, inspectedBalance = null, inspectedObjectId = null;
+      let imageB64 = null;
       file.addEventListener("change", async () => {
-        try {
-          const selected = file.files && file.files[0];
-          if (!selected) return;
-          submit.disabled = true; inspect.disabled = true; amountInput.disabled = true;
-          balanceBox.hidden = true; inspectedBalance = null; inspectedObjectId = null; error.textContent = "";
-          imageB64 = await visualImageToDataUrl(selected);
-          preview.src = imageB64; preview.hidden = false;
-          stage.classList.add("has-photo");
-          stage.querySelector(".visual-photo-empty")?.remove();
-          inspect.disabled = false;
-        } catch (e) {
-          imageB64 = null; preview.hidden = true; inspect.disabled = true;
-          error.textContent = e.message;
-        }
+        try { const selected = file.files && file.files[0]; if (!selected) return;
+          submit.disabled = true; error.textContent = ""; imageB64 = await visualImageToDataUrl(selected);
+          preview.src = imageB64; preview.hidden = false; stage.classList.add("has-photo");
+          stage.querySelector(".visual-photo-empty")?.remove(); submit.disabled = false;
+        } catch (e) { imageB64 = null; preview.hidden = true; submit.disabled = true; error.textContent = e.message; }
       });
-      inspect.onclick = async () => {
-        inspect.disabled = true; inspect.classList.add("is-loading");
-        try {
-          if (!imageB64) throw new Error("Fotografe a moeda apresentada pelo cliente.");
-          const pin = pinInput.value;
-          if (!/^\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
-          const timestamp = Math.floor(Date.now() / 1000);
-          const nonce = Ed.bytesToHex(Ed.randomBytes(16));
-          const payload = { action: "VISUAL_INSPECT", wallet_id: wallet.walletId,
-            image_hash: visualImageHash(imageB64), nonce, timestamp };
+      submit.onclick = async () => { submit.disabled = true; submit.classList.add("is-loading");
+        try { if (!imageB64) throw new Error("Fotografe o papel ou objeto apresentado pelo cliente.");
+          const amountCents = parseReaisToCents(amountInput.value); const pin = pinInput.value;
+          if (!/^\\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
+          const timestamp = Math.floor(Date.now() / 1000); const nonce = Ed.bytesToHex(Ed.randomBytes(16));
+          const payload = { action: "VISUAL_PAY", wallet_id: wallet.walletId, amount_cents: amountCents, image_hash: visualImageHash(imageB64), nonce, timestamp };
           const signature_hex = await wallet.signApiRequest(pin, payload);
-          const result = await apiFetch("/api/v1/visual/inspect", { method: "POST",
-            body: JSON.stringify({ wallet_id: wallet.walletId, image_b64: imageB64, nonce, timestamp, signature_hex }) });
-          inspectedBalance = result.balance_cents;
-          inspectedObjectId = result.object_id;
-          balanceValue.textContent = formatNXBR(inspectedBalance);
-          objectLabel.textContent = "ID " + inspectedObjectId;
-          balanceBox.hidden = false;
-          amountInput.disabled = false;
-          submit.disabled = false;
-          error.textContent = "Moeda reconhecida. Informe o valor da compra.";
-        } catch (e) {
-          inspectedBalance = null; inspectedObjectId = null;
-          error.textContent = e.message; inspect.disabled = !imageB64;
-        } finally { inspect.classList.remove("is-loading"); }
-      };
-      submit.onclick = async () => {
-        submit.disabled = true; submit.classList.add("is-loading");
-        try {
-          if (!imageB64 || inspectedBalance === null || !inspectedObjectId) throw new Error("Consulte primeiro o saldo da moeda.");
-          const amountCents = parseReaisToCents(amountInput.value);
-          if (amountCents + 1 > inspectedBalance) throw new Error("O valor informado ultrapassa o saldo disponível, incluindo a taxa de 0,01 NXBR.");
-          const pin = pinInput.value;
-          if (!/^\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
-          const timestamp = Math.floor(Date.now() / 1000);
-          const nonce = Ed.bytesToHex(Ed.randomBytes(16));
-          const payload = { action: "VISUAL_PAY", wallet_id: wallet.walletId, amount_cents: amountCents,
-            image_hash: visualImageHash(imageB64), nonce, timestamp };
-          const signature_hex = await wallet.signApiRequest(pin, payload);
-          const result = await apiFetch("/api/v1/visual/pay", { method: "POST",
-            body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: amountCents,
-              image_b64: imageB64, nonce, timestamp, signature_hex }) });
-          wallet.applyVisualReceipt(result.receipt);
-          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
-          setScreen(slot, "visual-paid", { paidCents: result.paid_cents, remainingCents: result.remaining_cents, objectId: result.object_id });
-        } catch (e) {
-          error.textContent = e.message; submit.disabled = false;
-        } finally { submit.classList.remove("is-loading"); }
-      };
-      return;
+          const result = await apiFetch("/api/v1/visual/pay", { method: "POST", body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: amountCents, image_b64: imageB64, nonce, timestamp, signature_hex }) });
+          wallet.applyVisualReceipt(result.receipt); await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+          setScreen(slot, "visual-paid", { paidCents: result.paid_cents });
+        } catch (e) { const message = String(e && e.message ? e.message : e); error.textContent = /saldo.*insuficiente|insufficient funds/i.test(message) ? "Saldo insuficiente." : message; submit.disabled = false; }
+        finally { submit.classList.remove("is-loading"); }
+      }; return;
     }
-
     if (slot.screen === "visual-paid") {
       el.innerHTML = `
         <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Pagamento confirmado</span></div>
         <div class="visual-created-mark">✓</div><h2 class="visual-result-title">Você recebeu</h2>
         <p class="visual-result-balance">${formatNXBR(slot.data.paidCents || 0)}</p>
-        <p class="visual-step-hint">Saldo que permaneceu na moeda: <strong>${formatNXBR(slot.data.remainingCents || 0)}</strong></p>
-        <p class="visual-step-hint">Identidade: ${escapeHtml(slot.data.objectId || "")}</p>
         <button class="cta-btn" type="button" data-act="visual-home">Concluir</button>
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
