@@ -511,6 +511,40 @@ class NxBrServerService:
                 details={"role": role, "device_id": device_id},
                 now=ts,
             )
+            # Crédito experimental concedido uma única vez, somente ao e-mail
+            # configurado no ambiente do servidor. Nenhuma credencial é armazenada.
+            test_voucher = None
+            test_email = os.environ.get("NXBR_TEST_ACCOUNT_EMAIL", "").strip().lower()
+            test_amount = int(os.environ.get("NXBR_TEST_CREDIT_CENTS", "1000000"))
+            if test_email and document.strip().lower() == test_email:
+                if test_amount != 1_000_000:
+                    raise ProtocolError("O crédito de teste deve permanecer limitado a 10.000 NXBR.")
+                existing_grant = self.db.conn.execute(
+                    "SELECT load_id FROM test_credit_grants WHERE wallet_id = ?", (wid,)
+                ).fetchone()
+                if existing_grant is None:
+                    load_id = "test_" + secrets.token_hex(12)
+                    pix_txid = "NXBRTEST" + secrets.token_hex(10).upper()
+                    test_voucher = self.ca.issue_load_voucher(
+                        load_id=load_id, pix_txid=pix_txid, wallet_id=wid,
+                        amount_cents=test_amount, now=ts,
+                    )
+                    self.db.conn.execute(
+                        "INSERT INTO test_credit_grants (wallet_id, amount_cents, load_id, granted_at) VALUES (?, ?, ?, ?)",
+                        (wid, test_amount, load_id, ts),
+                    )
+                    self.db.conn.execute(
+                        "UPDATE wallets SET server_balance_cents = server_balance_cents + ? WHERE wallet_id = ?",
+                        (test_amount, wid),
+                    )
+                    self.db.append_audit(
+                        event_type="TEST_CREDIT_GRANTED",
+                        wallet_id=wid,
+                        ref_id=load_id,
+                        amount_cents=test_amount,
+                        details={"classification": "NON_REDEEMABLE_TEST_CREDIT", "one_time": True},
+                        now=ts,
+                    )
             self.db.conn.commit()
             return {
                 "wallet_id": wid,
@@ -518,6 +552,7 @@ class NxBrServerService:
                 "crl": self.get_latest_crl(),
                 "ca_public_key": self.ca.public_key_hex,
                 "recovery_code": recovery_code,
+                "test_credit_voucher": test_voucher,
             }
 
     # ------------------------------------------------------------------
@@ -1417,7 +1452,20 @@ class NxBrServerService:
                 FROM wallets
                 """
             ).fetchone()
-            circulating_cents = int(wallet_totals["active_sum"]) + int(wallet_totals["quar_sum"])
+            visual_total = self.db.conn.execute(
+                "SELECT COALESCE(SUM(balance_cents), 0) FROM visual_objects WHERE status = 'ACTIVE'"
+            ).fetchone()[0]
+            fee_total = self.db.conn.execute(
+                "SELECT COALESCE(balance_cents, 0) FROM network_fee_pool WHERE id = 1"
+            ).fetchone()[0]
+            test_credit_supply = self.db.conn.execute(
+                "SELECT COALESCE(SUM(amount_cents), 0) FROM test_credit_grants"
+            ).fetchone()[0]
+            circulating_gross = (
+                int(wallet_totals["active_sum"]) + int(wallet_totals["quar_sum"])
+                + int(visual_total) + int(fee_total)
+            )
+            circulating_cents = circulating_gross - int(test_credit_supply)
             expected_custody_cents = int(total_loads) - int(total_withdrawals)
             custody_balanced = circulating_cents == expected_custody_cents
 
@@ -1447,6 +1495,8 @@ class NxBrServerService:
                 "total_pix_withdrawals_cents": int(total_withdrawals),
                 "total_offramp_fees_cents": int(total_fees),
                 "circulating_supply_cents": circulating_cents,
+                "test_credit_supply_cents": int(test_credit_supply),
+                "test_credit_accounts": self.db.conn.execute("SELECT COUNT(*) FROM test_credit_grants").fetchone()[0],
                 "expected_custody_cents": expected_custody_cents,
                 "crl_version": crl.crl_version,
                 "revoked_count": len(crl.revoked),
