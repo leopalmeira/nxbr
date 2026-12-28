@@ -862,7 +862,7 @@ class NxBrServerService:
     def sync_wallet(
         self, envelope: SyncEnvelope, *, now: int | None = None
     ) -> dict[str, Any]:
-        """Concilia lote assinado de transações offline, detecta forks/clonagem e retorna ACK."""
+        """Autoridade central da fase 1: valida e liquida transações assinadas; prepara resposta compatível com validadores externos na fase 2."""
         ts = int(time.time()) if now is None else int(now)
 
         with self.db._lock:
@@ -1157,6 +1157,14 @@ class NxBrServerService:
                 (envelope.wallet_id,),
             ).fetchone()
             return {
+                "authorization": {
+                    "mode": "CENTRAL",
+                    "authority": "NXBR_SERVER",
+                    "decision": "AUTHORIZED" if not rejected_txs else "PARTIAL",
+                    "consensus_required": False,
+                    "external_validators_enabled": False,
+                    "protocol_version": 1,
+                },
                 "wallet_id": envelope.wallet_id,
                 "wallet_status": updated["status"],
                 "reconciled_balance_cents": updated["server_balance_cents"],
