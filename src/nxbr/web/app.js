@@ -174,7 +174,6 @@
             <p class="nxbr-auth-intro">Entre com seu e-mail e sua senha.</p>
             <div id="nxbr-login-error" class="error-toast" role="alert" aria-live="polite" hidden></div>
             <label class="nxbr-input-wrap"><span>✉</span><input id="nxbr-login-email" type="email" autocomplete="email" placeholder="E-mail" aria-label="E-mail" required></label><label class="nxbr-input-wrap"><span>♙</span><input id="nxbr-unlock-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="Senha de 6 dígitos" aria-label="Senha" required></label><button id="nxbr-unlock" class="cta-btn" type="button">Conectar</button>
-            <button type="button" class="nxbr-recover-link" data-auth-tab="recover">Recuperar carteira</button>
           </div>
           <div id="nxbr-register-panel" class="nxbr-auth-panel" hidden>
             <button type="button" class="nxbr-back-link" data-auth-tab="home">← Voltar</button>
@@ -190,17 +189,6 @@
             <button id="nxbr-create" class="cta-btn" type="button">Cadastrar</button>
             <p class="nxbr-auth-note nxbr-security-note">♢ Seus dados são protegidos com criptografia avançada.</p>
           </div>
-          <div id="nxbr-recover-panel" class="nxbr-auth-panel" hidden>
-            <button type="button" class="nxbr-back-link" data-auth-tab="login">← Voltar ao acesso</button>
-            <h2>Recuperar carteira</h2>
-            <p class="nxbr-auth-note">Informe o e-mail cadastrado. Enviaremos um código válido por 10 minutos.</p>
-            <div id="nxbr-recover-error" class="error-toast" role="alert" aria-live="polite" hidden></div>
-            <label for="nxbr-recover-email">E-mail cadastrado</label><input id="nxbr-recover-email" type="email" class="code-entry-input" autocomplete="email" placeholder="seu@email.com">
-            <label for="nxbr-recover-otp">Código recebido por e-mail</label><input id="nxbr-recover-otp" class="code-entry-input" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Código de 6 dígitos">
-            <label for="nxbr-recover-pin">Nova senha de 6 dígitos</label><input id="nxbr-recover-pin" class="code-entry-input" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Crie uma nova senha">
-            <button id="nxbr-recover" class="cta-btn" type="button">Enviar código por e-mail</button>
-            <p class="nxbr-auth-note">Após validar o código, o aparelho antigo será revogado. O saldo confirmado ficará protegido em conciliação de segurança.</p>
-          </div>
         </div>
       </section>`;
     document.querySelectorAll("[data-auth-tab]").forEach(btn => btn.addEventListener("click", () => {
@@ -211,7 +199,6 @@
       document.getElementById("nxbr-login-panel").hidden = tab !== "login";
       document.getElementById("nxbr-register-panel").hidden = tab !== "register";
       document.body.classList.toggle("nxbr-auth-form", tab === "login" || tab === "register");
-      document.getElementById("nxbr-recover-panel").hidden = tab !== "recover";
     }));
     // A primeira tela sempre apresenta as duas opções: Conectar ou Cadastrar.
     // Nenhum formulário é aberto automaticamente.
@@ -248,25 +235,13 @@
         state.layoutMode = "single"; renderStage(); resetInactivityLock();
       } catch (e) {
         const detail = String(e && e.message ? e.message : e);
-        // A wallet is device-encrypted: email + PIN cannot recreate its private
-        // key on a new phone. Route missing-local-wallet cases to the verified
-        // recovery flow instead of telling the user to register a second account.
-        if (detail.includes("E-mail não encontrado neste aparelho") || detail.includes("Carteira não encontrada")) {
-          const recoveryPanel = document.getElementById("nxbr-recover-panel");
-          const loginPanel = document.getElementById("nxbr-login-panel");
-          const recoveryEmail = document.getElementById("nxbr-recover-email");
-          const recoveryError = document.getElementById("nxbr-recover-error");
-          if (recoveryEmail) recoveryEmail.value = String(emailInput.value || "").trim().toLowerCase();
-          if (loginPanel) loginPanel.hidden = true;
-          if (recoveryPanel) recoveryPanel.hidden = false;
-          document.body.classList.add("nxbr-auth-form");
-          document.body.classList.remove("nxbr-splash-home");
-          if (recoveryError) {
-            recoveryError.textContent = "Esta carteira não está salva neste aparelho. Não crie outra conta. Para transferir o acesso, é necessário validar o e-mail e revogar o aparelho anterior.";
-            recoveryError.hidden = false;
-          }
-        } else if (errorBox) {
-          errorBox.textContent = detail;
+        // Login direto no aparelho: não exigir código por e-mail.
+        // Se a chave local não existir, não criar uma carteira diferente nem
+        // fingir autenticação; email + PIN não reconstroem a chave privada.
+        if (errorBox) {
+          errorBox.textContent = (detail.includes("E-mail não encontrado neste aparelho") || detail.includes("Carteira não encontrada"))
+            ? "Não foi encontrada uma carteira salva neste aparelho. O acesso direto funciona quando a carteira original está neste dispositivo."
+            : detail;
           errorBox.hidden = false;
         } else {
           alert(detail);
@@ -342,73 +317,7 @@
         const result = await apiFetch("/api/v1/security/email-recovery/complete", {
           method: "POST",
           body: JSON.stringify({
-            email, code, new_device_id: deviceId,
-            new_public_key_hex: Ed.bytesToHex(kp.publicKey)
-          })
-        });
-        const wallet = await Crypto.BrowserOfflineWallet.create({
-          caPublicKey: result.ca_public_key,
-          certificate: result.new_certificate,
-          crl: result.crl,
-          privateKeyBytes: kp.privateKey,
-          pin,
-          recoveryCode: result.new_recovery_code
-        });
-        kp.privateKey.fill(0); kp = null;
-        const storage = await window.NxBrWalletStore.createContext(pin);
-        Object.defineProperty(wallet, "__nxbrStorageKey", { value: storage.key });
-        Object.defineProperty(wallet, "__nxbrStorageSalt", { value: storage.saltHex });
-        await wallet.unlockSession(pin);
-        await window.NxBrWalletStore.saveWallet(wallet, storage.key, { email, accountType: "RECOVERED" });
-        state.caPublicKey = result.ca_public_key; state.latestCrl = result.crl;
-        state.wallets = { current: { wallet, demoPin: null } };
-        state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
-        state.layoutMode = "single"; renderStage(); resetInactivityLock();
-        alert("Carteira recuperada e aparelho antigo revogado. O saldo confirmado foi preservado em quarentena de segurança. Seu novo código de recuperação é: " + result.new_recovery_code + "\nGuarde-o fora do celular.");
-      } catch (e) {
-        if (kp?.privateKey) kp.privateKey.fill(0);
-        if (errorBox) { errorBox.textContent = String(e?.message || e); errorBox.hidden = false; }
-        else showWalletGate(String(e?.message || e));
-      } finally {
-        recover.disabled = false;
-        if (document.getElementById("nxbr-recover-otp").value.trim()) recover.textContent = "Confirmar código e recuperar";
-        else recover.textContent = "Enviar código por e-mail";
-      }
-    };
-  }
-
-  // -------- Navigation & Mode Controls --------
-  document.querySelectorAll(".nav-pill[data-view]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".nav-pill[data-view]").forEach((b) => b.classList.remove("active"));
-      document.querySelectorAll(".view-panel").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
-      document.getElementById(`view-${btn.dataset.view}`).classList.add("active");
-      if (btn.dataset.view === "audit" && !state.airplaneMode) {
-        refreshAudit().catch(() => {});
-      }
-    });
-  });
-
-  document.getElementById("btn-airplane").addEventListener("click", () => {
-    state.airplaneMode = !state.airplaneMode;
-    document.getElementById("btn-airplane").classList.toggle("offline", state.airplaneMode);
-    document.getElementById("offline-strip").classList.toggle("show", state.airplaneMode);
-    document.getElementById("airplane-text").textContent = state.airplaneMode ? "✈ MODO AVIÃO" : "● ONLINE";
-    renderStage();
-  });
-
-  // Os controles de layout sao opcionais na interface mobile.
-  // Um botao ausente nao pode interromper o bootstrap da carteira.
-  const modeSingleButton = document.getElementById("mode-single");
-  if (modeSingleButton) {
-    modeSingleButton.addEventListener("click", () => {
-      state.layoutMode = "single";
-      modeSingleButton.classList.add("active");
-      const modeDualButton = document.getElementById("mode-dual");
-      if (modeDualButton) modeDualButton.classList.remove("active");
-      renderStage();
-    });
+            emai    });
   }
 
   const resetDemoButton = document.getElementById("btn-reset-demo");
