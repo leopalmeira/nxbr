@@ -211,6 +211,30 @@ Até que haja mecanismo robusto de prevenção a gasto duplo e sincronização v
 
 A documentação técnica preexistente sobre QR, recibos e cadeia offline pode ser consultada como material de desenvolvimento, mas não representa prova de que o consenso distribuído ou a paridade com o real estejam implementados.
 
+## NXBR Visual — implementação experimental
+
+A carteira inclui um fluxo experimental de objeto portador com saldo reservado:
+
+1. O criador fotografa o papel/objeto.
+2. Marca cinco pontos em sequência: primeiro próximo do centro e os quatro seguintes em ordem crescente de distância.
+3. O backend extrai descritores ORB dos cinco recortes da imagem e cria uma identidade `NVO-...`.
+4. O servidor reserva o valor informado mais a taxa única de 0,01 NXBR no saldo confirmado da carteira.
+5. O objeto pode ser apresentado a outro participante; o vendedor fotografa o objeto, informa quanto deseja receber e assina a solicitação com sua chave Ed25519.
+6. O backend compara os descritores, bloqueia o registro em transação SQLite, debita do objeto o valor do pagamento mais 0,01 NXBR e credita o vendedor pelo valor integral.
+7. O objeto continua ativo com o saldo remanescente. Quando chega a zero, muda para `EMPTY`.
+
+### Endpoints do protótipo
+
+- `POST /api/v1/visual/objects` — cria a identidade e reserva o saldo.
+- `POST /api/v1/visual/pay` — reconhece o objeto e liquida o pagamento.
+- `GET /api/v1/visual/objects/{object_id}` — consulta status e saldo remanescente.
+
+As solicitações de criação e pagamento são assinadas com Ed25519, incluem nonce anti-replay e timestamp de curta validade. O backend emite recibos assinados pela Root CA, que a carteira verifica antes de alterar seu saldo local. A reserva e o pagamento atualizam o ledger central e a trilha de auditoria na mesma transação de banco de dados.
+
+**Taxa do NXBR Visual:** 0,01 NXBR na criação/reserva e 0,01 NXBR em cada pagamento. Na compra, o valor informado é o crédito do vendedor; a taxa é adicional e reduz o saldo do objeto. A taxa fica contabilizada em `network_fee_pool`; sua distribuição entre tesouraria, validadores e manutenção ainda depende da governança do protocolo.
+
+**Limitações de segurança:** o reconhecimento usa ORB/OpenCV como mecanismo de localização visual, não como autenticação inviolável. Uma fotografia ou impressão de alta qualidade pode ser copiada; objetos lisos, pouco texturizados ou com iluminação ruim podem não ser reconhecidos. O sistema exige conexão com o servidor para liquidar, não opera offline, não substitui um elemento físico antifalsificação e não deve ser usado com dinheiro real. O ledger atual é SQLite centralizado; isso não é uma blockchain descentralizada nem uma reserva bancária de reais. Antes de qualquer piloto financeiro, são necessários testes de campo, auditoria independente, proteção contra cópias e aprovação do parceiro financeiro e do enquadramento regulatório.
+
 ## 12. Segurança, governança e continuidade
 
 O protocolo deverá definir gestão de chaves, atualizações assinadas, backups, monitoramento, recuperação, auditorias, tratamento de falhas, entrada e saída de validadores, controle de tesouraria e procedimento de emergência.
