@@ -420,6 +420,7 @@
     constructor(state, chargeSignerKey = null) {
       Object.assign(this, state);
       this.receiptTokens = state.receiptTokens || { ...(state.pendingSyncTokens || {}) };
+      this.consumedVisualReceipts = state.consumedVisualReceipts || [];
       this.anchor = state.anchor || {
         highestSeq: this.seqCounter,
         lastChainHead: this.chainHead,
@@ -462,6 +463,7 @@
           ledger: [],
           pendingSyncTokens: {},
           receiptTokens: {},
+          consumedVisualReceipts: [],
           anchor: { highestSeq: 0, lastChainHead: initHead, wiped: false }
         },
         privateKeyBytes
@@ -526,6 +528,54 @@
 
     async verifyPinAttempt(pin) {
       return this._signWithPin(pin, DOMAINS.API, { check: "PIN_VERIFY" });
+    }
+
+    async signApiRequest(pin, payload) {
+      return this._signWithPin(pin, DOMAINS.API, payload);
+    }
+
+    applyVisualReceipt(receipt) {
+      const now = this.assertIntegrity();
+      if (!receipt || !receipt.signature_hex) throw new Error("Recibo visual inválido.");
+      const payload = { ...receipt };
+      const signature = payload.signature_hex;
+      delete payload.signature_hex;
+      verifyPayload(this.caPublicKey, DOMAINS.API, payload, signature);
+      if (payload.wallet_id !== this.walletId) throw new Error("Recibo visual pertence a outra carteira.");
+      if (this.consumedVisualReceipts.includes(payload.receipt_id)) {
+        throw new Error("REPLAY_DETECTED: recibo visual já aplicado.");
+      }
+      if (!Number.isInteger(payload.amount_cents) || payload.amount_cents <= 0) {
+        throw new Error("Valor do recibo visual inválido.");
+      }
+      if (payload.kind === "VISUAL_RESERVE") {
+        if (this.balanceCents < payload.amount_cents) {
+          throw new Error("Saldo local insuficiente para reservar este valor.");
+        }
+        this.balanceCents -= payload.amount_cents;
+      } else if (payload.kind === "VISUAL_CREDIT") {
+        this.balanceCents += payload.amount_cents;
+      } else {
+        throw new Error("Tipo de recibo visual desconhecido.");
+      }
+      const evHash = payloadHashHex(DOMAINS.API, payload);
+      const next = advanceChainHash(this.chainHead, payload.kind, evHash);
+      this.chainHead = next;
+      this.anchor.lastChainHead = next;
+      this.lastSyncAt = now;
+      this.consumedVisualReceipts.push(payload.receipt_id);
+      this.ledger.unshift({
+        id: payload.receipt_id,
+        type: payload.kind,
+        amountCents: payload.kind === "VISUAL_RESERVE" ? -payload.amount_cents : payload.amount_cents,
+        counterparty: payload.kind === "VISUAL_RESERVE" ? "Reserva NXBR Visual" : "Pagamento NXBR Visual",
+        shortCode: null,
+        seq: this.seqCounter,
+        ts: now,
+        status: "SYNCED",
+        remainingCents: payload.remaining_cents
+      });
+      return this.balanceCents;
     }
 
     updateCrl(newCrl) {
