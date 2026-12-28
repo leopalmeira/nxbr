@@ -221,6 +221,7 @@
         });
         if (!auth.authenticated || !auth.wallet_id) throw new Error("Não foi possível autenticar a conta.");
         await window.NxBrWalletStore.setBackupAuth(email, pin);
+        await window.NxBrWalletStore.reconcileBackup(email, pin, auth.wallet_id);
         let wallet;
         try {
           wallet = await window.NxBrWalletStore.unlockWalletByEmail(email, pin);
