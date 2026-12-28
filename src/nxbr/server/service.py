@@ -394,6 +394,69 @@ class NxBrServerService:
                 self.db.conn.rollback()
                 raise
 
+    def inspect_visual_object(
+        self, *, wallet_id: str, image_b64: str, nonce: str,
+        timestamp: int, signature_hex: str, now: int | None = None,
+    ) -> dict[str, Any]:
+        """Reconhece a moeda e informa o saldo disponível sem realizar cobrança."""
+        from .visual import decode_image, match_fingerprint
+
+        ts = int(time.time()) if now is None else int(now)
+        if not re.fullmatch(r"[0-9a-f]{32,64}", nonce) or not re.fullmatch(r"[0-9a-f]{128}", signature_hex):
+            raise ProtocolError("Nonce ou assinatura visual inválidos.")
+        image_hash = self._visual_payload_hash(image_b64)
+        payload = {
+            "action": "VISUAL_INSPECT", "wallet_id": wallet_id,
+            "image_hash": image_hash, "nonce": nonce, "timestamp": timestamp,
+        }
+        try:
+            image = decode_image(image_b64)
+        except ValueError as exc:
+            raise ProtocolError(str(exc)) from exc
+
+        with self.db._lock:
+            self.db.conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._verify_visual_request(
+                    wallet_id=wallet_id, action="VISUAL_INSPECT", payload=payload,
+                    signature_hex=signature_hex, timestamp=timestamp, now=ts,
+                )
+                self.db.conn.execute(
+                    "INSERT INTO visual_api_nonces (nonce, wallet_id, action, created_at) VALUES (?, ?, 'VISUAL_INSPECT', ?)",
+                    (nonce, wallet_id, ts),
+                )
+                rows = self.db.conn.execute(
+                    """SELECT object_id, creator_wallet_id, balance_cents, status, fingerprint_json
+                       FROM visual_objects WHERE status = 'ACTIVE' AND balance_cents > 0
+                       ORDER BY created_at DESC LIMIT 1000"""
+                ).fetchall()
+                matches = []
+                for row in rows:
+                    try:
+                        ok, anchors, features = match_fingerprint(json.loads(row["fingerprint_json"]), image)
+                    except Exception:
+                        continue
+                    if ok:
+                        matches.append((row, anchors, features))
+                if not matches:
+                    raise ProtocolError("Moeda não reconhecida ou sem saldo disponível.")
+                if len(matches) > 1:
+                    raise ProtocolError("Imagem ambígua: mais de uma moeda foi reconhecida. Isole a imagem e tente novamente.")
+                row, anchors, features = matches[0]
+                if row["creator_wallet_id"] == wallet_id:
+                    raise ProtocolError("A carteira que criou a moeda não pode consultar a própria moeda como vendedor.")
+                self.db.conn.commit()
+                return {
+                    "status": "AVAILABLE",
+                    "object_id": row["object_id"],
+                    "balance_cents": int(row["balance_cents"]),
+                    "anchors_matched": anchors,
+                    "features_matched": features,
+                }
+            except Exception:
+                self.db.conn.rollback()
+                raise
+
     def get_visual_fee_pool(self) -> dict[str, Any]:
         with self.db._lock:
             row = self.db.conn.execute(
