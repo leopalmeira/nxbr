@@ -649,7 +649,7 @@
         <div class="visual-intro-head">
           <div class="visual-mark">NX</div>
           <h2>Uma imagem. Um saldo disponível.</h2>
-          <p>Reserve parte do saldo confirmado da sua carteira em um papel ou objeto. A reserva não tem taxa. Cada pagamento visual desconta 0,01 NXBR do saldo reservado, além do valor da compra. Quem receber o objeto poderá apresentá-lo para pagar; o saldo restante continua nele.</p>
+          <p>Reserve parte do saldo confirmado em um objeto. O vendedor informa o valor e fotografa o objeto; o titular recebe o pedido no próprio aparelho e aprova com senha de pagamento exclusiva e assinatura da carteira.</p>
         </div>
         <div class="visual-actions">
           <button class="cta-btn" type="button" data-act="visual-create">Vincular imagem a saldo</button>
@@ -660,8 +660,8 @@
         </div>
         <div class="visual-security-note">
           <strong>Como funciona</strong>
-          <span>Na criação, você habilita a câmera, fotografa o papel ou objeto e informa o valor. A imagem fica salva e vinculada ao saldo reservado. No pagamento, o vendedor fotografa o mesmo objeto e o servidor procura sua identidade visual. O servidor debita o valor informado mais 0,01 NXBR do saldo reservado, credita o valor da compra na carteira do vendedor e registra a taxa, na mesma transação.</span>
-          <span>O reconhecimento visual não é inviolável: uma fotografia ou impressão copiada pode ser apresentada. Por isso, mantenha valores limitados e trate o recurso como piloto experimental, não como dinheiro físico seguro.</span>
+          <span>O vendedor informa o valor primeiro e depois fotografa. O servidor cria um pedido pendente de até 2 minutos, sem movimentar saldo. O titular confere o vendedor e o valor no próprio celular, digita sua senha de pagamento separada e assina com a chave da carteira. Só então o servidor liquida em uma transação atômica.</span>
+          <span>O reconhecimento usa características locais e consistência geométrica, mas não prova autenticidade física. Não há detecção confiável de foto de tela ou impressão; cópias ainda podem ser aceitas. Não trate o recurso como proteção antifraude garantida.</span>
         </div>
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
@@ -913,7 +913,7 @@
 
     if (slot.screen === "visual-paid") {
       const d=slot.data||{};
-      el.innerHTML=`<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Carteira</button><span class="screen-title">Comprovante</span></div><div class="visual-receipt-card"><div class="visual-receipt-status">✓ LIQUIDADO</div><h2>Pagamento recebido</h2><strong class="visual-receipt-main">${formatNXBR(d.netCents||d.paidCents||0)}</strong><div class="visual-settlement-lines"><span>Valor da compra</span><b>${formatNXBR(d.grossCents||d.paidCents||0)}</b><span>Taxa da rede (0,01 NXBR)</span><b>− ${formatNXBR(d.feeCents||1)}</b><span>Crédito líquido</span><b>${formatNXBR(d.netCents||d.paidCents||0)}</b></div><small>Comprovante: ${escapeHtml(d.transactionId||"NXBR")}</small></div><button class="cta-btn" type="button" data-act="visual-home">Concluir</button>`;
+      el.innerHTML=`<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Carteira</button><span class="screen-title">Comprovante</span></div><div class="visual-receipt-card"><div class="visual-receipt-status">✓ LIQUIDADO</div><h2>Pagamento recebido</h2><strong class="visual-receipt-main">${formatNXBR(d.netCents||d.paidCents||0)}</strong><div class="visual-settlement-lines"><span>Valor da compra</span><b>${formatNXBR(d.grossCents||d.paidCents||0)}</b><span>Taxa</span><b>0 NXBR</b><span>Crédito ao vendedor</span><b>${formatNXBR(d.netCents||d.paidCents||0)}</b></div><small>Comprovante: ${escapeHtml(d.transactionId||"NXBR")}</small></div><button class="cta-btn" type="button" data-act="visual-home">Concluir</button>`;
       (el.querySelector('[data-act="back"]')||{}).onclick=()=>setScreen(slot,"home");
       (el.querySelector('[data-act="visual-home"]')||{}).onclick=()=>setScreen(slot,"home");
       return;
@@ -1297,20 +1297,6 @@
               amount: formatBRL(res.reconciled_balance_cents),
               subtitle: `${res.confirmed_tx_ids.length} transação(ões) conciliada(s) no servidor.`
             });
-          } else if (slot.data.action === "visual-pay") {
-            const timestamp = Math.floor(Date.now() / 1000);
-            const nonce = Ed.bytesToHex(Ed.randomBytes(16));
-            const imageB64 = slot.data.imageB64;
-            const amountCents = Number(slot.data.amountCents);
-            if (!imageB64 || !Number.isSafeInteger(amountCents) || amountCents <= 0) {
-              throw new Error("Cobrança inválida. Fotografe o objeto e informe novamente o valor.");
-            }
-            const payload = { action: "VISUAL_PAY", wallet_id: wallet.walletId, amount_cents: amountCents, image_hash: visualImageHash(imageB64), nonce, timestamp };
-            const signature_hex = await wallet.signApiRequestUnlocked(payload);
-            const result = await apiFetch("/api/v1/visual/pay", { method: "POST", body: JSON.stringify({ wallet_id: wallet.walletId, customer_pin: next, amount_cents: amountCents, image_b64: imageB64, nonce, timestamp, signature_hex }) });
-            wallet.applyVisualReceipt(result.receipt);
-            await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
-            setScreen(slot, "visual-paid", { paidCents: result.paid_cents, grossCents: result.paid_cents, feeCents: result.fee_cents, netCents: result.seller_credit_cents, transactionId: result.transaction_id });
           } else if (slot.data.action === "visual-refund") {
             const timestamp=Math.floor(Date.now()/1000),nonce=Ed.bytesToHex(Ed.randomBytes(16));
             const payload={action:"VISUAL_REFUND",wallet_id:wallet.walletId,transaction_id:slot.data.transactionId,amount_cents:slot.data.amountCents,nonce,timestamp};
