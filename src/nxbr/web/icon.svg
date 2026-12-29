@@ -4,11 +4,10 @@
   <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#aeb5ba"/></linearGradient>
   <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#00e676"/><stop offset="1" stop-color="#009447"/></linearGradient>
   <linearGradient id="yellow" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff27a"/><stop offset="1" stop-color="#f4b900"/></linearGradient>
-  <mask id="brLetters"><rect width="128" height="128" fill="black"/><text x="64" y="79" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="39" font-weight="900" letter-spacing="-2.7" fill="white">NXBR</text><rect x="69" y="30" width="59" height="65" fill="black"/></mask>
+  <mask id="brLetters"><rect width="128" height="128" fill="black"/><text x="64" y="79" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="39" font-weight="900" letter-spacing="-2.7" fill="white">NXBR</text><rect x="0" y="0" width="70" height="128" fill="black"/></mask>
  </defs>
  <rect x="3" y="3" width="122" height="122" rx="25" fill="url(#bg)" stroke="#596166" stroke-width="1.5"/>
- <text x="64" y="79" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="39" font-weight="900" letter-spacing="-2.7" fill="url(#silver)">NX</text>
- <text x="64" y="79" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="39" font-weight="900" letter-spacing="-2.7" fill="url(#silver)" opacity="0">NXBR</text>
+ <text x="64" y="79" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="39" font-weight="900" letter-spacing="-2.7" fill="url(#silver)">NXBR</text>
  <g mask="url(#brLetters)">
   <path d="M62 85L124 45" stroke="url(#green)" stroke-width="13"/>
   <path d="M62 94L124 54" stroke="url(#yellow)" stroke-width="8"/>
