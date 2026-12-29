@@ -424,6 +424,23 @@ class NxBrServerService:
                    ORDER BY r.created_at DESC LIMIT 20""",(buyer_wallet_id,ts)).fetchall()
             return {"requests":[dict(row) for row in rows]}
 
+    def get_visual_payment_request_status(self, *, request_id: str, wallet_id: str) -> dict[str, Any]:
+        with self.db._lock:
+            row=self.db.conn.execute(
+                """SELECT request_id,buyer_wallet_id,seller_wallet_id,amount_cents,status,
+                          created_at,expires_at,transaction_id,buyer_receipt_json,seller_receipt_json
+                   FROM visual_payment_requests WHERE request_id=?""",(request_id,)).fetchone()
+            if row is None or wallet_id not in (row["buyer_wallet_id"],row["seller_wallet_id"]):
+                raise AuthenticationError("Pedido inexistente ou não pertence à carteira autenticada.")
+            result={"request_id":request_id,"status":row["status"],
+                    "amount_cents":int(row["amount_cents"]),"expires_at":int(row["expires_at"]),
+                    "transaction_id":row["transaction_id"]}
+            if row["status"]=="APPROVED":
+                receipt_json=row["seller_receipt_json"] if wallet_id==row["seller_wallet_id"] else row["buyer_receipt_json"]
+                if receipt_json:
+                    result["receipt"]=json.loads(receipt_json)
+            return result
+
     def approve_visual_payment(
         self, *, buyer_wallet_id: str, request_id: str, pin: str, nonce: str,
         timestamp: int, signature_hex: str, now: int | None = None,
@@ -516,14 +533,27 @@ class NxBrServerService:
                     wallet_id=buyer_wallet_id,ref_id=txid,amount_cents=amount,
                     details={"object_id":request["object_id"],"seller_wallet_id":request["seller_wallet_id"],
                              "request_id":request_id},now=ts)
-                receipt_payload={"kind":"VISUAL_PAYMENT","receipt_id":"vpr_"+secrets.token_hex(12),
-                    "transaction_id":txid,"request_id":request_id,"object_id":request["object_id"],
-                    "buyer_wallet_id":buyer_wallet_id,"seller_wallet_id":request["seller_wallet_id"],
-                    "amount_cents":amount,"remaining_cents":remaining,"issued_at":ts}
-                receipt=self._visual_receipt(receipt_payload)
+                buyer_receipt=self._visual_receipt({
+                    "kind":"VISUAL_PAYMENT","receipt_id":"vpr_"+secrets.token_hex(12),
+                    "wallet_id":buyer_wallet_id,"transaction_id":txid,"request_id":request_id,
+                    "object_id":request["object_id"],"buyer_wallet_id":buyer_wallet_id,
+                    "seller_wallet_id":request["seller_wallet_id"],"amount_cents":amount,
+                    "remaining_cents":remaining,"issued_at":ts})
+                seller_receipt=self._visual_receipt({
+                    "kind":"VISUAL_CREDIT","receipt_id":"vpc_"+secrets.token_hex(12),
+                    "wallet_id":request["seller_wallet_id"],"transaction_id":txid,
+                    "request_id":request_id,"object_id":request["object_id"],
+                    "customer_wallet_id":buyer_wallet_id,"gross_purchase_cents":amount,
+                    "total_debit_cents":amount,"fee_cents":0,"amount_cents":amount,
+                    "remaining_cents":remaining,"issued_at":ts})
+                self.db.conn.execute(
+                    """UPDATE visual_payment_requests SET buyer_receipt_json=?,seller_receipt_json=?
+                       WHERE request_id=? AND status='APPROVED'""",
+                    (json.dumps(buyer_receipt,separators=(",",":")),
+                     json.dumps(seller_receipt,separators=(",",":")),request_id))
                 self.db.conn.commit()
                 return {"status":"APPROVED","transaction_id":txid,"amount_cents":amount,
-                        "remaining_cents":remaining,"receipt":receipt}
+                        "remaining_cents":remaining,"receipt":buyer_receipt}
             except Exception:
                 if self.db.conn.in_transaction:
                     self.db.conn.rollback()
