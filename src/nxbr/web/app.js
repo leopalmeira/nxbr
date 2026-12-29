@@ -524,7 +524,7 @@
           <button class="cta-btn" type="button" data-act="receive-qr">Gerar QR Code de cobrança</button>
           <button class="secondary-btn" type="button" data-act="receive-object">Fotografar objeto com moeda vinculada</button>
         </div>
-        <div class="visual-security-note"><strong>Cobrança por objeto</strong><span>Depois da foto, o sistema identifica o titular e mostra o nome e o valor da cobrança. O vendedor confirma em SIM antes de digitar a senha e concluir o recebimento. Nenhum saldo é descontado antes dessa confirmação.</span></div>
+        <div class="visual-security-note"><strong>Cobrança por objeto</strong><span>Depois da foto, o sistema identifica o titular e mostra o nome e o valor da cobrança. O vendedor confirma em SIM antes de concluir o recebimento. O sistema desconta o valor da compra mais 0,01 NXBR do saldo reservado, em uma única operação protegida contra cobranças simultâneas.</span></div>
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
       (el.querySelector('[data-act="receive-qr"]') || {}).onclick = () => setScreen(slot, "charge-amount", { amount: "" });
@@ -539,7 +539,7 @@
         <div class="visual-intro-head">
           <div class="visual-mark">NX</div>
           <h2>Uma imagem. Um saldo disponível.</h2>
-          <p>Reserve parte do saldo confirmado da sua carteira em um papel ou objeto. A reserva e os pagamentos com moeda visual não têm taxa. Quem receber o objeto poderá apresentá-lo para pagar; o saldo restante continua nele.</p>
+          <p>Reserve parte do saldo confirmado da sua carteira em um papel ou objeto. A reserva não tem taxa. Cada pagamento visual desconta 0,01 NXBR do saldo reservado, além do valor da compra. Quem receber o objeto poderá apresentá-lo para pagar; o saldo restante continua nele.</p>
         </div>
         <div class="visual-actions">
           <button class="cta-btn" type="button" data-act="visual-create">Criar moeda com saldo</button>
@@ -547,7 +547,7 @@
         </div>
         <div class="visual-security-note">
           <strong>Como funciona</strong>
-          <span>Na criação, você habilita a câmera, fotografa o papel ou objeto e informa o valor. A imagem fica salva e vinculada ao saldo reservado. No pagamento, o vendedor fotografa o mesmo objeto e o servidor procura sua identidade visual. O servidor debita somente o valor informado do saldo reservado e credita o mesmo valor na carteira do vendedor, na mesma transação.</span>
+          <span>Na criação, você habilita a câmera, fotografa o papel ou objeto e informa o valor. A imagem fica salva e vinculada ao saldo reservado. No pagamento, o vendedor fotografa o mesmo objeto e o servidor procura sua identidade visual. O servidor debita o valor informado mais 0,01 NXBR do saldo reservado, credita o valor da compra na carteira do vendedor e registra a taxa, na mesma transação.</span>
           <span>O reconhecimento visual não é inviolável: uma fotografia ou impressão copiada pode ser apresentada. Por isso, mantenha valores limitados e trate o recurso como piloto experimental, não como dinheiro físico seguro.</span>
         </div>
       `;
