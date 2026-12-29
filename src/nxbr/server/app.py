@@ -135,6 +135,11 @@ class VisualRefundRequest(VisualHistoryRequest):
     amount_cents: int = Field(gt=0,le=10_000_000)
 
 class WalletTransferRequest(VisualHistoryRequest):
+    # O cliente assina a operação incluindo "action" no payload. Este campo
+    # precisa fazer parte do schema (extra="forbid" é herdado de VisualHistoryRequest),
+    # caso contrário FastAPI rejeita toda transferência com HTTP 422 antes da
+    # verificação criptográfica.
+    action: Literal["WALLET_TRANSFER"]
     receiver_wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
     amount_cents: int = Field(gt=0,le=10_000_000)
 
