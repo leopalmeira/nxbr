@@ -63,12 +63,12 @@ def test_api_strict_validation_rejects_extra_fields_and_invalid_amounts(tmp_path
     )
     assert r.status_code == 422
 
-    # Valor negativo ou float rejeitado
+    # A carga Pix exige autenticação antes de processar o corpo.
     r2 = client.post(
         "/api/v1/pix/load/create",
         json={"wallet_id": "NXBR-USER-000001", "amount_cents": -500},
     )
-    assert r2.status_code == 422
+    assert r2.status_code == 401
 
 
 def test_wallet_transfer_request_accepts_signed_action_field(tmp_path: Path) -> None:
