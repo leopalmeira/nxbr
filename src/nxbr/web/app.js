@@ -1185,7 +1185,7 @@
         withdraw: `Sacar ${formatNXBR(slot.data.amountCents || 0)} via Pix`,
         "visual-refund": `Devolver ${formatNXBR(slot.data.amountCents || 0)} ao comprador`,
         "wallet-transfer": `Transferir ${formatNXBR(slot.data.amountCents || 0)} para ${slot.data.receiverName || "destinatário"}`,
-        "visual-pay": `Receber ${formatNXBR(slot.data.amountCents || 0)} · confirmar cobrança`
+        "visual-pay": `Autorizar pagamento de ${formatNXBR(slot.data.amountCents || 0)} · senha do cliente`
       };
       const dots = Array.from({ length: 6 }, (_, i) => `<span class="pin-dot ${i < pinVal.length ? "filled" : ""}"></span>`).join("");
 
@@ -1199,7 +1199,7 @@
           ${escapeHtml(titleMap[slot.data.action] || "Autorizar operação")}
         </div>
         <div class="pin-dots">${dots}</div>
-        <div class="pin-hint">PIN protegido · Digite seu PIN para autorizar a operação</div>
+        <div class="pin-hint">${slot.data.action === "visual-pay" ? "Digite a senha de transação do CLIENTE identificado na fotografia." : "PIN protegido · Digite seu PIN para autorizar a operação"}</div>
         <div class="keypad">
           ${["1","2","3","4","5","6","7","8","9","","0","⌫"]
             .map((k) =>
@@ -1257,8 +1257,8 @@
               throw new Error("Cobrança inválida. Fotografe o objeto e informe novamente o valor.");
             }
             const payload = { action: "VISUAL_PAY", wallet_id: wallet.walletId, amount_cents: amountCents, image_hash: visualImageHash(imageB64), nonce, timestamp };
-            const signature_hex = await wallet.signApiRequest(next, payload);
-            const result = await apiFetch("/api/v1/visual/pay", { method: "POST", body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: amountCents, image_b64: imageB64, nonce, timestamp, signature_hex }) });
+            const signature_hex = await wallet.signApiRequestUnlocked(payload);
+            const result = await apiFetch("/api/v1/visual/pay", { method: "POST", body: JSON.stringify({ wallet_id: wallet.walletId, customer_pin: next, amount_cents: amountCents, image_b64: imageB64, nonce, timestamp, signature_hex }) });
             wallet.applyVisualReceipt(result.receipt);
             await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
             setScreen(slot, "visual-paid", { paidCents: result.paid_cents, grossCents: result.paid_cents, feeCents: result.fee_cents, netCents: result.seller_credit_cents, transactionId: result.transaction_id });
