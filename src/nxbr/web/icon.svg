@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
  <defs>
-  <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#9ba2a8"/></linearGradient>
-  <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#00e676"/><stop offset="1" stop-color="#008d48"/></linearGradient>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#202426"/><stop offset="1" stop-color="#050606"/></linearGradient>
+  <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#aeb5ba"/></linearGradient>
+  <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#00e676"/><stop offset="1" stop-color="#009447"/></linearGradient>
   <linearGradient id="yellow" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff27a"/><stop offset="1" stop-color="#f4b900"/></linearGradient>
-  <linearGradient id="gold"><stop stop-color="#ffe8a3"/><stop offset="1" stop-color="#986018"/></linearGradient>
-  <radialGradient id="bg" cx="25%" cy="15%" r="100%"><stop stop-color="#252a2b"/><stop offset="1" stop-color="#050606"/></radialGradient>
+  <clipPath id="br"><rect x="73" y="35" width="48" height="57"/></clipPath>
  </defs>
- <rect x="2" y="2" width="124" height="124" rx="27" fill="url(#bg)" stroke="url(#gold)" stroke-width="1.8"/>
- <circle cx="64" cy="64" r="48" fill="none" stroke="#d5aa55" stroke-opacity=".34" stroke-width="1"/>
- <text x="64" y="77" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="35" font-weight="900" letter-spacing="-2.5" fill="url(#silver)">NX<tspan fill="url(#green)">B</tspan><tspan fill="url(#yellow)">R</tspan></text>
- <path d="M12 91C39 94 76 55 116 35" fill="none" stroke="#00d66b" stroke-width="6" stroke-linecap="round"/>
- <path d="M12 98C42 101 79 62 116 42" fill="none" stroke="#ffd329" stroke-width="3.5" stroke-linecap="round"/>
- <path d="M20 108h88" stroke="#d5aa55" stroke-opacity=".55" stroke-width=".8"/>
+ <rect x="3" y="3" width="122" height="122" rx="25" fill="url(#bg)" stroke="#596166" stroke-width="1.5"/>
+ <text x="64" y="79" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="39" font-weight="900" letter-spacing="-2.7" fill="url(#silver)">NXBR</text>
+ <g clip-path="url(#br)" fill="none" stroke-linecap="round">
+  <path d="M70 78L121 46" stroke="url(#green)" stroke-width="7"/>
+  <path d="M70 85L121 53" stroke="url(#yellow)" stroke-width="4"/>
+ </g>
 </svg>
