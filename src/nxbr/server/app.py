@@ -645,7 +645,7 @@ def create_app(
         return service.transfer_wallet_balance(wallet_id=req.wallet_id,receiver_wallet_id=req.receiver_wallet_id,amount_cents=req.amount_cents,nonce=req.nonce,timestamp=req.timestamp,signature_hex=req.signature_hex)
 
     @app.get("/api/v1/visual/fees")
-    def get_visual_fee_pool() -> dict[str, Any]:
+    def get_visual_fee_pool(_authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
         return service.get_visual_fee_pool()
 
     @app.get("/api/v1/visual/objects/{object_id}")
