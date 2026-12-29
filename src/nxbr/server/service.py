@@ -529,8 +529,10 @@ class NxBrServerService:
                 for obj in objects:
                     txs=self.db.conn.execute("""SELECT vt.tx_id,vt.amount_cents,vt.remaining_cents,vt.created_at,vt.seller_wallet_id,vt.buyer_wallet_id,vt.refunded_cents,w.holder_name AS seller_name FROM visual_transactions vt JOIN wallets w ON w.wallet_id=vt.seller_wallet_id WHERE vt.object_id=? ORDER BY vt.created_at DESC""",(obj["object_id"],)).fetchall()
                     result.append({"object_id":obj["object_id"],"balance_cents":obj["balance_cents"],"status":obj["status"],"created_at":obj["created_at"],"updated_at":obj["updated_at"],"transactions":[{"transaction_id":t["tx_id"],"amount_cents":t["amount_cents"],"fee_cents":1,"seller_credit_cents":max(0,t["amount_cents"]-1),"remaining_cents":t["remaining_cents"],"seller_wallet_id":t["seller_wallet_id"],"seller_name":t["seller_name"],"buyer_wallet_id":t["buyer_wallet_id"],"refunded_cents":t["refunded_cents"],"refundable_cents":max(0,int(t["amount_cents"])-int(t["refunded_cents"] or 0)),"created_at":t["created_at"]} for t in txs]})
+                sales_rows=self.db.conn.execute("""SELECT vt.tx_id,vt.object_id,vt.amount_cents,vt.remaining_cents,vt.created_at,vt.buyer_wallet_id,vt.refunded_cents,vo.creator_wallet_id,b.holder_name AS buyer_name FROM visual_transactions vt JOIN visual_objects vo ON vo.object_id=vt.object_id LEFT JOIN wallets b ON b.wallet_id=vt.buyer_wallet_id WHERE vt.seller_wallet_id=? ORDER BY vt.created_at DESC""",(wallet_id,)).fetchall()
+                sales=[{"transaction_id":t["tx_id"],"object_id":t["object_id"],"amount_cents":t["amount_cents"],"fee_cents":1,"seller_credit_cents":max(0,int(t["amount_cents"])-1),"remaining_cents":t["remaining_cents"],"buyer_wallet_id":t["buyer_wallet_id"],"buyer_name":t["buyer_name"] or "Comprador","refunded_cents":t["refunded_cents"] or 0,"refundable_cents":max(0,int(t["amount_cents"])-int(t["refunded_cents"] or 0)),"created_at":t["created_at"]} for t in sales_rows]
                 self.db.conn.commit()
-                return {"wallet_id":wallet_id,"objects":result,"queried_at":ts}
+                return {"wallet_id":wallet_id,"objects":result,"sales":sales,"queried_at":ts}
             except Exception:
                 self.db.conn.rollback()
                 raise
