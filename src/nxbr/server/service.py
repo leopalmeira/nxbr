@@ -386,19 +386,22 @@ class NxBrServerService:
                 raise
 
     def inspect_visual_object(
-        self, *, wallet_id: str, image_b64: str, nonce: str,
+        self, *, wallet_id: str, amount_cents: int, image_b64: str, nonce: str,
         timestamp: int, signature_hex: str, now: int | None = None,
     ) -> dict[str, Any]:
         """Reconhece a moeda e informa o saldo disponível sem realizar cobrança."""
         from .visual import decode_image, match_fingerprint
 
         ts = int(time.time()) if now is None else int(now)
+        if isinstance(amount_cents, bool) or not isinstance(amount_cents, int) or not 0 < amount_cents <= 10_000_000:
+            raise ProtocolError("Informe um valor de compra válido.")
         if not re.fullmatch(r"[0-9a-f]{32,64}", nonce) or not re.fullmatch(r"[0-9a-f]{128}", signature_hex):
             raise ProtocolError("Nonce ou assinatura visual inválidos.")
         image_hash = self._visual_payload_hash(image_b64)
         payload = {
             "action": "VISUAL_INSPECT", "wallet_id": wallet_id,
-            "image_hash": image_hash, "nonce": nonce, "timestamp": timestamp,
+            "amount_cents": amount_cents, "image_hash": image_hash,
+            "nonce": nonce, "timestamp": timestamp,
         }
         try:
             image = decode_image(image_b64)
@@ -417,9 +420,12 @@ class NxBrServerService:
                     (nonce, wallet_id, ts),
                 )
                 rows = self.db.conn.execute(
-                    """SELECT object_id, creator_wallet_id, balance_cents, status, fingerprint_json
-                       FROM visual_objects WHERE status = 'ACTIVE' AND balance_cents > 0
-                       ORDER BY created_at DESC LIMIT 1000"""
+                    """SELECT vo.object_id, vo.creator_wallet_id, vo.balance_cents,
+                              vo.status, vo.fingerprint_json, w.holder_name AS creator_name
+                       FROM visual_objects vo
+                       JOIN wallets w ON w.wallet_id = vo.creator_wallet_id
+                       WHERE vo.status = 'ACTIVE' AND vo.balance_cents > 0
+                       ORDER BY vo.created_at DESC LIMIT 1000"""
                 ).fetchall()
                 matches = []
                 for row in rows:
@@ -435,11 +441,15 @@ class NxBrServerService:
                     raise ProtocolError("Imagem ambígua: mais de uma moeda foi reconhecida. Isole a imagem e tente novamente.")
                 row, anchors, features = matches[0]
                 if row["creator_wallet_id"] == wallet_id:
-                    raise ProtocolError("A carteira que criou a moeda não pode consultar a própria moeda como vendedor.")
+                    raise ProtocolError("A carteira que criou a moeda não pode cobrar a própria moeda.")
+                sufficient = int(row["balance_cents"]) >= amount_cents
                 self.db.conn.commit()
                 return {
-                    "status": "RECOGNIZED",
+                    "status": "RECOGNIZED" if sufficient else "INSUFFICIENT_FUNDS",
                     "recognized": True,
+                    "creator_name": row["creator_name"],
+                    "amount_cents": amount_cents,
+                    "sufficient_funds": sufficient,
                 }
             except Exception:
                 self.db.conn.rollback()
