@@ -141,6 +141,7 @@
     stopCamera(slotId);
     const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" } } });
     state.activeCameras[slotId] = stream;
+    const previewNode = stage.querySelector("img");
     stage.classList.add("camera-active");
     stage.innerHTML = '<video class="visual-live-video" autoplay muted playsinline></video><div class="visual-crop-guide" aria-hidden="true"><span>ENQUADRE O OBJETO NESTA ÁREA</span></div><button class="visual-shutter" type="button" aria-label="Fotografar objeto">◎</button>';
     const video = stage.querySelector("video");
@@ -161,7 +162,9 @@
           ctx.drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
           const blob = await new Promise((ok, no) => canvas.toBlob(v => v ? ok(v) : no(new Error("Não foi possível capturar a fotografia.")), "image/jpeg", 0.92));
           const photo = new File([blob], "nxbr-objeto-" + Date.now() + ".jpg", { type: "image/jpeg" });
-          stopCamera(slotId); stage.classList.remove("camera-active"); resolve(photo);
+          stopCamera(slotId); stage.classList.remove("camera-active");
+          if (previewNode) stage.replaceChildren(previewNode);
+          resolve(photo);
         } catch (e) { stopCamera(slotId); stage.classList.remove("camera-active"); reject(e); }
       }, { once: true });
     });
