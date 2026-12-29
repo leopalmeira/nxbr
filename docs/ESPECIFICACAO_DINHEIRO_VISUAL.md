@@ -74,3 +74,22 @@ Antes de habilitar em produção, implementar e testar:
 - política de privacidade, retenção de imagens, consentimento e controles antifraude.
 
 **Não ativar com saldo real antes de revisão de segurança, testes de concorrência e definição da infraestrutura persistente.** A infraestrutura experimental atual e o reconhecimento visual ainda não comprovam prontidão para uso financeiro real.
+
+## Estado de implementação e limitações de segurança
+
+No ramo de endurecimento, o endpoint antigo de liquidação direta foi bloqueado porque recebia a senha do titular no aparelho do vendedor. A prévia pública também foi bloqueada para evitar revelar o titular por consulta anônima. Essas medidas são contenção de risco; **não significam que o novo fluxo de aprovação no aparelho do titular esteja pronto**.
+
+O fluxo pretendido é: vendedor informa o valor e fotografa o objeto; o servidor cria um pedido pendente e de curta duração sem alterar saldos; o titular recebe o pedido no próprio aparelho, confere objeto, valor e vendedor, desbloqueia sua carteira com credencial transacional independente e assina a aprovação; o servidor verifica assinatura, titularidade, validade, uso único e saldo e só então liquida atomicamente. O pedido deve ser invalidado após aprovação, expiração ou limite de tentativas.
+
+Até que essa sequência esteja implementada e testada, pagamentos visuais devem permanecer indisponíveis. O reconhecimento atual baseado em amostras de cor, grade e histogramas não autentica o suporte físico. Não há detecção confiável de fotografia de tela ou de impressão; esses ataques devem ser tratados como risco aberto, e casos ambíguos devem ser recusados.
+
+
+## Atualização do fluxo de pagamento visual (ramo de segurança)
+
+O fluxo novo usa pedido pendente e aprovação no aparelho do titular. O vendedor autentica sua carteira, informa o valor e fotografa o objeto. O servidor cria um pedido vinculado ao objeto, valor, vendedor e carteira titular, com validade de 120 segundos e sem debitar saldo. O titular consulta os pedidos em seu próprio PWA, confere vendedor, valor e objeto, informa uma senha de pagamento independente e assina a aprovação com a chave Ed25519 da carteira. O servidor verifica a titularidade, assinatura, PIN, expiração, estado de uso e saldo, e liquida objeto e crédito do vendedor dentro de uma transação SQLite `BEGIN IMMEDIATE`. Pedidos aprovados, expirados ou repetidos não podem ser aprovados novamente.
+
+A senha de pagamento é armazenada separadamente da senha de login, como Argon2id com salt aleatório (time_cost 3, memória de 64 MiB e paralelismo 1). Cinco erros consecutivos provocam bloqueio temporário de 15 minutos. O PIN não é gravado em texto claro.
+
+O reconhecimento foi atualizado para versão 2: descritores locais de pontos de interesse, teste de razão entre correspondências, verificação geométrica por transformação de similaridade e validação complementar de âncoras, luminância e histogramas. Os cinco pontos enviados no cadastro são persistidos e reutilizados na verificação. Imagens com poucos detalhes ou correspondências ambíguas são recusadas.
+
+**Limitação essencial:** o reconhecimento de imagem não prova que o suporte físico está presente. O sistema não detecta de forma confiável fotos de tela, impressões ou cópias. Uma reprodução visual ainda pode ser aceita. Não usar esse recurso como autenticação antifalsificação nem como garantia de segurança de dinheiro físico. A funcionalidade permanece experimental e deve ser validada com testes reais, revisão independente e limites baixos antes de qualquer uso financeiro.

@@ -577,6 +577,10 @@
       } else if (body.kind === "VISUAL_CREDIT") {
         this.balanceCents += amount;
         this.ledger.unshift({ id: receiptId, type: "VISUAL_CREDIT", amountCents: amount, counterparty: "Recebimento por moeda visual", shortCode: null, seq: this.seqCounter, ts: now, status: "SYNCED", objectId: body.object_id, feeCents: body.fee_cents || 0, grossCents: body.gross_purchase_cents || body.total_debit_cents || amount, customerWalletId: body.customer_wallet_id || null, transactionId: body.receipt_id || null });
+      } else if (body.kind === "VISUAL_PAYMENT") {
+        // O saldo já foi reservado quando a moeda visual foi criada. Aprovar
+        // a compra reduz somente o saldo do objeto, não debita a carteira outra vez.
+        this.ledger.unshift({ id: receiptId, type: "VISUAL_PAYMENT", amountCents: 0, counterparty: "Pagamento autorizado em moeda visual", shortCode: null, seq: this.seqCounter, ts: now, status: "SYNCED", objectId: body.object_id, objectBalanceChangeCents: -amount, transactionId: body.transaction_id || null, sellerWalletId: body.seller_wallet_id || null });
       } else if (body.kind === "VISUAL_REDEEM") {
         this.balanceCents += amount;
         this.ledger.unshift({ id: receiptId, type: "VISUAL_REDEEM", amountCents: amount, counterparty: "Resgate de saldo da imagem", shortCode: null, seq: this.seqCounter, ts: now, status: "SYNCED", objectId: body.object_id });

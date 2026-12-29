@@ -23,6 +23,8 @@ def configure_test_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
     # Explicit test-only keys and sandbox mode; production defaults remain fail-closed.
     monkeypatch.setenv("NXBR_CA_ENCRYPTION_KEY", "11" * 32)
     monkeypatch.setenv("NXBR_ENABLE_SANDBOX_PIX", "true")
+    monkeypatch.setenv("NXBR_ADMIN_API_TOKEN", "test-admin-token")
+    monkeypatch.setenv("NXBR_ENABLE_TEST_CREDIT", "false")
 
 
 def test_api_security_headers_and_pwa_assets(tmp_path: Path) -> None:
@@ -61,12 +63,12 @@ def test_api_strict_validation_rejects_extra_fields_and_invalid_amounts(tmp_path
     )
     assert r.status_code == 422
 
-    # Valor negativo ou float rejeitado
+    # A carga Pix exige autenticação antes de processar o corpo.
     r2 = client.post(
         "/api/v1/pix/load/create",
         json={"wallet_id": "NXBR-USER-000001", "amount_cents": -500},
     )
-    assert r2.status_code == 422
+    assert r2.status_code == 401
 
 
 def test_wallet_transfer_request_accepts_signed_action_field(tmp_path: Path) -> None:
@@ -117,6 +119,8 @@ def test_api_full_e2e_register_pix_offline_sync_and_signed_withdraw(tmp_path: Pa
             json={
                 "holder_name": name,
                 "document": doc,
+                "email": f"{wid.lower()}@test.invalid",
+                "password": pin,
                 "role": role,
                 "device_id": dev,
                 "public_key_hex": vault.public_key_hex,
@@ -139,14 +143,15 @@ def test_api_full_e2e_register_pix_offline_sync_and_signed_withdraw(tmp_path: Pa
     pix = client.post(
         "/api/v1/pix/load/create",
         json={"wallet_id": joao.wallet_id, "amount_cents": 10_000},
+        auth=(f"{joao.wallet_id.lower()}@test.invalid", "482917"),
     )
     assert pix.status_code == 201
     assert "<svg" in pix.json()["qr_svg"]
-    status = client.get(f"/api/v1/pix/load/{pix.json()['load_id']}")
+    status = client.get(f"/api/v1/pix/load/{pix.json()['load_id']}", auth=(f"{joao.wallet_id.lower()}@test.invalid", "482917"))
     assert status.status_code == 200
     assert status.json()["status"] == "PENDING_PIX"
 
-    conf = client.post(f"/api/v1/pix/load/{pix.json()['load_id']}/confirm")
+    conf = client.post(f"/api/v1/pix/load/{pix.json()['load_id']}/confirm", headers={"X-NXBR-Admin-Token": "test-admin-token"})
     assert conf.status_code == 200
     joao.apply_load_voucher(LoadVoucher.model_validate(conf.json()["load_voucher"]))
 
@@ -193,7 +198,7 @@ def test_api_full_e2e_register_pix_offline_sync_and_signed_withdraw(tmp_path: Pa
     assert "provedor de pagamentos ainda não foi integrado" in ok_wdw.json()["detail"]
 
     # Auditoria final íntegra e balanceada
-    audit = client.get("/api/v1/audit")
+    audit = client.get("/api/v1/audit", headers={"X-NXBR-Admin-Token": "test-admin-token"})
     assert audit.status_code == 200
     assert audit.json()["audit_chain_valid"] is True
     assert audit.json()["custody_invariant_valid"] is True
@@ -213,8 +218,7 @@ def test_persistent_root_ca_is_encrypted_and_pix_sandbox_is_opt_in(tmp_path: Pat
         "/api/v1/pix/load/create",
         json={"wallet_id": "NXBR-USER-000001", "amount_cents": 1000},
     )
-    assert response.status_code == 503
-    assert "provedor Pix real" in response.json()["detail"]
+    assert response.status_code == 401  # autenticação é exigida antes de qualquer tentativa de carga
 
 
 def test_credit_code_issues_compact_offline_voucher_and_retry_is_idempotent(
@@ -239,6 +243,8 @@ def test_credit_code_issues_compact_offline_voucher_and_retry_is_idempotent(
         json={
             "holder_name": "Carteira Voucher",
             "document": "voucher@example.com",
+            "email": f"{wallet_id.lower()}@test.invalid",
+            "password": "482917",
             "role": "CLIENT",
             "device_id": device_id,
             "public_key_hex": vault.public_key_hex,
@@ -248,7 +254,7 @@ def test_credit_code_issues_compact_offline_voucher_and_retry_is_idempotent(
     assert registered.status_code == 201
 
     payload = {"wallet_id": wallet_id, "code": "NXBR-OFFLINE-TEST-2026"}
-    first = client.post("/api/v1/credits/redeem", json=payload)
+    first = client.post("/api/v1/credits/redeem", json=payload, auth=(f"{wallet_id.lower()}@test.invalid", "482917"))
     assert first.status_code == 200
     body = first.json()
     assert body["status"] == "ISSUED"
@@ -261,7 +267,7 @@ def test_credit_code_issues_compact_offline_voucher_and_retry_is_idempotent(
 
     # Se a resposta HTTP se perder, repetir a solicitação na mesma carteira
     # devolve exatamente o voucher original, sem emitir novo crédito.
-    retry = client.post("/api/v1/credits/redeem", json=payload)
+    retry = client.post("/api/v1/credits/redeem", json=payload, auth=(f"{wallet_id.lower()}@test.invalid", "482917"))
     assert retry.status_code == 200
     assert retry.json()["voucher_code"] == body["voucher_code"]
 

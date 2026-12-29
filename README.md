@@ -608,3 +608,24 @@ O projeto não promete anonimato absoluto, ausência de registros legalmente exi
 A regra funcional aprovada para o pagamento por fotografia está documentada em [docs/ESPECIFICACAO_DINHEIRO_VISUAL.md](docs/ESPECIFICACAO_DINHEIRO_VISUAL.md). O vendedor informa o valor, escolhe Dinheiro Visual e fotografa o objeto apresentado pelo cliente. Após reconhecimento e validação online, o servidor debita o saldo vinculado ao objeto, credita imediatamente a carteira do vendedor e confirma **PAGAMENTO ACEITO**. O saldo residual permanece vinculado ao mesmo objeto (ex.: 100 NXBR − 85 NXBR = 15 NXBR).
 
 **Atenção:** esta é a especificação aprovada, não uma declaração de que o fluxo já esteja implementado. Reconhecimento visual, antifalsificação, liquidação atômica, comprovantes e testes de concorrência ainda precisam ser desenvolvidos e validados. O fluxo exige conexão no momento da compra para impedir gasto duplo entre vendedores.
+
+## Estado de segurança do Dinheiro Visual (ramo de endurecimento)
+
+**O pagamento visual está temporariamente bloqueado no servidor.** A rota legada aceitava o PIN no aparelho do vendedor e liquidava diretamente; esse comportamento foi desativado para impedir débito sem autorização do titular. A prévia pública que podia revelar o nome do titular também foi desativada. As rotas de consulta de carteira e auditoria passaram a exigir autenticação/autorização administrativa.
+
+Isso é uma contenção de risco, não a entrega do novo fluxo de pagamento. Ainda não estão implementados neste ramo: pedido pendente de uso único vinculado a objeto/valor/vendedor, aprovação assinada no aparelho do titular, PIN transacional independente com hash e salt, bloqueio de tentativas desse PIN, liquidação atômica após aprovação, e interface PWA de aprovação no segundo aparelho. Portanto, **não realize pagamentos visuais** até que esses itens sejam concluídos e os testes de concorrência/replay sejam aprovados.
+
+O reconhecimento atual ainda usa âncoras de cor, grade de luminância e histogramas. Não há detecção confiável de foto de tela ou impressão; uma fotografia isolada não prova autenticidade física. O sistema não deve prometer proteção contra cópias, telas ou impressões.
+
+Crédito de teste: a identidade de e-mail pessoal padrão foi removida. O crédito automático fica desativado sem configuração explícita de NXBR_TEST_ACCOUNT_EMAIL e NXBR_ENABLE_TEST_CREDIT=true; use somente contas e saldos descartáveis em testes.
+
+
+## Atualização do fluxo de pagamento visual (ramo de segurança)
+
+O fluxo novo usa pedido pendente e aprovação no aparelho do titular. O vendedor autentica sua carteira, informa o valor e fotografa o objeto. O servidor cria um pedido vinculado ao objeto, valor, vendedor e carteira titular, com validade de 120 segundos e sem debitar saldo. O titular consulta os pedidos em seu próprio PWA, confere vendedor, valor e objeto, informa uma senha de pagamento independente e assina a aprovação com a chave Ed25519 da carteira. O servidor verifica a titularidade, assinatura, PIN, expiração, estado de uso e saldo, e liquida objeto e crédito do vendedor dentro de uma transação SQLite `BEGIN IMMEDIATE`. Pedidos aprovados, expirados ou repetidos não podem ser aprovados novamente.
+
+A senha de pagamento é armazenada separadamente da senha de login, como Argon2id com salt aleatório (time_cost 3, memória de 64 MiB e paralelismo 1). Cinco erros consecutivos provocam bloqueio temporário de 15 minutos. O PIN não é gravado em texto claro.
+
+O reconhecimento foi atualizado para versão 2: descritores locais de pontos de interesse, teste de razão entre correspondências, verificação geométrica por transformação de similaridade e validação complementar de âncoras, luminância e histogramas. Os cinco pontos enviados no cadastro são persistidos e reutilizados na verificação. Imagens com poucos detalhes ou correspondências ambíguas são recusadas.
+
+**Limitação essencial:** o reconhecimento de imagem não prova que o suporte físico está presente. O sistema não detecta de forma confiável fotos de tela, impressões ou cópias. Uma reprodução visual ainda pode ser aceita. Não usar esse recurso como autenticação antifalsificação nem como garantia de segurança de dinheiro físico. A funcionalidade permanece experimental e deve ser validada com testes reais, revisão independente e limites baixos antes de qualquer uso financeiro.

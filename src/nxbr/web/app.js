@@ -14,6 +14,7 @@
     layoutMode: "single",
     caPublicKey: null,
     latestCrl: null,
+    accountAuth: null, // credenciais apenas em memória, usadas em chamadas autenticadas da sessão
     wallets: {}, // 'loja' | 'joao' | 'fornecedor' -> { wallet, demoPin }
     slots: [
       { id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }
@@ -150,8 +151,12 @@
     if (state.airplaneMode) {
       throw new Error("Modo Avião ativo: esta ação exige conexão com a internet.");
     }
+    const authRequired = /\/api\/v1\/(wallets\/[^/]+\/numeric-code|wallets\/by-number\/[^/]+\/public|wallets\/[^/]+\/public|credits\/redeem|pix\/load|visual\/payment-requests|visual\/payment-pin)/.test(path);
+    const authHeaders = authRequired && state.accountAuth
+      ? { Authorization: "Basic " + btoa(state.accountAuth.email + ":" + state.accountAuth.password) }
+      : {};
     const resp = await fetch(path, {
-      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      headers: { "Content-Type": "application/json", ...authHeaders, ...(options.headers || {}) },
       ...options
     });
     const data = await resp.json().catch(() => ({}));
@@ -330,6 +335,7 @@
           body: JSON.stringify({ email, password: pin })
         });
         if (!auth.authenticated || !auth.wallet_id) throw new Error("Não foi possível autenticar a conta.");
+        state.accountAuth = { email, password: pin };
         await window.NxBrWalletStore.setBackupAuth(email, pin);
         await window.NxBrWalletStore.reconcileBackup(email, pin, auth.wallet_id);
         let wallet;
@@ -353,7 +359,8 @@
               await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
             }
           } catch (claimError) {
-            if (!String(claimError.message || claimError).includes("não está autorizada")) throw claimError;
+            const message = String(claimError.message || claimError);
+            if (!message.includes("não está autorizada") && !message.toLowerCase().includes("desabilitado")) throw claimError;
           }
         }
         state.caPublicKey = wallet.caPublicKey; state.latestCrl = wallet.crl;
@@ -397,6 +404,7 @@
         const kp = Ed.generateKeyPair();
         const device_id = "DEV-" + Ed.bytesToHex(Ed.randomBytes(12));
         const reg = await apiFetch("/api/v1/wallets/register", { method: "POST", body: JSON.stringify({ holder_name, whatsapp, email, password: pin, role, device_id, public_key_hex: Ed.bytesToHex(kp.publicKey) }) });
+        state.accountAuth = { email, password: pin };
         const wallet = await Crypto.BrowserOfflineWallet.create({ caPublicKey: reg.ca_public_key, certificate: reg.certificate, crl: reg.crl, privateKeyBytes: kp.privateKey, pin, recoveryCode: reg.recovery_code });
         kp.privateKey.fill(0);
         if (reg.test_credit_voucher) {
@@ -530,6 +538,7 @@
         <div class="secondary-row">
           <button class="mini-btn" type="button" data-act="go-pix-load">Adicionar saldo / Resgatar código</button>
           <button class="mini-btn" type="button" data-act="go-history">Histórico</button>
+          <button class="mini-btn" type="button" data-act="go-visual-approvals">Aprovações visuais</button>
           <button class="mini-btn" type="button" data-act="go-settings">Configurações</button>
           <button class="mini-btn" type="button" data-act="go-sync" ${state.airplaneMode ? "disabled" : ""}>Sincronizar (${pendingCount})</button>
         </div>
@@ -546,7 +555,7 @@
                   .slice(0, 6)
                   .map((item) => {
                     const isPos = item.amountCents >= 0;
-                    const labelMap = { LOAD: "Carga Pix", CREDIT: "Recebido", DEBIT: "Pago", WITHDRAW: "Saque Pix", VISUAL_RESERVE: "Saldo reservado em imagem", VISUAL_REDEEM: "Resgate de imagem", VISUAL_CREDIT: "Recebido por imagem" };
+                    const labelMap = { LOAD: "Carga Pix", CREDIT: "Recebido", DEBIT: "Pago", WITHDRAW: "Saque Pix", VISUAL_RESERVE: "Saldo reservado em imagem", VISUAL_REDEEM: "Resgate de imagem", VISUAL_CREDIT: "Recebido por imagem", VISUAL_PAYMENT: "Pagamento em moeda visual" };
                     return `
                       <div class="tx-item">
                         <div>
@@ -599,6 +608,7 @@
       };
       (el.querySelector('[data-act="go-charge"]') || {}).onclick = () => setScreen(slot, "receive-method");
       (el.querySelector('[data-act="go-visual"]') || {}).onclick = () => setScreen(slot, "visual-intro");
+      (el.querySelector('[data-act="go-visual-approvals"]') || {}).onclick = () => setScreen(slot, "visual-approvals");
       (el.querySelector('[data-act="go-transfer"]') || {}).onclick = () => setScreen(slot, "wallet-transfer", { receiverWalletId: "", amount: "", receiverName: "" });
       (el.querySelector('[data-act="copy-wallet-id"]') || {}).onclick = async () => { try { await navigator.clipboard.writeText(wallet.walletId); alert("Código da carteira copiado."); } catch (_e) { alert(wallet.walletId); } };
       (el.querySelector('[data-act="go-pay"]') || {}).onclick = () => setScreen(slot, "pay-input", { code: "" });
@@ -624,7 +634,7 @@
           <button class="cta-btn" type="button" data-act="receive-qr">Gerar QR Code de cobrança</button>
           <button class="secondary-btn" type="button" data-act="receive-object">Fotografar objeto com moeda vinculada</button>
         </div>
-        <div class="visual-security-note"><strong>Cobrança por objeto</strong><span>Depois da foto, o sistema identifica o titular e mostra o nome e o valor da cobrança. O vendedor confirma em SIM antes de concluir o recebimento. O sistema desconta o valor da compra mais 0,01 NXBR do saldo reservado, em uma única operação protegida contra cobranças simultâneas.</span></div>
+        <div class="visual-security-note"><strong>Cobrança por objeto</strong><span>Depois da foto, o servidor cria um pedido de curta duração sem debitar. O titular confere o vendedor e o valor e aprova no próprio celular com sua senha de pagamento exclusiva e assinatura da carteira. O saldo só é movimentado após a aprovação.</span></div>
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
       (el.querySelector('[data-act="receive-qr"]') || {}).onclick = () => setScreen(slot, "charge-amount", { amount: "" });
@@ -639,23 +649,27 @@
         <div class="visual-intro-head">
           <div class="visual-mark">NX</div>
           <h2>Uma imagem. Um saldo disponível.</h2>
-          <p>Reserve parte do saldo confirmado da sua carteira em um papel ou objeto. A reserva não tem taxa. Cada pagamento visual desconta 0,01 NXBR do saldo reservado, além do valor da compra. Quem receber o objeto poderá apresentá-lo para pagar; o saldo restante continua nele.</p>
+          <p>Reserve parte do saldo confirmado em um objeto. O vendedor informa o valor e fotografa o objeto; o titular recebe o pedido no próprio aparelho e aprova com senha de pagamento exclusiva e assinatura da carteira.</p>
         </div>
         <div class="visual-actions">
           <button class="cta-btn" type="button" data-act="visual-create">Vincular imagem a saldo</button>
           <button class="secondary-btn" type="button" data-act="visual-pay">Cobrar / pagar com imagem</button>
           <button class="secondary-btn" type="button" data-act="visual-history">Histórico das imagens e resgates</button>
+          <button class="secondary-btn" type="button" data-act="visual-pin-setup">Configurar senha de pagamento separada</button>
+          <button class="secondary-btn" type="button" data-act="visual-approvals">Aprovações pendentes neste aparelho</button>
         </div>
         <div class="visual-security-note">
           <strong>Como funciona</strong>
-          <span>Na criação, você habilita a câmera, fotografa o papel ou objeto e informa o valor. A imagem fica salva e vinculada ao saldo reservado. No pagamento, o vendedor fotografa o mesmo objeto e o servidor procura sua identidade visual. O servidor debita o valor informado mais 0,01 NXBR do saldo reservado, credita o valor da compra na carteira do vendedor e registra a taxa, na mesma transação.</span>
-          <span>O reconhecimento visual não é inviolável: uma fotografia ou impressão copiada pode ser apresentada. Por isso, mantenha valores limitados e trate o recurso como piloto experimental, não como dinheiro físico seguro.</span>
+          <span>O vendedor informa o valor primeiro e depois fotografa. O servidor cria um pedido pendente de até 2 minutos, sem movimentar saldo. O titular confere o vendedor e o valor no próprio celular, digita sua senha de pagamento separada e assina com a chave da carteira. Só então o servidor liquida em uma transação atômica.</span>
+          <span>O reconhecimento usa características locais e consistência geométrica, mas não prova autenticidade física. Não há detecção confiável de foto de tela ou impressão; cópias ainda podem ser aceitas. Não trate o recurso como proteção antifraude garantida.</span>
         </div>
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
       (el.querySelector('[data-act="visual-create"]') || {}).onclick = () => setScreen(slot, "visual-create");
       (el.querySelector('[data-act="visual-pay"]') || {}).onclick = () => setScreen(slot, "visual-pay");
       (el.querySelector('[data-act="visual-history"]') || {}).onclick = () => setScreen(slot, "visual-history");
+      (el.querySelector('[data-act="visual-pin-setup"]') || {}).onclick = () => setScreen(slot, "visual-pin-setup");
+      (el.querySelector('[data-act="visual-approvals"]') || {}).onclick = () => setScreen(slot, "visual-approvals");
       return;
     }
 
@@ -778,93 +792,145 @@
       el.innerHTML = `
         <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Cobrar com moeda visual</span></div>
         <section class="visual-workspace">
-          <div class="visual-step-kicker">COBRANÇA · OBJETO VINCULADO</div>
-          <h2 class="visual-work-title">Fotografe o objeto do cliente</h2>
-          <p class="visual-work-copy">Informe o valor da compra e fotografe o objeto. Antes de qualquer débito, o sistema identificará o titular e mostrará o nome e o valor para sua confirmação.</p>
+          <div class="visual-step-kicker">PEDIDO · SEM DÉBITO ANTECIPADO</div>
+          <h2 class="visual-work-title">Informe o valor primeiro</h2>
+          <p class="visual-work-copy">O vendedor informa o valor, fotografa o objeto e envia um pedido pendente. O titular confere e aprova no próprio aparelho. Nenhum saldo é debitado ao criar o pedido.</p>
           <div class="visual-field-group"><label for="visual-pay-amount-${slot.id}">Valor da compra</label><div class="visual-amount-field"><span>NXBR</span><input id="visual-pay-amount-${slot.id}" inputmode="decimal" placeholder="0,00" autocomplete="off"></div></div>
-          <button class="visual-camera-button" id="visual-pay-camera-${slot.id}" type="button"><span class="visual-camera-icon">◎</span><span><strong>Abrir câmera e fotografar objeto</strong><small>Enquadre o mesmo objeto vinculado à moeda</small></span><span class="visual-camera-arrow">›</span></button>
+          <button class="visual-camera-button" id="visual-pay-camera-${slot.id}" type="button"><span class="visual-camera-icon">◎</span><span><strong>Fotografar objeto</strong><small>Depois de informar o valor, enquadre o objeto inteiro</small></span><span class="visual-camera-arrow">›</span></button>
           <input id="visual-pay-file-${slot.id}" type="file" accept="image/*" capture="environment" aria-label="Fotografar objeto para cobrança" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;">
-          <div class="visual-photo-stage" id="visual-pay-stage-${slot.id}"><div class="visual-photo-empty"><span>◎</span><strong>Aguardando fotografia</strong><small>A imagem será comparada com o objeto registrado</small></div><img id="visual-pay-preview-${slot.id}" alt="Prévia do objeto fotografado" hidden></div>
-          <button class="cta-btn visual-submit" id="visual-pay-inspect-${slot.id}" type="button" disabled>Identificar objeto e consultar cobrança</button>
+          <div class="visual-photo-stage" id="visual-pay-stage-${slot.id}"><div class="visual-photo-empty"><span>◎</span><strong>Aguardando fotografia</strong><small>O pedido só será criado após valor e foto</small></div><img id="visual-pay-preview-${slot.id}" alt="Prévia do objeto fotografado" hidden></div>
+          <button class="cta-btn visual-submit" id="visual-pay-inspect-${slot.id}" type="button" disabled>Criar pedido de aprovação</button>
           <div id="visual-pay-confirmation-${slot.id}" class="visual-feedback" role="status" aria-live="polite"></div>
-          <div id="visual-pay-pin-wrap-${slot.id}" hidden>
-            <button class="cta-btn visual-submit visual-confirm-charge-btn" id="visual-pay-submit-${slot.id}" type="button">Confirmar e receber pagamento</button>
-          </div>
           <div id="visual-pay-error-${slot.id}" class="visual-feedback" role="alert" aria-live="polite"></div>
-          <div class="visual-secure-foot"><span>◈</span> Nenhum valor é descontado antes da confirmação do vendedor. O saldo restante do objeto permanece vinculado à imagem.</div>
+          <div class="visual-secure-foot"><span>◈</span> O pedido expira em 2 minutos, fica vinculado ao valor, vendedor e objeto e só pode ser aprovado uma vez no aparelho do titular.</div>
         </section>
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "visual-intro");
-      const file = el.querySelector("#visual-pay-file-" + slot.id);
-      const cameraButton = el.querySelector("#visual-pay-camera-" + slot.id);
-      const preview = el.querySelector("#visual-pay-preview-" + slot.id);
-      const stage = el.querySelector("#visual-pay-stage-" + slot.id);
-      const amountInput = el.querySelector("#visual-pay-amount-" + slot.id);
-      const inspectButton = el.querySelector("#visual-pay-inspect-" + slot.id);
-      const confirmation = el.querySelector("#visual-pay-confirmation-" + slot.id);
-      const pinWrap = el.querySelector("#visual-pay-pin-wrap-" + slot.id);
-      const submit = el.querySelector("#visual-pay-submit-" + slot.id);
-      const error = el.querySelector("#visual-pay-error-" + slot.id);
-      let imageB64 = null;
-      let inspected = null;
-      let paymentRunning = false;
-      cameraButton.addEventListener("click", async () => {
-        error.textContent = ""; confirmation.textContent = ""; inspected = null;
-        pinWrap.hidden = true; inspectButton.disabled = true; cameraButton.disabled = true;
-        try {
-          const photo = await captureVisualPhoto(slot.id, stage);
-          const transfer = new DataTransfer(); transfer.items.add(photo);
-          file.files = transfer.files; file.dispatchEvent(new Event("change", { bubbles: true }));
-          cameraButton.querySelector("strong").textContent = "Fotografar novamente";
-          cameraButton.querySelector("small").textContent = "Objeto capturado para identificação";
-        } catch (cameraError) { error.textContent = cameraError.message || "Não foi possível fotografar o objeto."; }
-        finally { cameraButton.disabled = false; }
+      const file=el.querySelector("#visual-pay-file-"+slot.id), camera=el.querySelector("#visual-pay-camera-"+slot.id);
+      const preview=el.querySelector("#visual-pay-preview-"+slot.id), stage=el.querySelector("#visual-pay-stage-"+slot.id);
+      const amount=el.querySelector("#visual-pay-amount-"+slot.id), submit=el.querySelector("#visual-pay-inspect-"+slot.id);
+      const confirmation=el.querySelector("#visual-pay-confirmation-"+slot.id), error=el.querySelector("#visual-pay-error-"+slot.id);
+      let imageB64=null;
+      const updateReady=()=>{submit.disabled=!(imageB64 && amount.value.trim());};
+      amount.addEventListener("input",updateReady);
+      camera.addEventListener("click",async()=>{
+        try{
+          if(!amount.value.trim())throw new Error("Informe o valor antes de fotografar.");
+          parseReaisToCents(amount.value);
+          camera.disabled=true;
+          const photo=await captureVisualPhoto(slot.id,stage);
+          const transfer=new DataTransfer();transfer.items.add(photo);file.files=transfer.files;
+          file.dispatchEvent(new Event("change",{bubbles:true}));
+        }catch(e){error.textContent=e.message||"Não foi possível fotografar o objeto.";}
+        finally{camera.disabled=false;}
       });
-      amountInput.addEventListener("input", () => {
-        inspected = null; pinWrap.hidden = true; confirmation.textContent = "";
+      file.addEventListener("change",async()=>{
+        try{
+          const selected=file.files&&file.files[0];if(!selected)return;
+          imageB64=await visualImageToDataUrl(selected);preview.src=imageB64;preview.hidden=false;
+          stage.classList.add("has-photo");stage.querySelector(".visual-photo-empty")?.remove();
+          updateReady();error.textContent="";
+        }catch(e){imageB64=null;updateReady();error.textContent=e.message;}
       });
-      file.addEventListener("change", async () => {
-        try {
-          const selected = file.files && file.files[0]; if (!selected) return;
-          imageB64 = await visualImageToDataUrl(selected);
-          preview.src = imageB64; preview.hidden = false; stage.classList.add("has-photo");
-          stage.querySelector(".visual-photo-empty")?.remove();
-          inspected = null; pinWrap.hidden = true; confirmation.textContent = "";
-          inspectButton.disabled = false; error.textContent = "";
-        } catch (e) {
-          imageB64 = null; inspected = null; preview.hidden = true; inspectButton.disabled = true; error.textContent = e.message;
-        }
-      });
-      inspectButton.onclick = async () => {
-        error.textContent = ""; confirmation.textContent = ""; pinWrap.hidden = true; inspected = null;
-        inspectButton.disabled = true; inspectButton.classList.add("is-loading");
-        try {
-          if (!imageB64) throw new Error("Fotografe primeiro o objeto apresentado pelo cliente.");
-          const amountCents = parseReaisToCents(amountInput.value);
-          const result = await apiFetch("/api/v1/visual/preview", { method: "POST",
-            body: JSON.stringify({ amount_cents: amountCents, image_b64: imageB64 }) });
-          if (!result.recognized || !result.sufficient_funds) {
-            confirmation.textContent = "Saldo insuficiente para este valor ou objeto indisponível. Nenhum valor foi descontado.";
-            confirmation.className = "visual-feedback error-toast";
-            return;
-          }
-          inspected = { amountCents, creatorName: result.creator_name, feeCents: Number(result.fee_cents || 1), sellerCreditCents: Number(result.seller_credit_cents || (amountCents - Number(result.fee_cents || 1))) };
-          confirmation.className = "visual-feedback";
-          confirmation.innerHTML = '<strong>Objeto identificado · ' + escapeHtml(result.creator_name) + '</strong><div class="visual-settlement-lines"><span>Valor pago pelo cliente</span><b>' + escapeHtml(formatNXBR(amountCents)) + '</b><span>Taxa da rede (cobrada do vendedor)</span><b class="visual-fee-value">− ' + escapeHtml(formatNXBR(inspected.feeCents)) + '</b><span>Você recebe líquido</span><b class="visual-net-value">' + escapeHtml(formatNXBR(inspected.sellerCreditCents)) + '</b></div><small>Taxa de 0,01 NXBR descontada do seu recebimento. O cliente não paga taxa adicional.</small><br><button type="button" id="visual-pay-yes-' + slot.id + '" class="cta-btn visual-confirm-charge-btn">CONFIRMAR E LIQUIDAR</button> <button type="button" id="visual-pay-no-' + slot.id + '" class="cta-secondary">Cancelar</button>';
-          el.querySelector("#visual-pay-yes-" + slot.id).onclick = () => { pinWrap.hidden = true; setScreen(slot, "pin", { action: "visual-pay", amountCents: inspected.amountCents, creatorName: inspected.creatorName, imageB64, pin: "" }); };
-          el.querySelector("#visual-pay-no-" + slot.id).onclick = () => { inspected = null; confirmation.textContent = "Cobrança cancelada. Nenhum valor foi descontado."; pinWrap.hidden = true; };
-        } catch (e) {
-          error.textContent = e.message || "Não foi possível identificar o objeto.";
-        } finally {
-          inspectButton.disabled = false; inspectButton.classList.remove("is-loading");
-        }
+      submit.onclick=async()=>{
+        submit.disabled=true;error.textContent="";confirmation.textContent="";
+        try{
+          const amountCents=parseReaisToCents(amount.value);
+          if(!imageB64)throw new Error("Fotografe o objeto depois de informar o valor.");
+          const timestamp=Math.floor(Date.now()/1000),nonce=Ed.bytesToHex(Ed.randomBytes(16));
+          const payload={action:"VISUAL_PAYMENT_REQUEST",wallet_id:wallet.walletId,amount_cents:amountCents,image_hash:visualImageHash(imageB64),nonce,timestamp};
+          const signature_hex=await wallet.signApiRequestUnlocked(payload);
+          const result=await apiFetch("/api/v1/visual/payment-requests",{method:"POST",body:JSON.stringify({wallet_id:wallet.walletId,amount_cents:amountCents,image_b64:imageB64,nonce,timestamp,signature_hex})});
+          confirmation.className="visual-feedback";
+          confirmation.innerHTML="<strong>Pedido enviado ao titular</strong><div>"+escapeHtml(result.buyer_name||"Titular da moeda")+"</div><div>"+escapeHtml(formatNXBR(amountCents))+"</div><small>Pedido "+escapeHtml(result.request_id)+" · expira em 2 minutos. O pagamento só acontece após aprovação no aparelho do titular.</small><button type='button' class='cta-btn' id='visual-check-status-"+slot.id+"'>Verificar aprovação</button>";
+          submit.textContent="Pedido pendente de aprovação";
+          const checkStatus=el.querySelector("#visual-check-status-"+slot.id);
+          checkStatus.onclick=async()=>{
+            checkStatus.disabled=true;checkStatus.textContent="Consultando...";
+            try{
+              const status=await apiFetch("/api/v1/visual/payment-requests/"+encodeURIComponent(result.request_id));
+              if(status.status==="APPROVED"&&status.receipt){
+                wallet.applyVisualReceipt(status.receipt);
+                await window.NxBrWalletStore.saveWallet(wallet,wallet.__nxbrStorageKey);
+                setScreen(slot,"visual-paid",{paidCents:status.receipt.amount_cents,netCents:status.receipt.amount_cents,feeCents:0,transactionId:status.transaction_id});
+              }else if(status.status==="EXPIRED"){
+                confirmation.textContent="Pedido expirado. Nenhum saldo foi debitado.";
+                checkStatus.textContent="Pedido expirado";
+              }else{
+                checkStatus.disabled=false;checkStatus.textContent="Ainda aguardando aprovação — consultar novamente";
+              }
+            }catch(e){checkStatus.disabled=false;checkStatus.textContent=e.message||"Falha ao consultar";}
+          };
+        }catch(e){error.textContent=e.message||"Não foi possível criar o pedido.";submit.disabled=false;}
       };
-      submit.onclick = () => { if (!inspected || !imageB64) return; setScreen(slot, "pin", { action: "visual-pay", amountCents: inspected.amountCents, creatorName: inspected.creatorName, imageB64, pin: "" }); };
       return;
     }
+
+    if (slot.screen === "visual-pin-setup") {
+      el.innerHTML=`
+        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Senha de pagamento</span></div>
+        <section class="visual-workspace"><h2 class="visual-work-title">Crie uma senha exclusiva</h2>
+        <p class="visual-work-copy">Esta senha é diferente da senha de login. O servidor guarda somente hash com salt. Ela será exigida no aparelho do titular para aprovar pagamentos visuais.</p>
+        <div class="visual-field-group"><label>Nova senha de pagamento (6 dígitos)</label><input id="visual-pin-new-${slot.id}" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></div>
+        <button class="cta-btn" id="visual-pin-save-${slot.id}" type="button">Salvar senha de pagamento</button><div id="visual-pin-error-${slot.id}" class="visual-feedback" role="alert"></div></section>`;
+      (el.querySelector('[data-act="back"]')||{}).onclick=()=>setScreen(slot,"visual-intro");
+      el.querySelector("#visual-pin-save-"+slot.id).onclick=async()=>{
+        const button=el.querySelector("#visual-pin-save-"+slot.id),pin=el.querySelector("#visual-pin-new-"+slot.id).value;
+        const error=el.querySelector("#visual-pin-error-"+slot.id);
+        try{
+          if(!/^\\d{6}$/.test(pin))throw new Error("Digite exatamente seis dígitos.");
+          button.disabled=true;
+          const timestamp=Math.floor(Date.now()/1000),nonce=Ed.bytesToHex(Ed.randomBytes(16));
+          const payload={action:"VISUAL_PIN_SET",wallet_id:wallet.walletId,pin,nonce,timestamp};
+          const signature_hex=await wallet.signApiRequestUnlocked(payload);
+          await apiFetch("/api/v1/visual/payment-pin",{method:"POST",body:JSON.stringify({wallet_id:wallet.walletId,pin,nonce,timestamp,signature_hex})});
+          setScreen(slot,"visual-intro",{error:"Senha de pagamento cadastrada neste aparelho."});
+        }catch(e){error.textContent=e.message||"Não foi possível cadastrar a senha.";button.disabled=false;}
+      };return;
+    }
+
+    if (slot.screen === "visual-approvals") {
+      el.innerHTML='<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Aprovações pendentes</span></div><div class="visual-history-loading">Consultando pedidos...</div><div id="visual-approvals-list-'+slot.id+'"></div><button class="secondary-btn" type="button" data-act="refresh">Atualizar pedidos</button>';
+      (el.querySelector('[data-act="back"]')||{}).onclick=()=>setScreen(slot,"home");
+      const list=el.querySelector("#visual-approvals-list-"+slot.id),loading=el.querySelector(".visual-history-loading");
+      const refresh=async()=>{
+        try{
+          const result=await apiFetch("/api/v1/visual/payment-requests");
+          const requests=result.requests||[];
+          loading.textContent=requests.length?"Confira cada pedido antes de aprovar.":"Nenhum pedido pendente.";
+          list.innerHTML=requests.map(r=>'<div class="visual-receipt-card"><strong>'+escapeHtml(r.seller_name)+'</strong><div class="visual-receipt-main">'+escapeHtml(formatNXBR(Number(r.amount_cents)))+'</div><small>Objeto '+escapeHtml(r.object_id)+' · expira '+escapeHtml(new Date(Number(r.expires_at)*1000).toLocaleTimeString("pt-BR"))+'</small><button class="cta-btn" type="button" data-approve="'+escapeHtml(r.request_id)+'">Conferi e quero aprovar</button></div>').join("");
+          list.querySelectorAll("[data-approve]").forEach(btn=>btn.onclick=()=>{const request=requests.find(x=>x.request_id===btn.dataset.approve);if(request)setScreen(slot,"visual-approve-pin",{request,pin:""});});
+        }catch(e){loading.textContent=e.message||"Não foi possível consultar os pedidos.";}
+      };
+      (el.querySelector('[data-act="refresh"]')||{}).onclick=refresh;
+      refresh();return;
+    }
+
+    if (slot.screen === "visual-approve-pin") {
+      const request=slot.data.request||{},pinVal=slot.data.pin||"";
+      const dots=Array.from({length:6},(_,i)=>'<span class="pin-dot '+(i<pinVal.length?"filled":"")+'"></span>').join("");
+      el.innerHTML='<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Cancelar</button><span class="screen-title">Aprovar pagamento</span></div><div class="confirm-card"><div class="verified-badge">Pedido vinculado ao objeto</div><div class="recipient-name">'+escapeHtml(request.seller_name||"Vendedor")+'</div><div class="confirm-amount">'+escapeHtml(formatNXBR(Number(request.amount_cents||0)))+'</div><small>Objeto: '+escapeHtml(request.object_id||"")+'</small><div class="visual-security-note"><strong>Atenção: identidade visual não prova autenticidade física.</strong><span>Fotos de tela ou impressões podem ser reconhecidas. Só aprove se você reconhece o objeto e confia no vendedor.</span></div><div class="pin-hint">Confira o vendedor e o valor. Digite sua senha exclusiva de pagamento neste aparelho.</div><div class="pin-dots">'+dots+'</div><div class="keypad">'+["1","2","3","4","5","6","7","8","9","","0","⌫"].map(k=>k===""?"<div></div>":'<button class="key-btn" type="button" data-key="'+k+'">'+k+'</button>').join("")+'</div><div class="visual-feedback" id="visual-approve-error-'+slot.id+'"></div></div>';
+      (el.querySelector('[data-act="back"]')||{}).onclick=()=>setScreen(slot,"visual-approvals");
+      const handle=async(digit)=>{
+        let next=pinVal;if(digit==="⌫"){slot.data.pin=next.slice(0,-1);renderStage();return;}
+        if(!/^\\d$/.test(digit)||next.length>=6)return;next+=digit;slot.data.pin=next;
+        if(next.length<6){renderStage();return;}
+        try{
+          const timestamp=Math.floor(Date.now()/1000),nonce=Ed.bytesToHex(Ed.randomBytes(16));
+          const payload={action:"VISUAL_PAYMENT_APPROVE",wallet_id:wallet.walletId,request_id:request.request_id,object_id:request.object_id,seller_wallet_id:request.seller_wallet_id,amount_cents:Number(request.amount_cents),expires_at:Number(request.expires_at),nonce,timestamp};
+          const signature_hex=await wallet.signApiRequestUnlocked(payload);
+          const result=await apiFetch("/api/v1/visual/payment-requests/"+encodeURIComponent(request.request_id)+"/approve",{method:"POST",body:JSON.stringify({wallet_id:wallet.walletId,request_id:request.request_id,customer_pin:next,nonce,timestamp,signature_hex})});
+          if(result.receipt)wallet.applyVisualReceipt(result.receipt);
+          await window.NxBrWalletStore.saveWallet(wallet,wallet.__nxbrStorageKey);
+          setScreen(slot,"visual-paid",{paidCents:result.amount_cents,netCents:result.amount_cents,feeCents:0,transactionId:result.transaction_id});
+        }catch(e){setScreen(slot,"visual-approve-pin",{request,pin:"",error:e.message});}
+      };
+      el.querySelectorAll("[data-key]").forEach(btn=>btn.onclick=()=>handle(btn.dataset.key));return;
+    }
+
     if (slot.screen === "visual-paid") {
       const d=slot.data||{};
-      el.innerHTML=`<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Carteira</button><span class="screen-title">Comprovante</span></div><div class="visual-receipt-card"><div class="visual-receipt-status">✓ LIQUIDADO</div><h2>Pagamento recebido</h2><strong class="visual-receipt-main">${formatNXBR(d.netCents||d.paidCents||0)}</strong><div class="visual-settlement-lines"><span>Valor da compra</span><b>${formatNXBR(d.grossCents||d.paidCents||0)}</b><span>Taxa da rede (0,01 NXBR)</span><b>− ${formatNXBR(d.feeCents||1)}</b><span>Crédito líquido</span><b>${formatNXBR(d.netCents||d.paidCents||0)}</b></div><small>Comprovante: ${escapeHtml(d.transactionId||"NXBR")}</small></div><button class="cta-btn" type="button" data-act="visual-home">Concluir</button>`;
+      el.innerHTML=`<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Carteira</button><span class="screen-title">Comprovante</span></div><div class="visual-receipt-card"><div class="visual-receipt-status">✓ LIQUIDADO</div><h2>Pagamento recebido</h2><strong class="visual-receipt-main">${formatNXBR(d.netCents||d.paidCents||0)}</strong><div class="visual-settlement-lines"><span>Valor da compra</span><b>${formatNXBR(d.grossCents||d.paidCents||0)}</b><span>Taxa</span><b>0 NXBR</b><span>Crédito ao vendedor</span><b>${formatNXBR(d.netCents||d.paidCents||0)}</b></div><small>Comprovante: ${escapeHtml(d.transactionId||"NXBR")}</small></div><button class="cta-btn" type="button" data-act="visual-home">Concluir</button>`;
       (el.querySelector('[data-act="back"]')||{}).onclick=()=>setScreen(slot,"home");
       (el.querySelector('[data-act="visual-home"]')||{}).onclick=()=>setScreen(slot,"home");
       return;
@@ -1248,20 +1314,6 @@
               amount: formatBRL(res.reconciled_balance_cents),
               subtitle: `${res.confirmed_tx_ids.length} transação(ões) conciliada(s) no servidor.`
             });
-          } else if (slot.data.action === "visual-pay") {
-            const timestamp = Math.floor(Date.now() / 1000);
-            const nonce = Ed.bytesToHex(Ed.randomBytes(16));
-            const imageB64 = slot.data.imageB64;
-            const amountCents = Number(slot.data.amountCents);
-            if (!imageB64 || !Number.isSafeInteger(amountCents) || amountCents <= 0) {
-              throw new Error("Cobrança inválida. Fotografe o objeto e informe novamente o valor.");
-            }
-            const payload = { action: "VISUAL_PAY", wallet_id: wallet.walletId, amount_cents: amountCents, image_hash: visualImageHash(imageB64), nonce, timestamp };
-            const signature_hex = await wallet.signApiRequestUnlocked(payload);
-            const result = await apiFetch("/api/v1/visual/pay", { method: "POST", body: JSON.stringify({ wallet_id: wallet.walletId, customer_pin: next, amount_cents: amountCents, image_b64: imageB64, nonce, timestamp, signature_hex }) });
-            wallet.applyVisualReceipt(result.receipt);
-            await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
-            setScreen(slot, "visual-paid", { paidCents: result.paid_cents, grossCents: result.paid_cents, feeCents: result.fee_cents, netCents: result.seller_credit_cents, transactionId: result.transaction_id });
           } else if (slot.data.action === "visual-refund") {
             const timestamp=Math.floor(Date.now()/1000),nonce=Ed.bytesToHex(Ed.randomBytes(16));
             const payload={action:"VISUAL_REFUND",wallet_id:wallet.walletId,transaction_id:slot.data.transactionId,amount_cents:slot.data.amountCents,nonce,timestamp};
@@ -2045,7 +2097,9 @@
 
   // -------- Auditoria --------
   async function refreshAudit() {
-    const data = await apiFetch("/api/v1/audit");
+    const adminToken = window.prompt("Token administrativo de auditoria:");
+    if (!adminToken) return;
+    const data = await apiFetch("/api/v1/audit", { headers: { "X-NXBR-Admin-Token": adminToken } });
     document.getElementById("audit-stats").innerHTML = `
       <div class="stat-card">
         <div class="label">Hash-Chain de Auditoria</div>
@@ -2119,6 +2173,7 @@
     }
     Object.keys(state.activeCameras).forEach(stopCamera);
     state.wallets = {};
+    state.accountAuth = null;
     state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
     showWalletGate(reason);
   }

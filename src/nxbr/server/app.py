@@ -7,12 +7,14 @@ import hashlib
 import hmac
 import io
 import os
+import secrets
 import time
 from pathlib import Path
 from typing import Any, Literal
 
 import segno
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
@@ -112,10 +114,38 @@ class VisualInspectRequest(BaseModel):
 class VisualPayRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
-    customer_pin: str = Field(min_length=6, max_length=6, pattern=r"^\\d{6}$")
+    customer_pin: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
     amount_cents: int = Field(gt=0, le=10_000_000)
     image_b64: str = Field(min_length=100, max_length=5_500_000)
     nonce: str = Field(min_length=32, max_length=64, pattern=r"^[0-9a-f]+$")
+    timestamp: int = Field(gt=0)
+    signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
+
+class VisualPinSetupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    pin: str = Field(min_length=6,max_length=6,pattern=r"^\d{6}$")
+    nonce: str = Field(min_length=32,max_length=64,pattern=r"^[0-9a-f]+$")
+    timestamp: int = Field(gt=0)
+    signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
+
+
+class VisualPaymentRequestCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    amount_cents: int = Field(gt=0,le=10_000_000)
+    image_b64: str = Field(min_length=100,max_length=5_500_000)
+    nonce: str = Field(min_length=32,max_length=64,pattern=r"^[0-9a-f]+$")
+    timestamp: int = Field(gt=0)
+    signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
+
+
+class VisualPaymentApproval(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    request_id: str = Field(min_length=8,max_length=64)
+    customer_pin: str = Field(min_length=6,max_length=6,pattern=r"^\d{6}$")
+    nonce: str = Field(min_length=32,max_length=64,pattern=r"^[0-9a-f]+$")
     timestamp: int = Field(gt=0)
     signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
 
@@ -202,6 +232,7 @@ def create_app(
     )
     database = NxBrDatabase(resolved_db)
     service = NxBrServerService(database, quarantine_seconds=quarantine_seconds)
+    basic_auth = HTTPBasic(auto_error=False)
 
     app = FastAPI(
         title="NXBR — Rede P2P e Carteira Digital Experimental",
@@ -392,16 +423,39 @@ def create_app(
             database.conn.commit()
         return {"saved": True, "wallet_id": req.wallet_id}
 
+    def _require_wallet_basic(credentials: HTTPBasicCredentials | None = Depends(basic_auth)) -> str:
+        if credentials is None:
+            raise HTTPException(status_code=401, detail="Autenticação obrigatória.", headers={"WWW-Authenticate": "Basic"})
+        email = credentials.username.strip().lower()
+        with database._lock:
+            row = database.conn.execute(
+                "SELECT wallet_id FROM account_credentials WHERE lower(email) = ?", (email,)
+            ).fetchone()
+        if row is None:
+            _hash_login_password(credentials.password, b"NXBR-basic-dummy-salt")
+            raise HTTPException(status_code=401, detail="E-mail ou senha inválidos.", headers={"WWW-Authenticate": "Basic"})
+        _authenticate_backup_account(email, credentials.password, row["wallet_id"])
+        return str(row["wallet_id"])
+
+    def _require_admin_token(token: str | None) -> None:
+        expected = os.environ.get("NXBR_ADMIN_API_TOKEN", "").strip()
+        if not expected:
+            raise HTTPException(status_code=503, detail="Operação administrativa desabilitada: NXBR_ADMIN_API_TOKEN não configurado.")
+        if not token or not hmac.compare_digest(token, expected):
+            raise HTTPException(status_code=401, detail="Autorização administrativa inválida.")
+
     @app.get("/api/v1/wallets")
-    def list_wallets() -> dict[str, Any]:
-        return {"wallets": service.list_wallets()}
+    def list_wallets(authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        return {"wallets": [service.get_wallet(authenticated_wallet_id)]}
 
     @app.get("/api/v1/wallets/{wallet_id}")
-    def get_wallet(wallet_id: str) -> dict[str, Any]:
+    def get_wallet(wallet_id: str, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        if not hmac.compare_digest(wallet_id, authenticated_wallet_id):
+            raise HTTPException(status_code=403, detail="Acesso permitido somente à própria carteira.")
         return service.get_wallet(wallet_id)
 
     @app.post("/api/v1/pix/load/create", status_code=201)
-    def create_pix_load(req: CreatePixLoadRequest) -> dict[str, Any]:
+    def create_pix_load(req: CreatePixLoadRequest, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
         # The built-in Pix generator is sandbox-only; never mint real-looking
         # credits unless an explicit development flag is enabled.
         if os.environ.get("NXBR_ENABLE_SANDBOX_PIX", "").lower() != "true":
@@ -409,6 +463,8 @@ def create_app(
                 status_code=503,
                 detail="Adição de saldo indisponível: o provedor Pix real ainda não foi integrado.",
             )
+        if not hmac.compare_digest(req.wallet_id, authenticated_wallet_id):
+            raise HTTPException(status_code=403, detail="A carga só pode ser criada para a carteira autenticada.")
         data = service.create_pix_load(req.wallet_id, req.amount_cents)
         qr = segno.make(data["pix_copy_paste"], error="m")
         buf = io.BytesIO()
@@ -417,13 +473,15 @@ def create_app(
         return data
 
     @app.get("/api/v1/pix/load/{load_id}")
-    def get_pix_load_status(load_id: str) -> dict[str, Any]:
-        return service.get_pix_load_status(load_id)
+    def get_pix_load_status(load_id: str, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        data = service.get_pix_load_status(load_id)
+        if not hmac.compare_digest(str(data.get("wallet_id", "")), authenticated_wallet_id):
+            raise HTTPException(status_code=403, detail="Cobrança Pix disponível somente à carteira autenticada.")
+        return data
 
     @app.post("/api/v1/pix/load/{load_id}/confirm")
-    def confirm_pix_load(load_id: str) -> dict[str, Any]:
-        # Manual confirmation is a development-only switch. Production credit
-        # must be triggered by a verified payment-provider webhook.
+    def confirm_pix_load(load_id: str, x_nxbr_admin_token: str | None = Header(default=None)) -> dict[str, Any]:
+        _require_admin_token(x_nxbr_admin_token)
         if os.environ.get("NXBR_ENABLE_SANDBOX_PIX", "").lower() != "true":
             raise HTTPException(
                 status_code=404,
@@ -453,12 +511,18 @@ def create_app(
         }
 
     @app.post("/api/v1/test-credit/claim")
-    def claim_test_credit(req: ClaimTestCreditRequest) -> dict[str, Any]:
+    def claim_test_credit(req: ClaimTestCreditRequest, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        if os.environ.get("NXBR_ENABLE_TEST_CREDIT", "").lower() != "true":
+            raise HTTPException(status_code=404, detail="Crédito de teste desabilitado.")
+        if not hmac.compare_digest(req.wallet_id, authenticated_wallet_id):
+            raise HTTPException(status_code=403, detail="Crédito de teste permitido somente para a carteira autenticada.")
         voucher = service.claim_test_credit(req.wallet_id)
         return {"status": "ISSUED", "load_voucher": voucher.model_dump(), "classification": "TEST_ONLY_NON_REDEEMABLE"}
 
     @app.post("/api/v1/credits/redeem")
-    def redeem_credit_code(req: RedeemCreditCodeRequest) -> dict[str, Any]:
+    def redeem_credit_code(req: RedeemCreditCodeRequest, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        if not hmac.compare_digest(req.wallet_id, authenticated_wallet_id):
+            raise HTTPException(status_code=403, detail="Resgate permitido somente para a carteira autenticada.")
         voucher = service.redeem_one_time_credit_code(wallet_id=req.wallet_id, code=req.code)
         voucher_json = voucher.model_dump_json().encode("utf-8")
         voucher_code = "NXBR1." + base64.urlsafe_b64encode(voucher_json).decode("ascii").rstrip("=")
@@ -487,30 +551,52 @@ def create_app(
         )
 
     @app.post("/api/v1/visual/preview")
-    def preview_visual_object(req: VisualPreviewRequest) -> dict[str, Any]:
-        """Identifica o objeto e apresenta titular/valor sem debitar saldo."""
-        return service.preview_visual_object(
-            amount_cents=req.amount_cents, image_b64=req.image_b64,
-        )
+    def preview_visual_object(_req: VisualPreviewRequest) -> dict[str, Any]:
+        raise HTTPException(status_code=410, detail="Prévia pública desativada. Use uma solicitação de pagamento autenticada; nenhum dado do titular será exposto anonimamente.")
 
     @app.post("/api/v1/visual/inspect")
     def inspect_visual_object(req: VisualInspectRequest) -> dict[str, Any]:
         """Consulta identidade e saldo restante sem debitar a moeda."""
         return service.inspect_visual_object(
-            wallet_id=req.wallet_id, customer_pin=req.customer_pin, amount_cents=req.amount_cents,
+            wallet_id=req.wallet_id, amount_cents=req.amount_cents,
             image_b64=req.image_b64, nonce=req.nonce,
             timestamp=req.timestamp, signature_hex=req.signature_hex,
         )
 
+    @app.post("/api/v1/visual/payment-pin")
+    def set_visual_payment_pin(req: VisualPinSetupRequest, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        if not hmac.compare_digest(req.wallet_id, authenticated_wallet_id):
+            raise HTTPException(status_code=403, detail="A senha deve ser cadastrada pela própria carteira.")
+        return service.set_visual_payment_pin(wallet_id=req.wallet_id,pin=req.pin,nonce=req.nonce,
+            timestamp=req.timestamp,signature_hex=req.signature_hex)
+
+    @app.post("/api/v1/visual/payment-requests", status_code=201)
+    def create_visual_payment_request(req: VisualPaymentRequestCreate, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        if not hmac.compare_digest(req.wallet_id, authenticated_wallet_id):
+            raise HTTPException(status_code=403, detail="A cobrança deve ser criada pela carteira do vendedor autenticado.")
+        return service.create_visual_payment_request(seller_wallet_id=req.wallet_id,amount_cents=req.amount_cents,
+            image_b64=req.image_b64,nonce=req.nonce,timestamp=req.timestamp,signature_hex=req.signature_hex)
+
+    @app.get("/api/v1/visual/payment-requests")
+    def list_visual_payment_requests(authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        return service.list_visual_payment_requests(buyer_wallet_id=authenticated_wallet_id)
+
+    @app.get("/api/v1/visual/payment-requests/{request_id}")
+    def get_visual_payment_request_status(request_id: str, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        return service.get_visual_payment_request_status(request_id=request_id,wallet_id=authenticated_wallet_id)
+
+    @app.post("/api/v1/visual/payment-requests/{request_id}/approve")
+    def approve_visual_payment(request_id: str, req: VisualPaymentApproval, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        if not hmac.compare_digest(req.wallet_id, authenticated_wallet_id):
+            raise HTTPException(status_code=403, detail="A aprovação deve ser feita pela carteira autenticada.")
+        if not hmac.compare_digest(request_id, req.request_id):
+            raise HTTPException(status_code=400, detail="Identificador do pedido divergente.")
+        return service.approve_visual_payment(buyer_wallet_id=req.wallet_id,request_id=req.request_id,
+            pin=req.customer_pin,nonce=req.nonce,timestamp=req.timestamp,signature_hex=req.signature_hex)
+
     @app.post("/api/v1/visual/pay")
-    def pay_with_visual_object(req: VisualPayRequest) -> dict[str, Any]:
-        """Reconhece objeto, debita seu saldo e credita vendedor atomicamente."""
-        return service.pay_with_visual_object(
-            wallet_id=req.wallet_id, customer_pin=req.customer_pin,
-            amount_cents=req.amount_cents, image_b64=req.image_b64,
-            nonce=req.nonce, timestamp=req.timestamp,
-            signature_hex=req.signature_hex,
-        )
+    def pay_with_visual_object(_req: VisualPayRequest) -> dict[str, Any]:
+        raise HTTPException(status_code=410, detail="Pagamento visual direto desativado. A liquidação exige aprovação assinada no aparelho do titular.")
 
     @app.post("/api/v1/visual/history")
     def visual_history(req: VisualHistoryRequest) -> dict[str, Any]:
@@ -529,15 +615,17 @@ def create_app(
         return service.get_wallet_balance_snapshot(wallet_id=req.wallet_id,nonce=req.nonce,timestamp=req.timestamp,signature_hex=req.signature_hex)
 
     @app.get("/api/v1/wallets/{wallet_id}/numeric-code")
-    def get_wallet_numeric_code(wallet_id: str) -> dict[str, Any]:
+    def get_wallet_numeric_code(wallet_id: str, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        if not hmac.compare_digest(wallet_id, authenticated_wallet_id):
+            raise HTTPException(status_code=403, detail="Acesso permitido somente à própria carteira.")
         return service.get_or_create_wallet_numeric_code(wallet_id)
 
     @app.get("/api/v1/wallets/by-number/{numeric_code}/public")
-    def lookup_wallet_by_numeric_code(numeric_code: str) -> dict[str, Any]:
+    def lookup_wallet_by_numeric_code(numeric_code: str, _authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
         return service.lookup_wallet_by_numeric_code(numeric_code)
 
     @app.get("/api/v1/wallets/{wallet_id}/public")
-    def lookup_wallet_public(wallet_id: str) -> dict[str, Any]:
+    def lookup_wallet_public(wallet_id: str, _authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
         return service.lookup_wallet_public(wallet_id)
 
     @app.post("/api/v1/wallets/history")
@@ -557,12 +645,15 @@ def create_app(
         return service.transfer_wallet_balance(wallet_id=req.wallet_id,receiver_wallet_id=req.receiver_wallet_id,amount_cents=req.amount_cents,nonce=req.nonce,timestamp=req.timestamp,signature_hex=req.signature_hex)
 
     @app.get("/api/v1/visual/fees")
-    def get_visual_fee_pool() -> dict[str, Any]:
+    def get_visual_fee_pool(_authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
         return service.get_visual_fee_pool()
 
     @app.get("/api/v1/visual/objects/{object_id}")
-    def get_visual_object(object_id: str) -> dict[str, Any]:
-        return service.get_visual_object(object_id)
+    def get_visual_object(object_id: str, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        data = service.get_visual_object(object_id)
+        if data.get("creator_wallet_id") != authenticated_wallet_id:
+            raise HTTPException(status_code=403, detail="Objeto disponível somente ao titular autenticado.")
+        return data
 
     @app.post("/api/v1/security/report-theft")
     def report_theft(req: ReportTheftRequest) -> dict[str, Any]:
@@ -584,7 +675,8 @@ def create_app(
         }
 
     @app.post("/api/v1/security/release-quarantine/{wallet_id}")
-    def release_quarantine(wallet_id: str) -> dict[str, Any]:
+    def release_quarantine(wallet_id: str, x_nxbr_admin_token: str | None = Header(default=None)) -> dict[str, Any]:
+        _require_admin_token(x_nxbr_admin_token)
         res = service.release_quarantine(wallet_id)
         return {
             "wallet_id": res["wallet_id"],
@@ -593,7 +685,8 @@ def create_app(
         }
 
     @app.get("/api/v1/audit")
-    def get_audit() -> dict[str, Any]:
+    def get_audit(x_nxbr_admin_token: str | None = Header(default=None)) -> dict[str, Any]:
+        _require_admin_token(x_nxbr_admin_token)
         return service.get_audit_report()
 
     @app.get("/api/v1/qr/svg")
