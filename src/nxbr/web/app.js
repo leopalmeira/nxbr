@@ -851,7 +851,7 @@
           inspected = { amountCents, creatorName: result.creator_name, feeCents: Number(result.fee_cents || 1), sellerCreditCents: Number(result.seller_credit_cents || (amountCents - Number(result.fee_cents || 1))) };
           confirmation.className = "visual-feedback";
           confirmation.innerHTML = '<strong>Objeto identificado · ' + escapeHtml(result.creator_name) + '</strong><div class="visual-settlement-lines"><span>Valor pago pelo cliente</span><b>' + escapeHtml(formatNXBR(amountCents)) + '</b><span>Taxa da rede (cobrada do vendedor)</span><b class="visual-fee-value">− ' + escapeHtml(formatNXBR(inspected.feeCents)) + '</b><span>Você recebe líquido</span><b class="visual-net-value">' + escapeHtml(formatNXBR(inspected.sellerCreditCents)) + '</b></div><small>Taxa de 0,01 NXBR descontada do seu recebimento. O cliente não paga taxa adicional.</small><br><button type="button" id="visual-pay-yes-' + slot.id + '" class="cta-btn visual-confirm-charge-btn">CONFIRMAR E LIQUIDAR</button> <button type="button" id="visual-pay-no-' + slot.id + '" class="cta-secondary">Cancelar</button>';
-          el.querySelector("#visual-pay-yes-" + slot.id).onclick = () => { pinWrap.hidden = false; confirmation.textContent = "Confirme para concluir a cobrança. Nenhuma senha será solicitada nesta etapa."; };
+          el.querySelector("#visual-pay-yes-" + slot.id).onclick = () => { pinWrap.hidden = true; setScreen(slot, "pin", { action: "visual-pay", amountCents: inspected.amountCents, creatorName: inspected.creatorName, imageB64, pin: "" }); };
           el.querySelector("#visual-pay-no-" + slot.id).onclick = () => { inspected = null; confirmation.textContent = "Cobrança cancelada. Nenhum valor foi descontado."; pinWrap.hidden = true; };
         } catch (e) {
           error.textContent = e.message || "Não foi possível identificar o objeto.";
@@ -859,31 +859,7 @@
           inspectButton.disabled = false; inspectButton.classList.remove("is-loading");
         }
       };
-      submit.onclick = async () => {
-        if (paymentRunning || !inspected || !imageB64) return;
-        paymentRunning = true; submit.disabled = true; submit.classList.add("is-loading");
-        try {
-          const timestamp = Math.floor(Date.now() / 1000); const nonce = Ed.bytesToHex(Ed.randomBytes(16));
-          const payload = { action: "VISUAL_PAY", wallet_id: wallet.walletId, amount_cents: inspected.amountCents,
-            image_hash: visualImageHash(imageB64), nonce, timestamp };
-          if (typeof wallet.signApiRequestUnlocked !== "function") {
-            throw new Error("Módulo criptográfico desatualizado. Atualize a carteira e tente novamente.");
-          }
-          const signature_hex = await wallet.signApiRequestUnlocked(payload);
-          const result = await apiFetch("/api/v1/visual/pay", { method: "POST",
-            body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: inspected.amountCents,
-              image_b64: imageB64, nonce, timestamp, signature_hex }) });
-          wallet.applyVisualReceipt(result.receipt);
-          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
-          setScreen(slot, "visual-paid", { paidCents: result.paid_cents, grossCents: result.paid_cents, feeCents: result.fee_cents, netCents: result.seller_credit_cents, transactionId: result.transaction_id });
-        } catch (e) {
-          error.textContent = /saldo.*insuficiente|insufficient funds/i.test(String(e.message || e))
-            ? "Saldo insuficiente. Nenhum pagamento foi realizado." : (e.message || "Falha ao processar pagamento.");
-          submit.disabled = false;
-        } finally {
-          paymentRunning = false; submit.classList.remove("is-loading");
-        }
-      };
+      submit.onclick = () => { if (!inspected || !imageB64) return; setScreen(slot, "pin", { action: "visual-pay", amountCents: inspected.amountCents, creatorName: inspected.creatorName, imageB64, pin: "" }); };
       return;
     }
     if (slot.screen === "visual-paid") {
@@ -1208,7 +1184,8 @@
         sync: "Sincronizar carteira com servidor",
         withdraw: `Sacar ${formatNXBR(slot.data.amountCents || 0)} via Pix`,
         "visual-refund": `Devolver ${formatNXBR(slot.data.amountCents || 0)} ao comprador`,
-        "wallet-transfer": `Transferir ${formatNXBR(slot.data.amountCents || 0)} para ${slot.data.receiverName || "destinatário"}`
+        "wallet-transfer": `Transferir ${formatNXBR(slot.data.amountCents || 0)} para ${slot.data.receiverName || "destinatário"}`,
+        "visual-pay": `Receber ${formatNXBR(slot.data.amountCents || 0)} · confirmar cobrança`
       };
       const dots = Array.from({ length: 6 }, (_, i) => `<span class="pin-dot ${i < pinVal.length ? "filled" : ""}"></span>`).join("");
 
@@ -1271,6 +1248,20 @@
               amount: formatBRL(res.reconciled_balance_cents),
               subtitle: `${res.confirmed_tx_ids.length} transação(ões) conciliada(s) no servidor.`
             });
+          } else if (slot.data.action === "visual-pay") {
+            const timestamp = Math.floor(Date.now() / 1000);
+            const nonce = Ed.bytesToHex(Ed.randomBytes(16));
+            const imageB64 = slot.data.imageB64;
+            const amountCents = Number(slot.data.amountCents);
+            if (!imageB64 || !Number.isSafeInteger(amountCents) || amountCents <= 0) {
+              throw new Error("Cobrança inválida. Fotografe o objeto e informe novamente o valor.");
+            }
+            const payload = { action: "VISUAL_PAY", wallet_id: wallet.walletId, amount_cents: amountCents, image_hash: visualImageHash(imageB64), nonce, timestamp };
+            const signature_hex = await wallet.signApiRequest(next, payload);
+            const result = await apiFetch("/api/v1/visual/pay", { method: "POST", body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: amountCents, image_b64: imageB64, nonce, timestamp, signature_hex }) });
+            wallet.applyVisualReceipt(result.receipt);
+            await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+            setScreen(slot, "visual-paid", { paidCents: result.paid_cents, grossCents: result.paid_cents, feeCents: result.fee_cents, netCents: result.seller_credit_cents, transactionId: result.transaction_id });
           } else if (slot.data.action === "visual-refund") {
             const timestamp=Math.floor(Date.now()/1000),nonce=Ed.bytesToHex(Ed.randomBytes(16));
             const payload={action:"VISUAL_REFUND",wallet_id:wallet.walletId,transaction_id:slot.data.transactionId,amount_cents:slot.data.amountCents,nonce,timestamp};
