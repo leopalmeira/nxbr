@@ -119,6 +119,18 @@ class VisualPayRequest(BaseModel):
     signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
 
 
+class VisualHistoryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    nonce: str = Field(min_length=32,max_length=64,pattern=r"^[0-9a-f]+$")
+    timestamp: int = Field(gt=0)
+    signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
+
+
+class VisualRedeemRequest(VisualHistoryRequest):
+    object_id: str = Field(min_length=8,max_length=64)
+
+
 class ReportTheftRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
@@ -472,6 +484,14 @@ def create_app(
             image_b64=req.image_b64, nonce=req.nonce,
             timestamp=req.timestamp, signature_hex=req.signature_hex,
         )
+
+    @app.post("/api/v1/visual/history")
+    def visual_history(req: VisualHistoryRequest) -> dict[str, Any]:
+        return service.get_visual_history(wallet_id=req.wallet_id,nonce=req.nonce,timestamp=req.timestamp,signature_hex=req.signature_hex)
+
+    @app.post("/api/v1/visual/redeem")
+    def visual_redeem(req: VisualRedeemRequest) -> dict[str, Any]:
+        return service.redeem_visual_balance(wallet_id=req.wallet_id,object_id=req.object_id,nonce=req.nonce,timestamp=req.timestamp,signature_hex=req.signature_hex)
 
     @app.get("/api/v1/visual/fees")
     def get_visual_fee_pool() -> dict[str, Any]:
