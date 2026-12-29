@@ -774,7 +774,7 @@ class NxBrServerService:
     def get_visual_object(self, object_id: str) -> dict[str, Any]:
         with self.db._lock:
             row = self.db.conn.execute(
-                "SELECT object_id, balance_cents, status, created_at, updated_at FROM visual_objects WHERE object_id = ?",
+                "SELECT object_id, creator_wallet_id, balance_cents, status, created_at, updated_at FROM visual_objects WHERE object_id = ?",
                 (object_id,),
             ).fetchone()
             if row is None:
