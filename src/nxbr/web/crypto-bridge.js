@@ -572,6 +572,10 @@
       } else if (body.kind === "VISUAL_REDEEM") {
         this.balanceCents += amount;
         this.ledger.unshift({ id: receiptId, type: "VISUAL_REDEEM", amountCents: amount, counterparty: "Resgate de saldo da imagem", shortCode: null, seq: this.seqCounter, ts: now, status: "SYNCED", objectId: body.object_id });
+      } else if (body.kind === "VISUAL_REFUND_DEBIT" || body.kind === "WALLET_TRANSFER_DEBIT") {
+        if (this.balanceCents < amount) throw new Error("Saldo local insuficiente para aplicar o débito confirmado.");
+        this.balanceCents -= amount;
+        this.ledger.unshift({ id: receiptId, type: body.kind, amountCents: -amount, counterparty: body.kind === "VISUAL_REFUND_DEBIT" ? "Devolução de compra visual" : "Transferência NXBR enviada", shortCode: null, seq: this.seqCounter, ts: now, status: "SYNCED", transactionId: body.transaction_id || null, receiverWalletId: body.receiver_wallet_id || null });
       } else throw new Error("Tipo de comprovante visual desconhecido.");
       this.appliedVisualReceiptIds.push(receiptId);
       this.chainHead = advanceChainHash(this.chainHead, body.kind, payloadHashHex(DOMAINS.API, body));
