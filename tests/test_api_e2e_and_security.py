@@ -23,6 +23,8 @@ def configure_test_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
     # Explicit test-only keys and sandbox mode; production defaults remain fail-closed.
     monkeypatch.setenv("NXBR_CA_ENCRYPTION_KEY", "11" * 32)
     monkeypatch.setenv("NXBR_ENABLE_SANDBOX_PIX", "true")
+    monkeypatch.setenv("NXBR_ADMIN_API_TOKEN", "test-admin-token")
+    monkeypatch.setenv("NXBR_ENABLE_TEST_CREDIT", "false")
 
 
 def test_api_security_headers_and_pwa_assets(tmp_path: Path) -> None:
@@ -117,6 +119,8 @@ def test_api_full_e2e_register_pix_offline_sync_and_signed_withdraw(tmp_path: Pa
             json={
                 "holder_name": name,
                 "document": doc,
+                "email": f"{wid.lower()}@test.invalid",
+                "password": pin,
                 "role": role,
                 "device_id": dev,
                 "public_key_hex": vault.public_key_hex,
@@ -139,14 +143,15 @@ def test_api_full_e2e_register_pix_offline_sync_and_signed_withdraw(tmp_path: Pa
     pix = client.post(
         "/api/v1/pix/load/create",
         json={"wallet_id": joao.wallet_id, "amount_cents": 10_000},
+        auth=(f"{joao.wallet_id.lower()}@test.invalid", "482917"),
     )
     assert pix.status_code == 201
     assert "<svg" in pix.json()["qr_svg"]
-    status = client.get(f"/api/v1/pix/load/{pix.json()['load_id']}")
+    status = client.get(f"/api/v1/pix/load/{pix.json()['load_id']}", auth=(f"{joao.wallet_id.lower()}@test.invalid", "482917"))
     assert status.status_code == 200
     assert status.json()["status"] == "PENDING_PIX"
 
-    conf = client.post(f"/api/v1/pix/load/{pix.json()['load_id']}/confirm")
+    conf = client.post(f"/api/v1/pix/load/{pix.json()['load_id']}/confirm", headers={"X-NXBR-Admin-Token": "test-admin-token"})
     assert conf.status_code == 200
     joao.apply_load_voucher(LoadVoucher.model_validate(conf.json()["load_voucher"]))
 
@@ -193,7 +198,7 @@ def test_api_full_e2e_register_pix_offline_sync_and_signed_withdraw(tmp_path: Pa
     assert "provedor de pagamentos ainda não foi integrado" in ok_wdw.json()["detail"]
 
     # Auditoria final íntegra e balanceada
-    audit = client.get("/api/v1/audit")
+    audit = client.get("/api/v1/audit", headers={"X-NXBR-Admin-Token": "test-admin-token"})
     assert audit.status_code == 200
     assert audit.json()["audit_chain_valid"] is True
     assert audit.json()["custody_invariant_valid"] is True
