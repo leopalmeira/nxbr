@@ -1,11 +1,11 @@
 /* NXBR PWA shell cache. APK downloads and financial API responses are never cached. */
-const CACHE_NAME = "nxbr-app-shell-v27-transfer-api-fix";
+const CACHE_NAME = "nxbr-app-shell-v28-qr-history-refund";
 const APP_SHELL = [
   "/",
   "/carteira",
   "/static/landing.css",
   "/static/handshake-monochrome.svg",
-  "/static/styles.css?v=20261229-transfer-api-fix-v50",
+  "/static/styles.css?v=20261229-qr-history-refund-v51",
   "/static/manifest.json",
   "/static/icon.svg",
   "/static/ed25519.js",
@@ -14,7 +14,7 @@ const APP_SHELL = [
   "/static/wallet-store.js",
   "/static/nfc-bridge.js",
   "/static/jsQR.js",
-  "/static/app.js?v=20261229-transfer-api-fix-v50"
+  "/static/app.js?v=20261229-qr-history-refund-v51"
 ];
 
 self.addEventListener("install", event => {
