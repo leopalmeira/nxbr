@@ -243,6 +243,10 @@ class NxBrDatabase:
             self.conn.execute("ALTER TABLE visual_transactions ADD COLUMN buyer_wallet_id TEXT")
         if "refunded_cents" not in visual_tx_columns:
             self.conn.execute("ALTER TABLE visual_transactions ADD COLUMN refunded_cents INTEGER NOT NULL DEFAULT 0")
+        settled_columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(settled_transactions)").fetchall()}
+        if "refunded_cents" not in settled_columns:
+            self.conn.execute("ALTER TABLE settled_transactions ADD COLUMN refunded_cents INTEGER NOT NULL DEFAULT 0")
+
         self.conn.executescript("""
             CREATE TABLE IF NOT EXISTS wallet_transfers (
                 transfer_id TEXT PRIMARY KEY,
@@ -263,6 +267,9 @@ class NxBrDatabase:
             CREATE INDEX IF NOT EXISTS idx_wallet_numeric_codes_wallet
                 ON wallet_numeric_codes(wallet_id);
         """)
+        transfer_columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(wallet_transfers)").fetchall()}
+        if "refunded_cents" not in transfer_columns:
+            self.conn.execute("ALTER TABLE wallet_transfers ADD COLUMN refunded_cents INTEGER NOT NULL DEFAULT 0")
         self.conn.commit()
 
     def append_audit(
