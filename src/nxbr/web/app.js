@@ -267,15 +267,9 @@
         <div class="nxbr-splash-center">
           <div class="nxbr-metal-mark" aria-hidden="true"><span>N</span></div>
           <h1>NXBR</h1>
-          <p class="nxbr-splash-subtitle">Infraestrutura de valor digital</p>
-          <p class="nxbr-splash-claim">NXBR VISUAL <i>•</i> RECONHECIMENTO POR IMAGEM</p>
-          <div class="nxbr-home-tech" aria-label="Tecnologia NXBR Visual">
-            <span class="nxbr-home-eyebrow">DO MUNDO FÍSICO AO DIGITAL</span>
-            <h2>Objetos físicos.<br><em>Valor digital.</em></h2>
-            <p>Identifique objetos por imagem e vincule a eles um saldo digital efetivamente reservado, criando novas possibilidades de pagamento e transferência.</p>
-            <div class="nxbr-home-pills"><span>IDENTIDADE VISUAL</span><span>SALDO VINCULADO</span><span>CUSTÓDIA DIGITAL</span></div>
-            <small>O reconhecimento identifica o objeto; a utilização do valor depende da reserva, validação e regras de segurança da rede NXBR.</small>
-          </div>
+          <p class="nxbr-splash-subtitle">Carteira Digital NXBR</p>
+          <p class="nxbr-splash-claim">P2P <i>•</i> Assinaturas digitais <i>•</i> Autonomia</p>
+          <p class="nxbr-splash-motto">Valor digital<br>em rede compartilhada.</p>
         </div>
         ${message ? '<div class="error-toast nxbr-splash-error">' + escapeHtml(message) + '</div>' : ''}
         <div class="nxbr-auth-card">
