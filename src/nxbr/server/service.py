@@ -379,11 +379,14 @@ class NxBrServerService:
                              "fee_cents": fee_cents, "total_debit_cents": amount_cents, "net_credit_cents": net_cents,
                              "anchors_matched": anchors, "features_matched": features}, now=ts,
                 )
+                owner = self.db.conn.execute("SELECT creator_wallet_id FROM visual_objects WHERE object_id = ?", (row["object_id"],)).fetchone()
                 receipt_payload = {
                     "kind": "VISUAL_CREDIT", "receipt_id": tx_id,
                     "object_id": row["object_id"], "wallet_id": wallet_id,
+                    "customer_wallet_id": owner["creator_wallet_id"] if owner else None,
                     "amount_cents": net_cents, "fee_cents": fee_cents,
-                    "total_debit_cents": amount_cents, "net_credit_cents": net_cents, "remaining_cents": remaining,
+                    "total_debit_cents": amount_cents, "net_credit_cents": net_cents,
+                    "remaining_cents": remaining, "gross_purchase_cents": amount_cents,
                     "issued_at": ts,
                 }
                 receipt = self._visual_receipt(receipt_payload)
@@ -507,6 +510,56 @@ class NxBrServerService:
                     "seller_credit_cents": max(0, amount_cents - fee_cents),
                     "sufficient_funds": sufficient,
                 }
+            except Exception:
+                self.db.conn.rollback()
+                raise
+
+    def get_visual_history(self, *, wallet_id: str, nonce: str, timestamp: int, signature_hex: str, now: int | None = None) -> dict[str, Any]:
+        ts = int(time.time()) if now is None else int(now)
+        if not re.fullmatch(r"[0-9a-f]{32,64}", nonce) or not re.fullmatch(r"[0-9a-f]{128}", signature_hex):
+            raise ProtocolError("Nonce ou assinatura do histórico visual inválidos.")
+        payload = {"action":"VISUAL_HISTORY","wallet_id":wallet_id,"nonce":nonce,"timestamp":timestamp}
+        with self.db._lock:
+            self.db.conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._verify_visual_request(wallet_id=wallet_id,action="VISUAL_HISTORY",payload=payload,signature_hex=signature_hex,timestamp=timestamp,now=ts)
+                self.db.conn.execute("INSERT INTO visual_api_nonces (nonce,wallet_id,action,created_at) VALUES (?,?,?,?)",(nonce,wallet_id,"VISUAL_HISTORY",ts))
+                objects=self.db.conn.execute("SELECT object_id,balance_cents,status,created_at,updated_at FROM visual_objects WHERE creator_wallet_id=? ORDER BY created_at DESC",(wallet_id,)).fetchall()
+                result=[]
+                for obj in objects:
+                    txs=self.db.conn.execute("""SELECT vt.tx_id,vt.amount_cents,vt.remaining_cents,vt.created_at,vt.seller_wallet_id,w.holder_name AS seller_name FROM visual_transactions vt JOIN wallets w ON w.wallet_id=vt.seller_wallet_id WHERE vt.object_id=? ORDER BY vt.created_at DESC""",(obj["object_id"],)).fetchall()
+                    result.append({"object_id":obj["object_id"],"balance_cents":obj["balance_cents"],"status":obj["status"],"created_at":obj["created_at"],"updated_at":obj["updated_at"],"transactions":[{"transaction_id":t["tx_id"],"amount_cents":t["amount_cents"],"fee_cents":1,"seller_credit_cents":max(0,t["amount_cents"]-1),"remaining_cents":t["remaining_cents"],"seller_wallet_id":t["seller_wallet_id"],"seller_name":t["seller_name"],"created_at":t["created_at"]} for t in txs]})
+                self.db.conn.commit()
+                return {"wallet_id":wallet_id,"objects":result,"queried_at":ts}
+            except Exception:
+                self.db.conn.rollback()
+                raise
+
+    def redeem_visual_balance(self, *, wallet_id: str, object_id: str, nonce: str, timestamp: int, signature_hex: str, now: int | None = None) -> dict[str, Any]:
+        ts=int(time.time()) if now is None else int(now)
+        if not re.fullmatch(r"[0-9a-f]{32,64}",nonce) or not re.fullmatch(r"[0-9a-f]{128}",signature_hex):
+            raise ProtocolError("Nonce ou assinatura para resgate inválidos.")
+        payload={"action":"VISUAL_REDEEM","wallet_id":wallet_id,"object_id":object_id,"nonce":nonce,"timestamp":timestamp}
+        with self.db._lock:
+            self.db.conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._verify_visual_request(wallet_id=wallet_id,action="VISUAL_REDEEM",payload=payload,signature_hex=signature_hex,timestamp=timestamp,now=ts)
+                self.db.conn.execute("INSERT INTO visual_api_nonces (nonce,wallet_id,action,created_at) VALUES (?,?,?,?)",(nonce,wallet_id,"VISUAL_REDEEM",ts))
+                obj=self.db.conn.execute("SELECT creator_wallet_id,balance_cents,status FROM visual_objects WHERE object_id=?",(object_id,)).fetchone()
+                if obj is None or obj["creator_wallet_id"]!=wallet_id:
+                    raise AuthenticationError("Esta imagem não pertence à carteira autenticada.")
+                if obj["status"]!="ACTIVE" or int(obj["balance_cents"])<=0:
+                    raise ProtocolError("Esta imagem não possui saldo disponível para resgate.")
+                amount=int(obj["balance_cents"])
+                self.db.conn.execute("UPDATE visual_objects SET balance_cents=0,status='REDEEMED',updated_at=? WHERE object_id=? AND status='ACTIVE'",(ts,object_id))
+                if self.db.conn.execute("SELECT changes()").fetchone()[0]!=1:
+                    raise ProtocolError("O saldo desta imagem já foi resgatado.")
+                self.db.conn.execute("UPDATE wallets SET server_balance_cents=server_balance_cents+?,last_sync_at=? WHERE wallet_id=?",(amount,ts,wallet_id))
+                rid="nvr_"+secrets.token_hex(12)
+                self.db.append_audit(event_type="VISUAL_BALANCE_REDEEMED",wallet_id=wallet_id,ref_id=rid,amount_cents=amount,details={"object_id":object_id,"redeemed_to_wallet":True},now=ts)
+                receipt=self._visual_receipt({"kind":"VISUAL_REDEEM","receipt_id":rid,"object_id":object_id,"wallet_id":wallet_id,"amount_cents":amount,"remaining_cents":0,"issued_at":ts})
+                self.db.conn.commit()
+                return {"status":"REDEEMED","object_id":object_id,"redeemed_cents":amount,"receipt":receipt}
             except Exception:
                 self.db.conn.rollback()
                 raise
