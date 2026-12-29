@@ -416,6 +416,7 @@ class NxBrServerService:
             self.db.conn.execute(
                 "UPDATE visual_payment_requests SET status='EXPIRED' WHERE buyer_wallet_id=? AND status='PENDING' AND expires_at<=?",
                 (buyer_wallet_id,ts))
+            self.db.conn.commit()
             rows=self.db.conn.execute(
                 """SELECT r.request_id,r.object_id,r.seller_wallet_id,r.amount_cents,
                           r.created_at,r.expires_at,w.holder_name AS seller_name
@@ -424,7 +425,8 @@ class NxBrServerService:
                    ORDER BY r.created_at DESC LIMIT 20""",(buyer_wallet_id,ts)).fetchall()
             return {"requests":[dict(row) for row in rows]}
 
-    def get_visual_payment_request_status(self, *, request_id: str, wallet_id: str) -> dict[str, Any]:
+    def get_visual_payment_request_status(self, *, request_id: str, wallet_id: str, now: int | None = None) -> dict[str, Any]:
+        ts=int(time.time()) if now is None else int(now)
         with self.db._lock:
             row=self.db.conn.execute(
                 """SELECT request_id,buyer_wallet_id,seller_wallet_id,amount_cents,status,
@@ -432,6 +434,13 @@ class NxBrServerService:
                    FROM visual_payment_requests WHERE request_id=?""",(request_id,)).fetchone()
             if row is None or wallet_id not in (row["buyer_wallet_id"],row["seller_wallet_id"]):
                 raise AuthenticationError("Pedido inexistente ou não pertence à carteira autenticada.")
+            if row["status"]=="PENDING" and int(row["expires_at"])<=ts:
+                self.db.conn.execute("UPDATE visual_payment_requests SET status='EXPIRED' WHERE request_id=? AND status='PENDING'",(request_id,))
+                self.db.conn.commit()
+                row=self.db.conn.execute(
+                    """SELECT request_id,buyer_wallet_id,seller_wallet_id,amount_cents,status,
+                              created_at,expires_at,transaction_id,buyer_receipt_json,seller_receipt_json
+                       FROM visual_payment_requests WHERE request_id=?""",(request_id,)).fetchone()
             result={"request_id":request_id,"status":row["status"],
                     "amount_cents":int(row["amount_cents"]),"expires_at":int(row["expires_at"]),
                     "transaction_id":row["transaction_id"]}
