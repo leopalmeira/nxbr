@@ -220,24 +220,12 @@ def match_fingerprint(fingerprint: dict[str, Any], image: Image.Image) -> tuple[
             sum(abs(float(a) - float(b)) for a, b in zip(old, new)) / 2
             for old, new in zip(stored_hist, candidate_hist)
         ) / 3
-        if version == 1:
-            # Legacy fingerprints did not persist anchor coordinates; keep only
-            # a conservative compatibility check and never claim anti-counterfeit.
-            fixed = [
-                {"x": 5000, "y": 5000}, {"x": 6000, "y": 5000},
-                {"x": 7000, "y": 5000}, {"x": 8000, "y": 5000},
-                {"x": 9000, "y": 5000},
-            ]
-            candidate = [_sample_patch(image, p["x"], p["y"]) for p in fixed]
-            old = fingerprint["anchors"]
-            distances = [sum(abs(float(a[c]) - float(b[c])) for c in range(3)) / 3
-                         for a, b in zip(old, candidate)]
-            anchors = sum(distance <= 58 for distance in distances)
-            return anchors >= 3 and grid_distance <= 0.18 and hist_distance <= 0.28, anchors, anchors
-
         if version != 2:
+            # Fingerprints v1 did not persist their registration anchor coordinates
+            # and relied on fixed sampling. They are deliberately not accepted.
             return False, 0, 0
-        points = fingerprint["points"]
+
+       points = fingerprint["points"]
         if len(points) != 5 or len(fingerprint["anchors"]) != 5:
             return False, 0, 0
         candidate_anchors = [_sample_patch(image, p["x"], p["y"]) for p in points]
