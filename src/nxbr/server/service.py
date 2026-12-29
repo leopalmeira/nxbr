@@ -375,7 +375,7 @@ class NxBrServerService:
                 self.db.append_audit(
                     event_type="VISUAL_PAYMENT_SETTLED", wallet_id=wallet_id,
                     ref_id=tx_id, amount_cents=amount_cents,
-                    details={"object_id": row["object_id"], "remaining_cents": remaining,
+                    details={"object_id": row["object_id"],
                              "fee_cents": fee_cents, "total_debit_cents": amount_cents, "net_credit_cents": net_cents,
                              "anchors_matched": anchors, "features_matched": features}, now=ts,
                 )
