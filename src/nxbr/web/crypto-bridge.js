@@ -537,6 +537,37 @@
       return false;
     }
 
+    async signApiRequest(pin, payload) {
+      return this._signWithPin(pin, DOMAINS.API, payload);
+    }
+
+    applyVisualReceipt(receipt) {
+      this.assertIntegrity();
+      if (!receipt || typeof receipt !== "object" || !receipt.signature_hex) throw new Error("Comprovante da moeda visual inválido.");
+      const body = { ...receipt }; const signature = body.signature_hex; delete body.signature_hex;
+      verifyPayload(this.caPublicKey, DOMAINS.API, body, signature);
+      if (body.wallet_id !== this.walletId) throw new Error("Comprovante pertence a outra carteira.");
+      const receiptId = String(body.receipt_id || body.transaction_id || "");
+      if (!receiptId) throw new Error("Comprovante visual sem identificador.");
+      this.appliedVisualReceiptIds = this.appliedVisualReceiptIds || [];
+      if (this.appliedVisualReceiptIds.includes(receiptId)) throw new Error("REPLAY_DETECTED: comprovante visual já aplicado.");
+      const amount = Number(body.amount_cents); const now = Number(body.issued_at) || Math.floor(Date.now() / 1000);
+      if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("Valor do comprovante visual inválido.");
+      if (body.kind === "VISUAL_RESERVE") {
+        const reserved = Number(body.reserved_cents);
+        if (!Number.isSafeInteger(reserved) || reserved <= 0 || this.balanceCents < reserved) throw new Error("Saldo local insuficiente para aplicar a reserva visual.");
+        this.balanceCents -= reserved;
+        this.ledger.unshift({ id: receiptId, type: "VISUAL_RESERVE", amountCents: -reserved, counterparty: "Reserva em moeda visual", shortCode: null, seq: this.seqCounter, ts: now, status: "SYNCED" });
+      } else if (body.kind === "VISUAL_CREDIT") {
+        this.balanceCents += amount;
+        this.ledger.unshift({ id: receiptId, type: "VISUAL_CREDIT", amountCents: amount, counterparty: "Pagamento por moeda visual", shortCode: null, seq: this.seqCounter, ts: now, status: "SYNCED" });
+      } else throw new Error("Tipo de comprovante visual desconhecido.");
+      this.appliedVisualReceiptIds.push(receiptId);
+      this.chainHead = advanceChainHash(this.chainHead, body.kind, payloadHashHex(DOMAINS.API, body));
+      this.anchor.lastChainHead = this.chainHead;
+      return this.balanceCents;
+    }
+
     applyLoadVoucher(voucher) {
       const now = this.assertIntegrity();
       verifyLoadVoucher(voucher, this.caPublicKey);
