@@ -70,21 +70,9 @@ class MainActivity : Activity() {
                             clipData = ClipData.newUri(contentResolver, "NXBR camera photo", output)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                         }
-                        val cameraApps = packageManager.queryIntentActivities(cameraIntent, 0)
-                        if (cameraApps.isEmpty()) {
-                            // Alguns aparelhos não têm app de câmera padrão registrado.
-                            // Nesse caso, abre o seletor do Android em vez de deixar o botão sem resposta.
-                            startActivityForResult(params.createIntent(), FILE_CHOOSER_REQUEST_CODE)
-                        } else {
-                            cameraApps.forEach { info ->
-                                grantUriPermission(
-                                    info.activityInfo.packageName,
-                                    output,
-                                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                                )
-                            }
-                            startActivityForResult(cameraIntent, FILE_CHOOSER_REQUEST_CODE)
-                        }
+                        // Não consultar queryIntentActivities: Android 11+ pode ocultar
+                        // apps de câmera e fazer o WebView cair no seletor errado.
+                        startActivityForResult(cameraIntent, FILE_CHOOSER_REQUEST_CODE)
                     } else {
                         startActivityForResult(params.createIntent(), FILE_CHOOSER_REQUEST_CODE)
                     }
