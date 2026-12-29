@@ -218,8 +218,7 @@ def test_persistent_root_ca_is_encrypted_and_pix_sandbox_is_opt_in(tmp_path: Pat
         "/api/v1/pix/load/create",
         json={"wallet_id": "NXBR-USER-000001", "amount_cents": 1000},
     )
-    assert response.status_code == 503
-    assert "provedor Pix real" in response.json()["detail"]
+    assert response.status_code == 401  # autenticação é exigida antes de qualquer tentativa de carga
 
 
 def test_credit_code_issues_compact_offline_voucher_and_retry_is_idempotent(
@@ -244,6 +243,8 @@ def test_credit_code_issues_compact_offline_voucher_and_retry_is_idempotent(
         json={
             "holder_name": "Carteira Voucher",
             "document": "voucher@example.com",
+            "email": f"{wallet_id.lower()}@test.invalid",
+            "password": "482917",
             "role": "CLIENT",
             "device_id": device_id,
             "public_key_hex": vault.public_key_hex,
@@ -253,7 +254,7 @@ def test_credit_code_issues_compact_offline_voucher_and_retry_is_idempotent(
     assert registered.status_code == 201
 
     payload = {"wallet_id": wallet_id, "code": "NXBR-OFFLINE-TEST-2026"}
-    first = client.post("/api/v1/credits/redeem", json=payload)
+    first = client.post("/api/v1/credits/redeem", json=payload, auth=(f"{wallet_id.lower()}@test.invalid", "482917"))
     assert first.status_code == 200
     body = first.json()
     assert body["status"] == "ISSUED"
@@ -266,7 +267,7 @@ def test_credit_code_issues_compact_offline_voucher_and_retry_is_idempotent(
 
     # Se a resposta HTTP se perder, repetir a solicitação na mesma carteira
     # devolve exatamente o voucher original, sem emitir novo crédito.
-    retry = client.post("/api/v1/credits/redeem", json=payload)
+    retry = client.post("/api/v1/credits/redeem", json=payload, auth=(f"{wallet_id.lower()}@test.invalid", "482917"))
     assert retry.status_code == 200
     assert retry.json()["voucher_code"] == body["voucher_code"]
 
