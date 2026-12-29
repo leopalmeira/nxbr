@@ -134,6 +134,17 @@ class VisualRefundRequest(VisualHistoryRequest):
     transaction_id: str = Field(min_length=8,max_length=64)
     amount_cents: int = Field(gt=0,le=10_000_000)
 
+class WalletHistoryRequest(VisualHistoryRequest):
+    pass
+
+
+class WalletRefundRequest(VisualHistoryRequest):
+    action: Literal["WALLET_REFUND"]
+    transaction_type: Literal["WALLET_TRANSFER", "QR_PAYMENT"]
+    transaction_id: str = Field(min_length=8, max_length=64)
+    amount_cents: int = Field(gt=0, le=10_000_000)
+
+
 class WalletTransferRequest(VisualHistoryRequest):
     # O cliente assina a operação incluindo "action" no payload. Este campo
     # precisa fazer parte do schema (extra="forbid" é herdado de VisualHistoryRequest),
@@ -525,6 +536,18 @@ def create_app(
     @app.get("/api/v1/wallets/{wallet_id}/public")
     def lookup_wallet_public(wallet_id: str) -> dict[str, Any]:
         return service.lookup_wallet_public(wallet_id)
+
+    @app.post("/api/v1/wallets/history")
+    def wallet_history(req: WalletHistoryRequest) -> dict[str, Any]:
+        return service.get_wallet_history(wallet_id=req.wallet_id, nonce=req.nonce, timestamp=req.timestamp, signature_hex=req.signature_hex)
+
+    @app.post("/api/v1/wallets/refund")
+    def wallet_refund(req: WalletRefundRequest) -> dict[str, Any]:
+        return service.refund_wallet_transaction(
+            wallet_id=req.wallet_id, transaction_type=req.transaction_type,
+            transaction_id=req.transaction_id, amount_cents=req.amount_cents,
+            nonce=req.nonce, timestamp=req.timestamp, signature_hex=req.signature_hex,
+        )
 
     @app.post("/api/v1/wallets/transfer")
     def transfer_wallet(req: WalletTransferRequest) -> dict[str, Any]:
