@@ -242,7 +242,7 @@ def match_fingerprint(fingerprint: dict[str, Any], image: Image.Image) -> tuple[
             return False, 0, 0
         candidate_anchors = [_sample_patch(image, p["x"], p["y"]) for p in points]
         anchor_distances = [
-            sum(abs(float(a[c]) - float(b[c]) for c in range(3)) / 3
+            sum(abs(float(a[c]) - float(b[c])) for c in range(3)) / 3
             for a, b in zip(fingerprint["anchors"], candidate_anchors)
         ]
         anchors = sum(distance <= 72 for distance in anchor_distances)
