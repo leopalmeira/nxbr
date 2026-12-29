@@ -1282,7 +1282,16 @@
             const payload = { action:"WALLET_REFUND", wallet_id:wallet.walletId, transaction_type:slot.data.transactionType,
               transaction_id:slot.data.transactionId, amount_cents:slot.data.amountCents, nonce, timestamp };
             const signature_hex = await wallet.signApiRequest(next,payload);
-            const result = await apiFetch("/api/v1/wallets/refund", { method:"POST", body:JSON.stringify({...payload,signature_hex}) });
+            let result;
+            if (slot.data.transactionType === "VISUAL_PAYMENT") {
+              const visualPayload = {action:"VISUAL_REFUND",wallet_id:wallet.walletId,transaction_id:slot.data.transactionId,
+                amount_cents:slot.data.amountCents,nonce,timestamp};
+              const visualSignature = await wallet.signApiRequest(next,visualPayload);
+              result = await apiFetch("/api/v1/visual/refund",{method:"POST",body:JSON.stringify({...visualPayload,signature_hex:visualSignature})});
+              wallet.applyVisualReceipt(result.receipt);
+            } else {
+              result = await apiFetch("/api/v1/wallets/refund", { method:"POST", body:JSON.stringify({...payload,signature_hex}) });
+            }
             const balanceTimestamp = Math.floor(Date.now()/1000), balanceNonce = Ed.bytesToHex(Ed.randomBytes(16));
             const balancePayload = {action:"WALLET_BALANCE_SYNC",wallet_id:wallet.walletId,nonce:balanceNonce,timestamp:balanceTimestamp};
             const balanceSignature = await wallet.signApiRequest(next,balancePayload);
