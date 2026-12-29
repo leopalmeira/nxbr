@@ -449,6 +449,10 @@
 
     // ===================== 1. TELA INICIAL (HOME) =====================
     if (slot.screen === "home") {
+      if (!state.airplaneMode && navigator.onLine && !Object.keys(wallet.pendingSyncTokens || {}).length && (!slot.data.balanceSyncedAt || Date.now()-slot.data.balanceSyncedAt>30000)) {
+        slot.data.balanceSyncedAt=Date.now();
+        (async()=>{try{const timestamp=Math.floor(Date.now()/1000),nonce=Ed.bytesToHex(Ed.randomBytes(16));const payload={action:"WALLET_BALANCE_SYNC",wallet_id:wallet.walletId,nonce,timestamp};const signature_hex=await wallet.signApiRequestUnlocked(payload);const snapshot=await apiFetch("/api/v1/wallets/balance",{method:"POST",body:JSON.stringify({wallet_id:wallet.walletId,nonce,timestamp,signature_hex})});wallet.applyVisualReceipt(snapshot.receipt);await window.NxBrWalletStore.saveWallet(wallet,wallet.__nxbrStorageKey);renderStage();}catch(_e){slot.data.balanceSyncedAt=0;}})();
+      }
       el.innerHTML = `
         <div class="app-greeting">
           <div>
