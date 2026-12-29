@@ -506,9 +506,10 @@ def create_app(
     def pay_with_visual_object(req: VisualPayRequest) -> dict[str, Any]:
         """Reconhece objeto, debita seu saldo e credita vendedor atomicamente."""
         return service.pay_with_visual_object(
-            wallet_id=req.wallet_id, amount_cents=req.amount_cents,
-            image_b64=req.image_b64, nonce=req.nonce,
-            timestamp=req.timestamp, signature_hex=req.signature_hex,
+            wallet_id=req.wallet_id, customer_pin=req.customer_pin,
+            amount_cents=req.amount_cents, image_b64=req.image_b64,
+            nonce=req.nonce, timestamp=req.timestamp,
+            signature_hex=req.signature_hex,
         )
 
     @app.post("/api/v1/visual/history")
