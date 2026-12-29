@@ -610,6 +610,55 @@ class NxBrServerService:
                 self.db.conn.rollback()
                 raise
 
+    def get_or_create_wallet_numeric_code(self, wallet_id: str, *, now: int | None = None) -> dict[str, Any]:
+        """Retorna um identificador público numérico de 10 dígitos para facilitar transferências."""
+        ts = int(time.time()) if now is None else int(now)
+        with self.db._lock:
+            wallet = self.db.conn.execute(
+                "SELECT wallet_id, holder_name, status FROM wallets WHERE wallet_id = ?",
+                (wallet_id,),
+            ).fetchone()
+            if wallet is None or wallet["status"] != "ACTIVE":
+                raise ProtocolError("Carteira não encontrada ou indisponível.")
+            row = self.db.conn.execute(
+                "SELECT numeric_code FROM wallet_numeric_codes WHERE wallet_id = ?",
+                (wallet_id,),
+            ).fetchone()
+            if row is None:
+                for _ in range(30):
+                    code = str(secrets.randbelow(9_000_000_000) + 1_000_000_000)
+                    try:
+                        self.db.conn.execute(
+                            "INSERT INTO wallet_numeric_codes (numeric_code, wallet_id, created_at) VALUES (?, ?, ?)",
+                            (code, wallet_id, ts),
+                        )
+                        self.db.conn.commit()
+                        row = {"numeric_code": code}
+                        break
+                    except Exception as exc:
+                        if "UNIQUE" not in str(exc).upper():
+                            self.db.conn.rollback()
+                            raise
+                if row is None:
+                    raise ProtocolError("Não foi possível gerar um código numérico. Tente novamente.")
+            return {"numeric_code": row["numeric_code"], "holder_name": wallet["holder_name"]}
+
+    def lookup_wallet_by_numeric_code(self, numeric_code: str) -> dict[str, Any]:
+        if not isinstance(numeric_code, str) or not re.fullmatch(r"\d{10}", numeric_code):
+            raise ProtocolError("Informe o código numérico de usuário com 10 dígitos.")
+        with self.db._lock:
+            row = self.db.conn.execute(
+                """SELECT w.wallet_id, w.holder_name, w.status, c.numeric_code
+                   FROM wallet_numeric_codes c
+                   JOIN wallets w ON w.wallet_id = c.wallet_id
+                   WHERE c.numeric_code = ?""",
+                (numeric_code,),
+            ).fetchone()
+            if row is None or row["status"] != "ACTIVE":
+                raise ProtocolError("Usuário não encontrado ou indisponível.")
+            return {"wallet_id": row["wallet_id"], "holder_name": row["holder_name"],
+                    "numeric_code": row["numeric_code"]}
+
     def lookup_wallet_public(self, wallet_id: str) -> dict[str, Any]:
         with self.db._lock:
             row=self.db.conn.execute("SELECT wallet_id,holder_name,status FROM wallets WHERE wallet_id=?",(wallet_id,)).fetchone()
