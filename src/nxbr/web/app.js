@@ -1552,7 +1552,7 @@
       const localRows = wallet.ledger.slice().reverse();
       const serverRows = (slot.data.serverHistory || []).map(item => ({
         id: item.transaction_id, transactionId: item.transaction_id, type: item.type,
-        amountCents: ["TRANSFER_OUT","QR_SENT","VISUAL_SENT"].includes(item.type) ? -Number(item.amount_cents) : Number(item.amount_cents),
+        amountCents: ["TRANSFER_OUT","QR_SENT","VISUAL_SENT","REFUND_SENT"].includes(item.type) ? -Number(item.amount_cents) : Number(item.amount_cents),
         counterparty: item.counterparty || "Carteira NXBR", counterpartyWalletId: item.counterparty_wallet_id,
         receiverWalletId: item.receiver_wallet_id, senderWalletId: item.sender_wallet_id,
         transactionType: item.transaction_type, refundableCents: Number(item.refundable_cents || 0),
@@ -1560,7 +1560,7 @@
       }));
       const serverIds = new Set(serverRows.map(item => item.id));
       const rows = [...serverRows, ...localRows.filter(item => !serverIds.has(item.id))].sort((a,b) => b.ts-a.ts);
-      const labelMap = { LOAD: "Adição de saldo", CREDIT: "Recebimento offline", DEBIT: "Pagamento offline", WITHDRAW: "Saque Pix", VISUAL_RESERVE: "Saldo reservado em imagem", VISUAL_REDEEM: "Resgate de saldo da imagem", VISUAL_CREDIT: "Recebimento por imagem", VISUAL_REFUND_DEBIT: "Devolução de compra visual", WALLET_TRANSFER_DEBIT: "Transferência enviada", TRANSFER_IN: "Transferência recebida", TRANSFER_OUT: "Transferência enviada", QR_RECEIVED: "Pagamento QR recebido", QR_SENT: "Pagamento QR enviado", VISUAL_RECEIVED: "Pagamento visual recebido", VISUAL_SENT: "Pagamento visual enviado" };
+      const labelMap = { LOAD: "Adição de saldo", CREDIT: "Recebimento offline", DEBIT: "Pagamento offline", WITHDRAW: "Saque Pix", VISUAL_RESERVE: "Saldo reservado em imagem", VISUAL_REDEEM: "Resgate de saldo da imagem", VISUAL_CREDIT: "Recebimento por imagem", VISUAL_REFUND_DEBIT: "Devolução de compra visual", WALLET_TRANSFER_DEBIT: "Transferência enviada", TRANSFER_IN: "Transferência recebida", TRANSFER_OUT: "Transferência enviada", QR_RECEIVED: "Pagamento QR recebido", QR_SENT: "Pagamento QR enviado", VISUAL_RECEIVED: "Pagamento visual recebido", VISUAL_SENT: "Pagamento visual enviado", REFUND_SENT: "Devolução enviada", REFUND_RECEIVED: "Devolução recebida" };
       el.innerHTML = `
         <div class="screen-nav"><button class="back-btn" type="button" data-act="back">←</button><span class="screen-title">Histórico de Transações</span></div>
         <div class="history-summary"><span>Total de movimentações</span><strong>${rows.length}</strong></div>
