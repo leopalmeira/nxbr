@@ -594,6 +594,145 @@ class NxBrServerService:
                 self.db.conn.rollback()
                 raise
 
+    def get_wallet_history(self, *, wallet_id: str, nonce: str, timestamp: int, signature_hex: str, now: int | None = None) -> dict[str, Any]:
+        ts = int(time.time()) if now is None else int(now)
+        payload = {"action": "WALLET_HISTORY", "wallet_id": wallet_id, "nonce": nonce, "timestamp": timestamp}
+        with self.db._lock:
+            self.db.conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._verify_visual_request(wallet_id=wallet_id, action="WALLET_HISTORY", payload=payload, signature_hex=signature_hex, timestamp=timestamp, now=ts)
+                self.db.conn.execute("INSERT INTO visual_api_nonces (nonce,wallet_id,action,created_at) VALUES (?,?,?,?)", (nonce,wallet_id,"WALLET_HISTORY",ts))
+                rows = []
+                transfers = self.db.conn.execute("""
+                    SELECT t.transfer_id AS transaction_id, t.sender_wallet_id, t.receiver_wallet_id,
+                           t.amount_cents, t.refunded_cents, t.created_at,
+                           s.holder_name AS sender_name, r.holder_name AS receiver_name
+                    FROM wallet_transfers t
+                    JOIN wallets s ON s.wallet_id=t.sender_wallet_id
+                    JOIN wallets r ON r.wallet_id=t.receiver_wallet_id
+                    WHERE t.sender_wallet_id=? OR t.receiver_wallet_id=?
+                    ORDER BY t.created_at DESC
+                """, (wallet_id,wallet_id)).fetchall()
+                for t in transfers:
+                    incoming = t["receiver_wallet_id"] == wallet_id
+                    rows.append({
+                        "transaction_id": t["transaction_id"], "transaction_type": "WALLET_TRANSFER",
+                        "type": "TRANSFER_IN" if incoming else "TRANSFER_OUT",
+                        "counterparty": t["sender_name"] if incoming else t["receiver_name"],
+                        "counterparty_wallet_id": t["sender_wallet_id"] if incoming else t["receiver_wallet_id"],
+                        "sender_wallet_id": t["sender_wallet_id"], "receiver_wallet_id": t["receiver_wallet_id"],
+                        "sender_name": t["sender_name"], "receiver_name": t["receiver_name"],
+                        "amount_cents": int(t["amount_cents"]), "refunded_cents": int(t["refunded_cents"] or 0),
+                        "refundable_cents": max(0,int(t["amount_cents"])-int(t["refunded_cents"] or 0)) if incoming else 0,
+                        "created_at": int(t["created_at"]), "status": "SETTLED",
+                    })
+                settled = self.db.conn.execute("""
+                    SELECT x.tx_id AS transaction_id, x.sender_id, x.receiver_id, x.amount_cents,
+                           x.refunded_cents, x.tx_timestamp, x.first_seen_at,
+                           s.holder_name AS sender_name, r.holder_name AS receiver_name
+                    FROM settled_transactions x
+                    JOIN wallets s ON s.wallet_id=x.sender_id
+                    JOIN wallets r ON r.wallet_id=x.receiver_id
+                    WHERE (x.sender_id=? OR x.receiver_id=?) AND x.status='SETTLED'
+                    ORDER BY x.tx_timestamp DESC
+                """, (wallet_id,wallet_id)).fetchall()
+                for t in settled:
+                    incoming = t["receiver_id"] == wallet_id
+                    rows.append({
+                        "transaction_id": t["transaction_id"], "transaction_type": "QR_PAYMENT",
+                        "type": "QR_RECEIVED" if incoming else "QR_SENT",
+                        "counterparty": t["sender_name"] if incoming else t["receiver_name"],
+                        "counterparty_wallet_id": t["sender_id"] if incoming else t["receiver_id"],
+                        "sender_wallet_id": t["sender_id"], "receiver_wallet_id": t["receiver_id"],
+                        "sender_name": t["sender_name"], "receiver_name": t["receiver_name"],
+                        "amount_cents": int(t["amount_cents"]), "refunded_cents": int(t["refunded_cents"] or 0),
+                        "refundable_cents": max(0,int(t["amount_cents"])-int(t["refunded_cents"] or 0)) if incoming else 0,
+                        "created_at": int(t["tx_timestamp"] or t["first_seen_at"]), "status": t["status"],
+                    })
+                visual = self.db.conn.execute("""
+                    SELECT v.tx_id AS transaction_id, v.amount_cents, v.refunded_cents, v.created_at,
+                           v.seller_wallet_id, v.buyer_wallet_id,
+                           s.holder_name AS seller_name, b.holder_name AS buyer_name
+                    FROM visual_transactions v
+                    JOIN wallets s ON s.wallet_id=v.seller_wallet_id
+                    LEFT JOIN wallets b ON b.wallet_id=v.buyer_wallet_id
+                    WHERE v.seller_wallet_id=? OR v.buyer_wallet_id=?
+                    ORDER BY v.created_at DESC
+                """, (wallet_id,wallet_id)).fetchall()
+                for t in visual:
+                    incoming = t["seller_wallet_id"] == wallet_id
+                    rows.append({
+                        "transaction_id": t["transaction_id"], "transaction_type": "VISUAL_PAYMENT",
+                        "type": "VISUAL_RECEIVED" if incoming else "VISUAL_SENT",
+                        "counterparty": (t["buyer_name"] or "Comprador") if incoming else t["seller_name"],
+                        "counterparty_wallet_id": t["buyer_wallet_id"] if incoming else t["seller_wallet_id"],
+                        "sender_wallet_id": t["buyer_wallet_id"], "receiver_wallet_id": t["seller_wallet_id"],
+                        "sender_name": t["buyer_name"] or "Comprador", "receiver_name": t["seller_name"],
+                        "amount_cents": int(t["amount_cents"]), "refunded_cents": int(t["refunded_cents"] or 0),
+                        "refundable_cents": max(0,int(t["amount_cents"])-int(t["refunded_cents"] or 0)) if incoming and t["buyer_wallet_id"] else 0,
+                        "created_at": int(t["created_at"]), "status": "SETTLED",
+                    })
+                rows.sort(key=lambda item: item["created_at"], reverse=True)
+                self.db.conn.commit()
+                return {"wallet_id": wallet_id, "transactions": rows, "queried_at": ts}
+            except Exception:
+                self.db.conn.rollback()
+                raise
+
+    def refund_wallet_transaction(self, *, wallet_id: str, transaction_type: str, transaction_id: str,
+                                  amount_cents: int, nonce: str, timestamp: int, signature_hex: str,
+                                  now: int | None = None) -> dict[str, Any]:
+        ts = int(time.time()) if now is None else int(now)
+        if isinstance(amount_cents, bool) or not isinstance(amount_cents, int) or amount_cents <= 0:
+            raise ProtocolError("Informe um valor válido para a devolução.")
+        payload = {"action":"WALLET_REFUND","wallet_id":wallet_id,"transaction_type":transaction_type,
+                   "transaction_id":transaction_id,"amount_cents":amount_cents,"nonce":nonce,"timestamp":timestamp}
+        with self.db._lock:
+            self.db.conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._verify_visual_request(wallet_id=wallet_id, action="WALLET_REFUND", payload=payload,
+                                            signature_hex=signature_hex, timestamp=timestamp, now=ts)
+                self.db.conn.execute("INSERT INTO visual_api_nonces (nonce,wallet_id,action,created_at) VALUES (?,?,?,?)",
+                                     (nonce,wallet_id,"WALLET_REFUND",ts))
+                if transaction_type == "WALLET_TRANSFER":
+                    tx = self.db.conn.execute("SELECT * FROM wallet_transfers WHERE transfer_id=?", (transaction_id,)).fetchone()
+                    if tx is None or tx["receiver_wallet_id"] != wallet_id:
+                        raise AuthenticationError("Somente a carteira que recebeu pode devolver esta transferência.")
+                    sender_id, receiver_id = tx["sender_wallet_id"], tx["receiver_wallet_id"]
+                    refunded = int(tx["refunded_cents"] or 0)
+                    total = int(tx["amount_cents"])
+                    table, id_col = "wallet_transfers", "transfer_id"
+                elif transaction_type == "QR_PAYMENT":
+                    tx = self.db.conn.execute("SELECT * FROM settled_transactions WHERE tx_id=? AND status='SETTLED'", (transaction_id,)).fetchone()
+                    if tx is None or tx["receiver_id"] != wallet_id:
+                        raise AuthenticationError("Somente a carteira que recebeu pode devolver este pagamento.")
+                    sender_id, receiver_id = tx["sender_id"], tx["receiver_id"]
+                    refunded = int(tx["refunded_cents"] or 0)
+                    total = int(tx["amount_cents"])
+                    table, id_col = "settled_transactions", "tx_id"
+                else:
+                    raise ProtocolError("Tipo de operação não permite devolução por este fluxo.")
+                remaining = total - refunded
+                if amount_cents > remaining:
+                    raise ProtocolError("O valor informado supera o saldo disponível para devolução.")
+                receiver = self.db.conn.execute("SELECT server_balance_cents FROM wallets WHERE wallet_id=?", (receiver_id,)).fetchone()
+                if receiver is None or int(receiver["server_balance_cents"]) < amount_cents:
+                    raise InsufficientFundsError("Saldo disponível insuficiente na carteira que recebeu.")
+                self.db.conn.execute("UPDATE wallets SET server_balance_cents=server_balance_cents-?,last_sync_at=? WHERE wallet_id=?", (amount_cents,ts,receiver_id))
+                self.db.conn.execute("UPDATE wallets SET server_balance_cents=server_balance_cents+?,last_sync_at=? WHERE wallet_id=?", (amount_cents,ts,sender_id))
+                self.db.conn.execute(f"UPDATE {table} SET refunded_cents=refunded_cents+? WHERE {id_col}=?", (amount_cents,transaction_id))
+                refund_id = "nwrf_" + secrets.token_hex(12)
+                self.db.append_audit(event_type="WALLET_TRANSACTION_REFUNDED",wallet_id=wallet_id,ref_id=refund_id,
+                                     amount_cents=amount_cents,details={"transaction_id":transaction_id,
+                                     "transaction_type":transaction_type,"sender_wallet_id":sender_id},now=ts)
+                self.db.conn.commit()
+                return {"status":"REFUNDED","refund_id":refund_id,"transaction_id":transaction_id,
+                        "refunded_cents":amount_cents,"remaining_refundable_cents":remaining-amount_cents,
+                        "sender_wallet_id":sender_id,"receiver_wallet_id":receiver_id,"issued_at":ts}
+            except Exception:
+                self.db.conn.rollback()
+                raise
+
     def get_wallet_balance_snapshot(self, *, wallet_id: str, nonce: str, timestamp: int, signature_hex: str, now: int | None = None) -> dict[str, Any]:
         ts=int(time.time()) if now is None else int(now)
         payload={"action":"WALLET_BALANCE_SYNC","wallet_id":wallet_id,"nonce":nonce,"timestamp":timestamp}
