@@ -258,6 +258,18 @@ class NxBrDatabase:
                 FOREIGN KEY(receiver_wallet_id) REFERENCES wallets(wallet_id)
             );
 
+            CREATE TABLE IF NOT EXISTS wallet_refunds (
+                refund_id TEXT PRIMARY KEY,
+                original_transaction_id TEXT NOT NULL,
+                original_transaction_type TEXT NOT NULL,
+                sender_wallet_id TEXT NOT NULL,
+                receiver_wallet_id TEXT NOT NULL,
+                amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
+                created_at INTEGER NOT NULL,
+                FOREIGN KEY(sender_wallet_id) REFERENCES wallets(wallet_id),
+                FOREIGN KEY(receiver_wallet_id) REFERENCES wallets(wallet_id)
+            );
+
             CREATE TABLE IF NOT EXISTS wallet_numeric_codes (
                 numeric_code TEXT PRIMARY KEY CHECK(length(numeric_code) = 10),
                 wallet_id TEXT NOT NULL UNIQUE,
