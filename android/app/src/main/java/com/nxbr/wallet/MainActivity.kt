@@ -116,7 +116,20 @@ class MainActivity : Activity() {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val target = request?.url ?: return true
-                return target.scheme != "https" || target.host != trustedWebHost
+                // Keep the NXBR app inside its trusted HTTPS origin. APK downloads and
+                // other external HTTPS destinations must open in Android's browser;
+                // silently returning true here used to cancel the GitHub APK redirect.
+                if (target.scheme == "https" && target.host == trustedWebHost) return false
+                if (target.scheme == "https") {
+                    return try {
+                        startActivity(Intent(Intent.ACTION_VIEW, target).addCategory(Intent.CATEGORY_BROWSABLE))
+                        true
+                    } catch (_: Exception) {
+                        true
+                    }
+                }
+                // Never hand non-HTTPS links to another application.
+                return true
             }
         }
         webView.addJavascriptInterface(NxBrNfcJavascriptBridge(), "NxBrNfcNative")
