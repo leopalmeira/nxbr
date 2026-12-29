@@ -306,9 +306,8 @@ class NxBrServerService:
             raise ProtocolError("A senha de pagamento deve conter seis dígitos.")
         if not re.fullmatch(r"[0-9a-f]{32,64}", nonce):
             raise ProtocolError("Nonce da senha de pagamento inválido.")
-        commitment = hashlib.sha256((pin + nonce).encode("ascii")).hexdigest()
         payload = {"action": "VISUAL_PIN_SET", "wallet_id": wallet_id,
-                   "pin_commitment": commitment, "nonce": nonce, "timestamp": timestamp}
+                   "pin": pin, "nonce": nonce, "timestamp": timestamp}
         with self.db._lock:
             self.db.conn.execute("BEGIN IMMEDIATE")
             try:
