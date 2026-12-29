@@ -179,6 +179,37 @@ class NxBrDatabase:
             CREATE INDEX IF NOT EXISTS idx_visual_objects_status
                 ON visual_objects(status, balance_cents);
 
+            CREATE TABLE IF NOT EXISTS visual_payment_pins (
+                wallet_id TEXT PRIMARY KEY,
+                pin_salt BLOB NOT NULL,
+                pin_hash BLOB NOT NULL,
+                failed_attempts INTEGER NOT NULL DEFAULT 0,
+                locked_until INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                FOREIGN KEY(wallet_id) REFERENCES wallets(wallet_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS visual_payment_requests (
+                request_id TEXT PRIMARY KEY,
+                object_id TEXT NOT NULL,
+                buyer_wallet_id TEXT NOT NULL,
+                seller_wallet_id TEXT NOT NULL,
+                amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
+                anchors_matched INTEGER NOT NULL,
+                features_matched INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'PENDING',
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                approved_at INTEGER,
+                transaction_id TEXT,
+                FOREIGN KEY(object_id) REFERENCES visual_objects(object_id),
+                FOREIGN KEY(buyer_wallet_id) REFERENCES wallets(wallet_id),
+                FOREIGN KEY(seller_wallet_id) REFERENCES wallets(wallet_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_visual_requests_buyer_status
+                ON visual_payment_requests(buyer_wallet_id, status, expires_at);
+
             CREATE TABLE IF NOT EXISTS network_fee_pool (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 balance_cents INTEGER NOT NULL DEFAULT 0,
