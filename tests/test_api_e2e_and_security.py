@@ -69,6 +69,28 @@ def test_api_strict_validation_rejects_extra_fields_and_invalid_amounts(tmp_path
     assert r2.status_code == 422
 
 
+def test_wallet_transfer_request_accepts_signed_action_field(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "transfer-validation.db")
+    client = TestClient(app)
+    # A assinatura é inválida e a carteira não existe de propósito: o importante
+    # é provar que o schema aceita o payload real do app e avança para autenticação,
+    # em vez de rejeitá-lo antes com 422 por causa do campo "action".
+    response = client.post(
+        "/api/v1/wallets/transfer",
+        json={
+            "action": "WALLET_TRANSFER",
+            "wallet_id": "NXBR-USER-TEST01",
+            "receiver_wallet_id": "NXBR-USER-TEST02",
+            "amount_cents": 100,
+            "nonce": "ab" * 16,
+            "timestamp": int(time.time()),
+            "signature_hex": "00" * 64,
+        },
+    )
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Carteira inexistente, revogada ou indisponível."
+
+
 def test_api_rate_limiting_enforced(tmp_path: Path) -> None:
     app = create_app(db_path=tmp_path / "rl.db", rate_limit_max=5)
     client = TestClient(app)
