@@ -136,6 +136,37 @@
     }
   }
 
+  async function captureVisualPhoto(slotId, stage) {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("A câmera não está disponível neste aparelho ou navegador.");
+    stopCamera(slotId);
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" } } });
+    state.activeCameras[slotId] = stream;
+    stage.classList.add("camera-active");
+    stage.innerHTML = '<video class="visual-live-video" autoplay muted playsinline></video><div class="visual-crop-guide" aria-hidden="true"><span>ENQUADRE O OBJETO NESTA ÁREA</span></div><button class="visual-shutter" type="button" aria-label="Fotografar objeto">◎</button>';
+    const video = stage.querySelector("video");
+    video.srcObject = stream;
+    try { await video.play(); } catch (e) { stopCamera(slotId); stage.classList.remove("camera-active"); throw new Error("Não foi possível iniciar a imagem da câmera."); }
+    return await new Promise((resolve, reject) => {
+      const shutter = stage.querySelector(".visual-shutter");
+      shutter.addEventListener("click", async () => {
+        shutter.disabled = true;
+        try {
+          const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
+          const sx = Math.round(vw * 0.08), sy = Math.round(vh * 0.12);
+          const sw = Math.round(vw * 0.84), sh = Math.round(vh * 0.76);
+          const canvas = document.createElement("canvas");
+          canvas.width = sw; canvas.height = sh;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) throw new Error("Não foi possível preparar a fotografia.");
+          ctx.drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
+          const blob = await new Promise((ok, no) => canvas.toBlob(v => v ? ok(v) : no(new Error("Não foi possível capturar a fotografia.")), "image/jpeg", 0.92));
+          const photo = new File([blob], "nxbr-objeto-" + Date.now() + ".jpg", { type: "image/jpeg" });
+          stopCamera(slotId); stage.classList.remove("camera-active"); resolve(photo);
+        } catch (e) { stopCamera(slotId); stage.classList.remove("camera-active"); reject(e); }
+      }, { once: true });
+    });
+  }
+
   function setScreen(slot, screen, data = {}) {
     stopCamera(slot.id);
     slot.screen = screen;
@@ -541,59 +572,18 @@
       const stage = el.querySelector(`#visual-create-stage-${slot.id}`);
       const submit = el.querySelector(`#visual-create-submit-${slot.id}`);
       const error = el.querySelector(`#visual-create-error-${slot.id}`);
-      let liveCameraVideo = null;
       cameraButton.addEventListener("click", async () => {
         error.textContent = "";
-        if (!file) {
-          error.textContent = "O recurso de fotografia não foi carregado. Atualize o aplicativo e tente novamente.";
-          return;
-        }
-        // A câmera permanece dentro da tela NXBR; não abre outro aplicativo nem
-        // tira o usuário da carteira durante a criação da moeda visual.
-        if (liveCameraVideo && state.activeCameras[slot.id]) {
-          try {
-            const canvas = document.createElement("canvas");
-            canvas.width = liveCameraVideo.videoWidth || 1280;
-            canvas.height = liveCameraVideo.videoHeight || 720;
-            canvas.getContext("2d").drawImage(liveCameraVideo, 0, 0, canvas.width, canvas.height);
-            const blob = await new Promise((resolve, reject) =>
-              canvas.toBlob(value => value ? resolve(value) : reject(new Error("Não foi possível capturar a imagem.")), "image/jpeg", 0.92)
-            );
-            const photo = new File([blob], "nxbr-moeda-" + Date.now() + ".jpg", { type: "image/jpeg" });
-            const transfer = new DataTransfer();
-            transfer.items.add(photo);
-            file.files = transfer.files;
-            file.dispatchEvent(new Event("change", { bubbles: true }));
-            stopCamera(slot.id);
-            liveCameraVideo = null;
-            cameraButton.querySelector("strong").textContent = "Fotografia carregada — abrir câmera novamente";
-            cameraButton.querySelector("small").textContent = "A imagem foi capturada dentro do NXBR";
-          } catch (captureError) {
-            error.textContent = captureError.message || "Não foi possível tirar a foto.";
-          }
-          return;
-        }
+        cameraButton.disabled = true;
         try {
-          if (!navigator.mediaDevices?.getUserMedia) throw new Error("A câmera não está disponível neste aparelho ou navegador.");
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" } } });
-          state.activeCameras[slot.id] = stream;
-          const video = document.createElement("video");
-          video.autoplay = true;
-          video.muted = true;
-          video.playsInline = true;
-          video.setAttribute("playsinline", "");
-          video.style.cssText = "display:block;width:100%;max-height:55vh;object-fit:contain;border-radius:12px;background:#000;";
-          video.srcObject = stream;
-          stage.replaceChildren(video);
-          liveCameraVideo = video;
-          await video.play();
-          cameraButton.querySelector("strong").textContent = "Tirar foto";
-          cameraButton.querySelector("small").textContent = "Enquadre o papel ou objeto e toque novamente";
+          const photo = await captureVisualPhoto(slot.id, stage);
+          const transfer = new DataTransfer(); transfer.items.add(photo);
+          file.files = transfer.files; file.dispatchEvent(new Event("change", { bubbles: true }));
+          cameraButton.querySelector("strong").textContent = "Fotografar novamente";
+          cameraButton.querySelector("small").textContent = "A imagem foi capturada na área marcada";
         } catch (cameraError) {
-          stopCamera(slot.id);
-          liveCameraVideo = null;
-          error.textContent = cameraError.message || "Não foi possível abrir a câmera. Verifique a permissão de câmera do NXBR.";
-        }
+          error.textContent = cameraError.message || "Não foi possível fotografar o objeto.";
+        } finally { cameraButton.disabled = false; }
       });
       let imageB64 = null;
       const points = [
@@ -667,7 +657,8 @@
           <h2 class="visual-work-title">Informe o valor e fotografe</h2>
           <p class="visual-work-copy">Digite o valor da compra e fotografe o papel ou objeto apresentado pelo cliente. O saldo é verificado em segundo plano e nunca é exibido ao vendedor.</p>
           <div class="visual-field-group"><label for="visual-pay-amount-${slot.id}">Valor da compra</label><div class="visual-amount-field"><span>NXBR</span><input id="visual-pay-amount-${slot.id}" inputmode="decimal" placeholder="0,00" autocomplete="off"></div></div>
-          <label class="visual-camera-button" for="visual-pay-file-${slot.id}"><span class="visual-camera-icon">◎</span><span><strong>Fotografar papel ou objeto</strong><small>Enquadre o objeto apresentado pelo cliente</small></span><span class="visual-camera-arrow">›</span><input id="visual-pay-file-${slot.id}" type="file" accept="image/*" capture="environment"></label>
+          <button class="visual-camera-button" id="visual-pay-camera-${slot.id}" type="button"><span class="visual-camera-icon">◎</span><span><strong>Abrir câmera</strong><small>Enquadre o objeto na área marcada e fotografe</small></span><span class="visual-camera-arrow">›</span></button>
+          <input id="visual-pay-file-${slot.id}" type="file" accept="image/*" capture="environment" aria-label="Fotografar objeto para cobrança" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;">
           <div class="visual-photo-stage" id="visual-pay-stage-${slot.id}"><div class="visual-photo-empty"><span>◎</span><strong>Aguardando fotografia</strong><small>A imagem será analisada durante a cobrança</small></div><img id="visual-pay-preview-${slot.id}" alt="Prévia do objeto fotografado" hidden></div>
           <div class="visual-field-group"><label for="visual-pay-pin-${slot.id}">Senha da carteira do vendedor</label><input class="visual-pin-input" id="visual-pay-pin-${slot.id}" type="password" inputmode="numeric" maxlength="6" placeholder="Digite seus 6 dígitos" autocomplete="current-password"></div>
           <button class="cta-btn visual-submit" id="visual-pay-submit-${slot.id}" type="button" disabled>Confirmar compra</button>
@@ -677,6 +668,7 @@
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "visual-intro");
       const file = el.querySelector("#visual-pay-file-" + slot.id);
+      const cameraButton = el.querySelector("#visual-pay-camera-" + slot.id);
       const preview = el.querySelector("#visual-pay-preview-" + slot.id);
       const stage = el.querySelector("#visual-pay-stage-" + slot.id);
       const amountInput = el.querySelector("#visual-pay-amount-" + slot.id);
@@ -684,6 +676,17 @@
       const submit = el.querySelector("#visual-pay-submit-" + slot.id);
       const error = el.querySelector("#visual-pay-error-" + slot.id);
       let imageB64 = null;
+      cameraButton.addEventListener("click", async () => {
+        error.textContent = ""; cameraButton.disabled = true;
+        try {
+          const photo = await captureVisualPhoto(slot.id, stage);
+          const transfer = new DataTransfer(); transfer.items.add(photo);
+          file.files = transfer.files; file.dispatchEvent(new Event("change", { bubbles: true }));
+          cameraButton.querySelector("strong").textContent = "Fotografar novamente";
+          cameraButton.querySelector("small").textContent = "Objeto capturado para validação";
+        } catch (cameraError) { error.textContent = cameraError.message || "Não foi possível fotografar o objeto."; }
+        finally { cameraButton.disabled = false; }
+      });
       file.addEventListener("change", async () => {
         try { const selected = file.files && file.files[0]; if (!selected) return;
           submit.disabled = true; error.textContent = ""; imageB64 = await visualImageToDataUrl(selected);
