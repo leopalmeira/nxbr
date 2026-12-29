@@ -131,6 +131,7 @@ class VisualRedeemRequest(VisualHistoryRequest):
     object_id: str = Field(min_length=8,max_length=64)
 
 class VisualRefundRequest(VisualHistoryRequest):
+    action: Literal["VISUAL_REFUND"]
     transaction_id: str = Field(min_length=8,max_length=64)
     amount_cents: int = Field(gt=0,le=10_000_000)
 
