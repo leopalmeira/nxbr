@@ -889,8 +889,16 @@
 
     // ===================== 5. PAGAR — MOSTRA NOME DA PESSOA E VALOR =====================
     if (slot.screen === "pay-confirm") {
-      const { preview } = slot.data;
-      const { charge, balanceAfterCents, sufficientFunds } = preview;
+      const preview = slot.data.preview || {};
+      const charge = preview.charge || preview;
+      const amountCents = Number(charge.amount_cents ?? charge.amountCents ?? 0);
+      const receiverName = charge.receiver_name || charge.receiverName || "Recebedor NXBR";
+      const balanceAfterCents = Number(preview.balanceAfterCents ?? preview.balance_after_cents ?? (wallet.balanceCents - amountCents));
+      const sufficientFunds = Boolean(preview.sufficientFunds ?? preview.sufficient_funds ?? (wallet.balanceCents >= amountCents));
+      if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || !charge.receiver_id) {
+        setScreen(slot, "pay-input", { error: "Cobrança inválida ou incompatível. Peça ao cobrador para gerar um novo QR Code." });
+        return;
+      }
       el.innerHTML = `
         <div class="screen-nav">
           <button class="back-btn" type="button" data-act="back">← Voltar</button>
@@ -898,11 +906,11 @@
         </div>
         ${errHtml}
         <div class="confirm-card">
-          <div class="verified-badge">✓ Identidade Verificada Offline</div>
+          <div class="verified-badge">✓ Cobrança assinada e verificada</div>
           <div class="recipient-label">Você está pagando para</div>
-          <div class="recipient-name">${escapeHtml(charge.receiver_name)}</div>
-          <div class="recipient-label">Valor</div>
-          <div class="confirm-amount">${formatNXBR(charge.amount_cents)}</div>
+          <div class="recipient-name">${escapeHtml(receiverName)}</div>
+          <div class="recipient-label">Valor exato da cobrança</div>
+          <div class="confirm-amount">${formatNXBR(amountCents)}</div>
           <div class="confirm-balance-diff">
             Saldo atual: <strong>${formatNXBR(wallet.balanceCents)}</strong><br/>
             Saldo após pagar: <strong style="color:${sufficientFunds ? "#34d399" : "#f87171"}">${formatNXBR(balanceAfterCents)}</strong>
@@ -910,7 +918,7 @@
         </div>
         ${
           sufficientFunds
-            ? '<button class="cta-btn" type="button" data-act="go-pin">Pagar Agora (Digitar PIN)</button>'
+            ? '<button class="cta-btn" type="button" data-act="go-pin">Confirmar e pagar</button>'
             : '<div class="error-toast">Saldo insuficiente para concluir este pagamento.</div>'
         }
         <button class="cta-secondary" type="button" data-act="cancel">Cancelar</button>
