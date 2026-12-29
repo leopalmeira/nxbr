@@ -70,6 +70,8 @@ def test_sensitive_wallet_and_audit_reads_require_authentication(
 
     assert client.get("/api/v1/wallets").status_code == 401
     assert client.get("/api/v1/wallets/NXBR-USER-TEST01").status_code == 401
+    assert client.get("/api/v1/visual/fees").status_code == 401
+    assert client.get("/api/v1/visual/payment-requests").status_code == 401
     assert client.get("/api/v1/audit").status_code == 503
 
 
