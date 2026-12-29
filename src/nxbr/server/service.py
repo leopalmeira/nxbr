@@ -886,7 +886,7 @@ class NxBrServerService:
             test_voucher = None
             test_email = os.environ.get("NXBR_TEST_ACCOUNT_EMAIL", "").strip().lower()
             test_amount = int(os.environ.get("NXBR_TEST_CREDIT_CENTS", "1000000"))
-            if test_email and document.strip().lower() == test_email:
+            if os.environ.get("NXBR_ENABLE_TEST_CREDIT", "").lower() == "true" and test_email and document.strip().lower() == test_email:
                 if test_amount != 1_000_000:
                     raise ProtocolError("O crédito de teste deve permanecer limitado a 10.000 NXBR.")
                 existing_grant = self.db.conn.execute(
@@ -928,6 +928,8 @@ class NxBrServerService:
     def claim_test_credit(self, wallet_id: str, *, now: int | None = None) -> LoadVoucher:
         """Entrega/recupera o voucher único da conta de teste configurada no ambiente."""
         ts = int(time.time()) if now is None else int(now)
+        if os.environ.get("NXBR_ENABLE_TEST_CREDIT", "").lower() != "true":
+            raise ProtocolError("Crédito de teste desabilitado.")
         email = os.environ.get("NXBR_TEST_ACCOUNT_EMAIL", "").strip().lower()
         amount = int(os.environ.get("NXBR_TEST_CREDIT_CENTS", "1000000"))
         if not email or amount != 1_000_000:
