@@ -40,3 +40,18 @@ def test_low_detail_images_are_rejected_instead_of_guessed():
     points = [{"x": 1000 + i * 1500, "y": 5000} for i in range(5)]
     with pytest.raises(ValueError, match="detalhes locais suficientes"):
         extract_fingerprint(blank, points)
+
+
+def test_legacy_fingerprint_without_saved_anchor_coordinates_fails_closed():
+    from nxbr.server.visual import match_fingerprint
+
+    legacy = {
+        "version": 1,
+        "anchors": [[128, 128, 128] for _ in range(5)],
+        "grid": [0.5] * 256,
+        "histograms": [[0.125] * 8 for _ in range(3)],
+    }
+    matched, anchors, features = match_fingerprint(legacy, _texture())
+    assert not matched
+    assert anchors == 0
+    assert features == 0
