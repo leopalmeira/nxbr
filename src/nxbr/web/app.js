@@ -151,7 +151,7 @@
     if (state.airplaneMode) {
       throw new Error("Modo Avião ativo: esta ação exige conexão com a internet.");
     }
-    const authRequired = /\/api\/v1\/(wallets\/[^/]+\/numeric-code|pix\/load)/.test(path);
+    const authRequired = /\/api\/v1\/(wallets\/[^/]+\/numeric-code|wallets\/by-number\/[^/]+\/public|wallets\/[^/]+\/public|credits\/redeem|pix\/load)/.test(path);
     const authHeaders = authRequired && state.accountAuth
       ? { Authorization: "Basic " + btoa(state.accountAuth.email + ":" + state.accountAuth.password) }
       : {};
@@ -359,7 +359,8 @@
               await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
             }
           } catch (claimError) {
-            if (!String(claimError.message || claimError).includes("não está autorizada")) throw claimError;
+            const message = String(claimError.message || claimError);
+            if (!message.includes("não está autorizada") && !message.toLowerCase().includes("desabilitado")) throw claimError;
           }
         }
         state.caPublicKey = wallet.caPublicKey; state.latestCrl = wallet.crl;
