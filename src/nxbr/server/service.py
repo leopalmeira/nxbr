@@ -578,6 +578,8 @@ class NxBrServerService:
                 self.db.conn.execute("INSERT INTO visual_api_nonces (nonce,wallet_id,action,created_at) VALUES (?,?,?,?)",(nonce,wallet_id,"VISUAL_REFUND",ts))
                 tx=self.db.conn.execute("SELECT * FROM visual_transactions WHERE tx_id=?",(transaction_id,)).fetchone()
                 if tx is None or tx["seller_wallet_id"]!=wallet_id: raise AuthenticationError("Operação não pertence à carteira autenticada.")
+                if not tx["buyer_wallet_id"]:
+                    raise ProtocolError("Esta operação não possui uma carteira pagadora vinculada para receber a devolução.")
                 refundable=int(tx["amount_cents"])-int(tx["refunded_cents"] or 0)
                 if amount_cents>refundable: raise ProtocolError("Valor acima do disponível para devolução.")
                 seller=self.db.conn.execute("SELECT server_balance_cents FROM wallets WHERE wallet_id=?",(wallet_id,)).fetchone()
