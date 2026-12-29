@@ -136,7 +136,13 @@ def test_success_is_single_use_and_replay_does_not_change_balance(payment_env):
     result = approve(request_id)
     after_success = _balances(db, buyer, (seller_a, seller_b))
     assert result["status"] == "APPROVED"
+    assert result["receipt"]["kind"] == "VISUAL_PAYMENT"
+    assert result["receipt"]["wallet_id"] == buyer
     assert after_success == (before[0] - 600, before[1] + 600, before[2])
+    seller_status = service.get_visual_payment_request_status(request_id=request_id, wallet_id=seller_a)
+    assert seller_status["status"] == "APPROVED"
+    assert seller_status["receipt"]["kind"] == "VISUAL_CREDIT"
+    assert seller_status["receipt"]["wallet_id"] == seller_a
     with pytest.raises(Exception, match="utilizado"):
         approve(request_id)
     assert _balances(db, buyer, (seller_a, seller_b)) == after_success
@@ -168,3 +174,43 @@ def test_two_simultaneous_charges_cannot_spend_same_visual_balance_twice(payment
     after = _balances(db, buyer, (seller_a, seller_b))
     assert after[0] == before[0] - 800
     assert after[1] + after[2] == before[1] + before[2] + 800
+
+
+def test_pending_request_is_bound_and_does_not_debit_before_approval(payment_env):
+    service, db, buyer, seller_a, seller_b, setup, create, approve, ts = payment_env
+    before = _balances(db, buyer, (seller_a, seller_b))
+    request_id = create(seller_a, amount=250)
+    pending = service.list_visual_payment_requests(buyer_wallet_id=buyer, now=ts)
+    assert len(pending["requests"]) == 1
+    assert pending["requests"][0]["request_id"] == request_id
+    assert pending["requests"][0]["seller_wallet_id"] == seller_a
+    assert pending["requests"][0]["amount_cents"] == 250
+    assert _balances(db, buyer, (seller_a, seller_b)) == before
+
+
+def test_visual_pin_is_salted_and_not_stored_as_plaintext(payment_env):
+    service, db, buyer, seller_a, seller_b, setup, create, approve, ts = payment_env
+    setup()
+    row = db.conn.execute(
+        "SELECT pin_salt,pin_hash FROM visual_payment_pins WHERE wallet_id=?", (buyer,)
+    ).fetchone()
+    assert len(bytes(row["pin_salt"])) == 16
+    assert len(bytes(row["pin_hash"])) == 32
+    assert bytes(row["pin_hash"]) != b"654321"
+
+
+def test_invalid_buyer_signature_does_not_move_balance(payment_env, monkeypatch):
+    service, db, buyer, seller_a, seller_b, setup, create, approve, ts = payment_env
+    setup()
+    request_id = create(seller_a)
+    before = _balances(db, buyer, (seller_a, seller_b))
+
+    def reject_approval(**kwargs):
+        if kwargs.get("action") == "VISUAL_PAYMENT_APPROVE":
+            raise ValueError("bad signature")
+        return None
+
+    monkeypatch.setattr(service, "_verify_visual_request", reject_approval)
+    with pytest.raises(ValueError, match="bad signature"):
+        approve(request_id)
+    assert _balances(db, buyer, (seller_a, seller_b)) == before
