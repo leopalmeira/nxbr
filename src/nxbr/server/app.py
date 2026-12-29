@@ -492,7 +492,9 @@ def create_app(
         return {"status": "ISSUED", "load_voucher": voucher.model_dump(), "classification": "TEST_ONLY_NON_REDEEMABLE"}
 
     @app.post("/api/v1/credits/redeem")
-    def redeem_credit_code(req: RedeemCreditCodeRequest) -> dict[str, Any]:
+    def redeem_credit_code(req: RedeemCreditCodeRequest, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        if not hmac.compare_digest(req.wallet_id, authenticated_wallet_id):
+            raise HTTPException(status_code=403, detail="Resgate permitido somente para a carteira autenticada.")
         voucher = service.redeem_one_time_credit_code(wallet_id=req.wallet_id, code=req.code)
         voucher_json = voucher.model_dump_json().encode("utf-8")
         voucher_code = "NXBR1." + base64.urlsafe_b64encode(voucher_json).decode("ascii").rstrip("=")
@@ -560,11 +562,11 @@ def create_app(
         return service.get_or_create_wallet_numeric_code(wallet_id)
 
     @app.get("/api/v1/wallets/by-number/{numeric_code}/public")
-    def lookup_wallet_by_numeric_code(numeric_code: str) -> dict[str, Any]:
+    def lookup_wallet_by_numeric_code(numeric_code: str, _authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
         return service.lookup_wallet_by_numeric_code(numeric_code)
 
     @app.get("/api/v1/wallets/{wallet_id}/public")
-    def lookup_wallet_public(wallet_id: str) -> dict[str, Any]:
+    def lookup_wallet_public(wallet_id: str, _authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
         return service.lookup_wallet_public(wallet_id)
 
     @app.post("/api/v1/wallets/history")
