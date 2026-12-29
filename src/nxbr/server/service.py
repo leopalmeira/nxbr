@@ -345,7 +345,7 @@ class NxBrServerService:
                 row, anchors, features = matches[0]
                 if row["creator_wallet_id"] == wallet_id:
                     raise ProtocolError("A carteira que criou o objeto não pode receber pagamento do próprio objeto.")
-                total_debit = amount_cents + 1  # taxa única da rede: 0,01 NXBR
+                total_debit = amount_cents  # moeda visual sem taxa
                 if row["balance_cents"] < total_debit:
                     raise InsufficientFundsError("Saldo insuficiente.")
                 remaining = row["balance_cents"] - total_debit
