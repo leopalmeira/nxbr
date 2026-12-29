@@ -686,7 +686,6 @@
           <button class="cta-btn visual-submit" id="visual-pay-inspect-${slot.id}" type="button" disabled>Identificar objeto e consultar cobrança</button>
           <div id="visual-pay-confirmation-${slot.id}" class="visual-feedback" role="status" aria-live="polite"></div>
           <div id="visual-pay-pin-wrap-${slot.id}" hidden>
-            <div class="visual-field-group"><label for="visual-pay-pin-${slot.id}">Senha da carteira do vendedor</label><input class="visual-pin-input" id="visual-pay-pin-${slot.id}" type="password" inputmode="numeric" maxlength="6" placeholder="Digite seus 6 dígitos" autocomplete="current-password"></div>
             <button class="cta-btn visual-submit" id="visual-pay-submit-${slot.id}" type="button">Confirmar e receber pagamento</button>
           </div>
           <div id="visual-pay-error-${slot.id}" class="visual-feedback" role="alert" aria-live="polite"></div>
@@ -702,7 +701,6 @@
       const inspectButton = el.querySelector("#visual-pay-inspect-" + slot.id);
       const confirmation = el.querySelector("#visual-pay-confirmation-" + slot.id);
       const pinWrap = el.querySelector("#visual-pay-pin-wrap-" + slot.id);
-      const pinInput = el.querySelector("#visual-pay-pin-" + slot.id);
       const submit = el.querySelector("#visual-pay-submit-" + slot.id);
       const error = el.querySelector("#visual-pay-error-" + slot.id);
       let imageB64 = null;
@@ -751,7 +749,7 @@
           inspected = { amountCents, creatorName: result.creator_name };
           confirmation.className = "visual-feedback";
           confirmation.innerHTML = '<strong>Cobrar de ' + escapeHtml(result.creator_name) + '?</strong><br>Valor: <strong>' + escapeHtml(formatNXBR(amountCents)) + '</strong><br><button type="button" id="visual-pay-yes-' + slot.id + '" class="cta-btn">SIM, CONFIRMAR COBRANÇA</button> <button type="button" id="visual-pay-no-' + slot.id + '" class="cta-secondary">Não</button>';
-          el.querySelector("#visual-pay-yes-" + slot.id).onclick = () => { pinWrap.hidden = false; confirmation.textContent = "Cobrança autorizada pelo vendedor. Digite sua senha para concluir o recebimento."; };
+          el.querySelector("#visual-pay-yes-" + slot.id).onclick = () => { pinWrap.hidden = false; confirmation.textContent = "Confirme para concluir a cobrança. Nenhuma senha será solicitada nesta etapa."; };
           el.querySelector("#visual-pay-no-" + slot.id).onclick = () => { inspected = null; confirmation.textContent = "Cobrança cancelada. Nenhum valor foi descontado."; pinWrap.hidden = true; };
         } catch (e) {
           error.textContent = e.message || "Não foi possível identificar o objeto.";
@@ -763,12 +761,10 @@
         if (paymentRunning || !inspected || !imageB64) return;
         paymentRunning = true; submit.disabled = true; submit.classList.add("is-loading");
         try {
-          const pin = pinInput.value;
-          if (!/^\\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
           const timestamp = Math.floor(Date.now() / 1000); const nonce = Ed.bytesToHex(Ed.randomBytes(16));
           const payload = { action: "VISUAL_PAY", wallet_id: wallet.walletId, amount_cents: inspected.amountCents,
             image_hash: visualImageHash(imageB64), nonce, timestamp };
-          const signature_hex = await wallet.signApiRequest(pin, payload);
+          const signature_hex = await wallet.signApiRequestUnlocked(payload);
           const result = await apiFetch("/api/v1/visual/pay", { method: "POST",
             body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: inspected.amountCents,
               image_b64: imageB64, nonce, timestamp, signature_hex }) });
