@@ -509,6 +509,14 @@ def create_app(
     def wallet_balance(req: VisualHistoryRequest) -> dict[str, Any]:
         return service.get_wallet_balance_snapshot(wallet_id=req.wallet_id,nonce=req.nonce,timestamp=req.timestamp,signature_hex=req.signature_hex)
 
+    @app.get("/api/v1/wallets/{wallet_id}/numeric-code")
+    def get_wallet_numeric_code(wallet_id: str) -> dict[str, Any]:
+        return service.get_or_create_wallet_numeric_code(wallet_id)
+
+    @app.get("/api/v1/wallets/by-number/{numeric_code}/public")
+    def lookup_wallet_by_numeric_code(numeric_code: str) -> dict[str, Any]:
+        return service.lookup_wallet_by_numeric_code(numeric_code)
+
     @app.get("/api/v1/wallets/{wallet_id}/public")
     def lookup_wallet_public(wallet_id: str) -> dict[str, Any]:
         return service.lookup_wallet_public(wallet_id)
