@@ -1,15 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
  <defs>
-  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#202426"/><stop offset="1" stop-color="#050606"/></linearGradient>
-  <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#aeb5ba"/></linearGradient>
-  <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#00e676"/><stop offset="1" stop-color="#009447"/></linearGradient>
-  <linearGradient id="yellow" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff27a"/><stop offset="1" stop-color="#f4b900"/></linearGradient>
-  <mask id="brLetters"><rect width="128" height="128" fill="black"/><text x="64" y="79" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="39" font-weight="900" letter-spacing="-2.7" fill="white">NXBR</text><rect x="0" y="0" width="70" height="128" fill="black"/></mask>
+  <radialGradient id="bg" cx="30%" cy="18%" r="90%"><stop stop-color="#242729"/><stop offset=".58" stop-color="#0c0e0f"/><stop offset="1" stop-color="#020303"/></radialGradient>
+  <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff2b0"/><stop offset=".35" stop-color="#d99a25"/><stop offset=".7" stop-color="#fff0a0"/><stop offset="1" stop-color="#8c520c"/></linearGradient>
+  <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".42" stop-color="#d9dde0"/><stop offset="1" stop-color="#858d94"/></linearGradient>
+  <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#00f477"/><stop offset="1" stop-color="#00863e"/></linearGradient>
+  <linearGradient id="yellow" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff27b"/><stop offset="1" stop-color="#e8a900"/></linearGradient>
+  <mask id="brMask"><rect width="128" height="128" fill="black"/><text x="64" y="75" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="36" font-weight="900" letter-spacing="-2.4" fill="white">NXBR</text><rect x="0" y="0" width="69" height="128" fill="black"/></mask>
  </defs>
- <rect x="3" y="3" width="122" height="122" rx="25" fill="url(#bg)" stroke="#596166" stroke-width="1.5"/>
- <text x="64" y="79" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="39" font-weight="900" letter-spacing="-2.7" fill="url(#silver)">NXBR</text>
- <g mask="url(#brLetters)">
-  <path d="M62 85L124 45" stroke="url(#green)" stroke-width="13"/>
-  <path d="M62 94L124 54" stroke="url(#yellow)" stroke-width="8"/>
+ <rect x="3" y="3" width="122" height="122" rx="25" fill="url(#bg)" stroke="url(#gold)" stroke-width="2"/>
+ <circle cx="64" cy="64" r="48" fill="none" stroke="url(#gold)" stroke-opacity=".7" stroke-width="2.5"/>
+ <circle cx="64" cy="64" r="43.5" fill="none" stroke="#fff1bd" stroke-opacity=".16" stroke-width=".7"/>
+ <text x="64" y="75" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="36" font-weight="900" letter-spacing="-2.4" fill="url(#silver)">NXBR</text>
+ <g mask="url(#brMask)">
+  <path d="M67 83L124 47" stroke="url(#green)" stroke-width="16" stroke-linecap="butt"/>
+  <path d="M67 92L124 56" stroke="url(#yellow)" stroke-width="10" stroke-linecap="butt"/>
  </g>
 </svg>
