@@ -243,7 +243,7 @@ class NxBrDatabase:
             self.conn.execute("ALTER TABLE visual_transactions ADD COLUMN buyer_wallet_id TEXT")
         if "refunded_cents" not in visual_tx_columns:
             self.conn.execute("ALTER TABLE visual_transactions ADD COLUMN refunded_cents INTEGER NOT NULL DEFAULT 0")
-        self.conn.execute("""
+        self.conn.executescript("""
             CREATE TABLE IF NOT EXISTS wallet_transfers (
                 transfer_id TEXT PRIMARY KEY,
                 sender_wallet_id TEXT NOT NULL,
