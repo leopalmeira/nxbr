@@ -19,6 +19,8 @@
       { id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }
     ],
     activeCameras: {}, // slotId -> MediaStream
+    chargeTimers: {},
+    cameraTrackers: {},
     latestChargeOnScreen: null, // facilita teste em desktop sem câmera física
     latestPaymentOnScreen: null
   };
@@ -130,23 +132,63 @@
 
   function stopCamera(slotId) {
     const stream = state.activeCameras[slotId];
-    if (stream) {
-      stream.getTracks().forEach((t) => t.stop());
-      delete state.activeCameras[slotId];
-    }
+    if (stream) { stream.getTracks().forEach((t) => t.stop()); delete state.activeCameras[slotId]; }
+    const tracker = state.cameraTrackers[slotId];
+    if (tracker) { cancelAnimationFrame(tracker.frame); delete state.cameraTrackers[slotId]; }
+  }
+
+  async function enableContinuousAutofocus(stream) {
+    const track = stream.getVideoTracks()[0];
+    if (!track || !track.applyConstraints) return;
+    try {
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
+      const advanced = {};
+      if (Array.isArray(caps.focusMode) && caps.focusMode.includes("continuous")) advanced.focusMode = "continuous";
+      if (Array.isArray(caps.exposureMode) && caps.exposureMode.includes("continuous")) advanced.exposureMode = "continuous";
+      if (Object.keys(advanced).length) await track.applyConstraints({ advanced: [advanced] });
+    } catch (_e) {}
+  }
+
+  function startRedContourTracker(slotId, video, overlay) {
+    const ctx = overlay.getContext("2d", { alpha: true });
+    const work = document.createElement("canvas");
+    const workCtx = work.getContext("2d", { willReadFrequently: true });
+    if (!ctx || !workCtx) return;
+    const tracker = { frame: 0 };
+    state.cameraTrackers[slotId] = tracker;
+    const tick = () => {
+      if (!state.activeCameras[slotId] || video.readyState < 2) return;
+      const w = 180, h = Math.max(120, Math.round(180 * (video.videoHeight || 4) / (video.videoWidth || 3)));
+      work.width = w; work.height = h; workCtx.drawImage(video, 0, 0, w, h);
+      const data = workCtx.getImageData(0, 0, w, h).data, gray = new Uint8Array(w*h);
+      for (let i=0;i<gray.length;i++){const p=i*4;gray[i]=(data[p]*.299+data[p+1]*.587+data[p+2]*.114)|0;}
+      const ow=overlay.width=Math.max(1,Math.round(video.clientWidth*(devicePixelRatio||1)));
+      const oh=overlay.height=Math.max(1,Math.round(video.clientHeight*(devicePixelRatio||1)));
+      ctx.clearRect(0,0,ow,oh);ctx.fillStyle="rgba(255,25,25,.95)";
+      const sx=ow/w,sy=oh/h;
+      for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+        const i=y*w+x;
+        const gx=-gray[i-w-1]+gray[i-w+1]-2*gray[i-1]+2*gray[i+1]-gray[i+w-1]+gray[i+w+1];
+        const gy=-gray[i-w-1]-2*gray[i-w]-gray[i-w+1]+gray[i+w-1]+2*gray[i+w]+gray[i+w+1];
+        if(Math.abs(gx)+Math.abs(gy)>190)ctx.fillRect(x*sx,y*sy,Math.max(1.5,sx),Math.max(1.5,sy));
+      }
+      tracker.frame=requestAnimationFrame(tick);
+    };
+    tracker.frame=requestAnimationFrame(tick);
   }
 
   async function captureVisualPhoto(slotId, stage) {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("A câmera não está disponível neste aparelho ou navegador.");
     stopCamera(slotId);
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" } } });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
     state.activeCameras[slotId] = stream;
+    await enableContinuousAutofocus(stream);
     const previewNode = stage.querySelector("img");
     stage.classList.add("camera-active");
-    stage.innerHTML = '<video class="visual-live-video" autoplay muted playsinline></video><div class="visual-crop-guide" aria-hidden="true"><span>ENQUADRE O OBJETO NESTA ÁREA</span></div><button class="visual-shutter" type="button" aria-label="Fotografar objeto">◎</button>';
+    stage.innerHTML = '<video class="visual-live-video" autoplay muted playsinline></video><canvas class="visual-contour-overlay" aria-hidden="true"></canvas><div class="visual-crop-guide" aria-hidden="true"><span>CONTORNOS VERMELHOS · FOCO AUTOMÁTICO</span></div><button class="visual-shutter" type="button" aria-label="Fotografar objeto">◎</button>';
     const video = stage.querySelector("video");
     video.srcObject = stream;
-    try { await video.play(); } catch (e) { stopCamera(slotId); stage.classList.remove("camera-active"); throw new Error("Não foi possível iniciar a imagem da câmera."); }
+    try { await video.play(); startRedContourTracker(slotId, video, stage.querySelector(".visual-contour-overlay")); } catch (e) { stopCamera(slotId); stage.classList.remove("camera-active"); throw new Error("Não foi possível iniciar a imagem da câmera."); }
     return await new Promise((resolve, reject) => {
       const shutter = stage.querySelector(".visual-shutter");
       shutter.addEventListener("click", async () => {
@@ -172,6 +214,7 @@
 
   function setScreen(slot, screen, data = {}) {
     stopCamera(slot.id);
+    if (state.chargeTimers[slot.id]) { clearInterval(state.chargeTimers[slot.id]); delete state.chargeTimers[slot.id]; }
     slot.screen = screen;
     slot.data = data;
     renderStage();
@@ -950,7 +993,7 @@
       const preview = slot.data.preview || {};
       const charge = preview.charge || preview;
       const amountCents = Number(charge.amount_cents ?? charge.amountCents ?? 0);
-      const receiverName = charge.receiver_name || charge.receiverName || "Recebedor NXBR";
+      const receiverName = charge.receiver_name || charge.receiverName || charge.holder_name || charge.holderName || "Recebedor não identificado";
       const balanceAfterCents = Number(preview.balanceAfterCents ?? preview.balance_after_cents ?? (wallet.balanceCents - amountCents));
       const sufficientFunds = Boolean(preview.sufficientFunds ?? preview.sufficient_funds ?? (wallet.balanceCents >= amountCents));
       if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || !charge.receiver_id) {
@@ -1345,8 +1388,9 @@
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
       state.activeCameras[slot.id] = stream;
+      await enableContinuousAutofocus(stream);
       videoEl.srcObject = stream;
       videoEl.classList.add("active");
       await videoEl.play();
