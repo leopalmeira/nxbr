@@ -238,6 +238,22 @@ class NxBrDatabase:
         visual_columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(visual_objects)").fetchall()}
         if "image_b64" not in visual_columns:
             self.conn.execute("ALTER TABLE visual_objects ADD COLUMN image_b64 TEXT NOT NULL DEFAULT ''")
+        visual_tx_columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(visual_transactions)").fetchall()}
+        if "buyer_wallet_id" not in visual_tx_columns:
+            self.conn.execute("ALTER TABLE visual_transactions ADD COLUMN buyer_wallet_id TEXT")
+        if "refunded_cents" not in visual_tx_columns:
+            self.conn.execute("ALTER TABLE visual_transactions ADD COLUMN refunded_cents INTEGER NOT NULL DEFAULT 0")
+        self.conn.execute("""
+            CREATE TABLE IF NOT EXISTS wallet_transfers (
+                transfer_id TEXT PRIMARY KEY,
+                sender_wallet_id TEXT NOT NULL,
+                receiver_wallet_id TEXT NOT NULL,
+                amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
+                created_at INTEGER NOT NULL,
+                FOREIGN KEY(sender_wallet_id) REFERENCES wallets(wallet_id),
+                FOREIGN KEY(receiver_wallet_id) REFERENCES wallets(wallet_id)
+            )
+        """)
         self.conn.commit()
 
     def append_audit(
