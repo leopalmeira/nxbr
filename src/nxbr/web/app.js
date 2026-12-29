@@ -695,6 +695,7 @@
           submit.disabled = true; error.textContent = ""; imageB64 = await visualImageToDataUrl(selected);
           preview.src = imageB64; preview.hidden = false; stage.classList.add("has-photo");
           stage.querySelector(".visual-photo-empty")?.remove(); submit.disabled = false;
+          if (amountInput.value.trim() && pinInput.value.trim()) processVisualPayment();
         } catch (e) { imageB64 = null; preview.hidden = true; submit.disabled = true; error.textContent = e.message; }
       });
       let visualPaymentRunning = false;
