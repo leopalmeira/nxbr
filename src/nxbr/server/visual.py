@@ -225,7 +225,7 @@ def match_fingerprint(fingerprint: dict[str, Any], image: Image.Image) -> tuple[
             # and relied on fixed sampling. They are deliberately not accepted.
             return False, 0, 0
 
-       points = fingerprint["points"]
+        points = fingerprint["points"]
         if len(points) != 5 or len(fingerprint["anchors"]) != 5:
             return False, 0, 0
         candidate_anchors = [_sample_patch(image, p["x"], p["y"]) for p in points]
