@@ -445,8 +445,11 @@ def create_app(
         return data
 
     @app.get("/api/v1/pix/load/{load_id}")
-    def get_pix_load_status(load_id: str) -> dict[str, Any]:
-        return service.get_pix_load_status(load_id)
+    def get_pix_load_status(load_id: str, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        data = service.get_pix_load_status(load_id)
+        if not hmac.compare_digest(str(data.get("wallet_id", "")), authenticated_wallet_id):
+            raise HTTPException(status_code=403, detail="Cobrança Pix disponível somente à carteira autenticada.")
+        return data
 
     @app.post("/api/v1/pix/load/{load_id}/confirm")
     def confirm_pix_load(load_id: str, x_nxbr_admin_token: str | None = Header(default=None)) -> dict[str, Any]:
