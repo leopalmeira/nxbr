@@ -697,8 +697,15 @@
           stage.querySelector(".visual-photo-empty")?.remove(); submit.disabled = false;
         } catch (e) { imageB64 = null; preview.hidden = true; submit.disabled = true; error.textContent = e.message; }
       });
-      submit.onclick = async () => { submit.disabled = true; submit.classList.add("is-loading");
-        try { if (!imageB64) throw new Error("Fotografe o papel ou objeto apresentado pelo cliente.");
+      let visualPaymentRunning = false;
+      const processVisualPayment = async () => {
+        if (visualPaymentRunning || !imageB64) return;
+        if (!amountInput.value.trim() || !pinInput.value.trim()) {
+          error.textContent = "Informe o valor e a senha do vendedor. O pagamento será processado automaticamente assim que os dados e a foto estiverem prontos.";
+          return;
+        }
+        visualPaymentRunning = true; submit.disabled = true; submit.classList.add("is-loading");
+        try {
           const amountCents = parseReaisToCents(amountInput.value); const pin = pinInput.value;
           if (!/^\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
           const timestamp = Math.floor(Date.now() / 1000); const nonce = Ed.bytesToHex(Ed.randomBytes(16));
@@ -707,9 +714,16 @@
           const result = await apiFetch("/api/v1/visual/pay", { method: "POST", body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: amountCents, image_b64: imageB64, nonce, timestamp, signature_hex }) });
           wallet.applyVisualReceipt(result.receipt); await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
           setScreen(slot, "visual-paid", { paidCents: result.paid_cents });
-        } catch (e) { const message = String(e && e.message ? e.message : e); error.textContent = /saldo.*insuficiente|insufficient funds/i.test(message) ? "Saldo insuficiente." : message; submit.disabled = false; }
-        finally { submit.classList.remove("is-loading"); }
-      }; return;
+        } catch (e) {
+          const message = String(e && e.message ? e.message : e);
+          error.textContent = /saldo.*insuficiente|insufficient funds/i.test(message) ? "Saldo insuficiente para esta compra." : message;
+          submit.disabled = false;
+        } finally { visualPaymentRunning = false; submit.classList.remove("is-loading"); }
+      };
+      submit.onclick = processVisualPayment;
+      amountInput.addEventListener("change", () => { if (imageB64) processVisualPayment(); });
+      pinInput.addEventListener("change", () => { if (imageB64) processVisualPayment(); });
+      return;
     }
     if (slot.screen === "visual-paid") {
       el.innerHTML = `
