@@ -121,6 +121,34 @@ class VisualPayRequest(BaseModel):
     timestamp: int = Field(gt=0)
     signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
 
+class VisualPinSetupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    pin: str = Field(min_length=6,max_length=6,pattern=r"^\d{6}$")
+    nonce: str = Field(min_length=32,max_length=64,pattern=r"^[0-9a-f]+$")
+    timestamp: int = Field(gt=0)
+    signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
+
+
+class VisualPaymentRequestCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    amount_cents: int = Field(gt=0,le=10_000_000)
+    image_b64: str = Field(min_length=100,max_length=5_500_000)
+    nonce: str = Field(min_length=32,max_length=64,pattern=r"^[0-9a-f]+$")
+    timestamp: int = Field(gt=0)
+    signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
+
+
+class VisualPaymentApproval(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    request_id: str = Field(min_length=8,max_length=64)
+    customer_pin: str = Field(min_length=6,max_length=6,pattern=r"^\d{6}$")
+    nonce: str = Field(min_length=32,max_length=64,pattern=r"^[0-9a-f]+$")
+    timestamp: int = Field(gt=0)
+    signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
+
 
 class VisualHistoryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -534,6 +562,33 @@ def create_app(
             image_b64=req.image_b64, nonce=req.nonce,
             timestamp=req.timestamp, signature_hex=req.signature_hex,
         )
+
+    @app.post("/api/v1/visual/payment-pin")
+    def set_visual_payment_pin(req: VisualPinSetupRequest, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        if not hmac.compare_digest(req.wallet_id, authenticated_wallet_id):
+            raise HTTPException(status_code=403, detail="A senha deve ser cadastrada pela própria carteira.")
+        return service.set_visual_payment_pin(wallet_id=req.wallet_id,pin=req.pin,nonce=req.nonce,
+            timestamp=req.timestamp,signature_hex=req.signature_hex)
+
+    @app.post("/api/v1/visual/payment-requests", status_code=201)
+    def create_visual_payment_request(req: VisualPaymentRequestCreate, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        if not hmac.compare_digest(req.wallet_id, authenticated_wallet_id):
+            raise HTTPException(status_code=403, detail="A cobrança deve ser criada pela carteira do vendedor autenticado.")
+        return service.create_visual_payment_request(seller_wallet_id=req.wallet_id,amount_cents=req.amount_cents,
+            image_b64=req.image_b64,nonce=req.nonce,timestamp=req.timestamp,signature_hex=req.signature_hex)
+
+    @app.get("/api/v1/visual/payment-requests")
+    def list_visual_payment_requests(authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        return service.list_visual_payment_requests(buyer_wallet_id=authenticated_wallet_id)
+
+    @app.post("/api/v1/visual/payment-requests/{request_id}/approve")
+    def approve_visual_payment(request_id: str, req: VisualPaymentApproval, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        if not hmac.compare_digest(req.wallet_id, authenticated_wallet_id):
+            raise HTTPException(status_code=403, detail="A aprovação deve ser feita pela carteira autenticada.")
+        if not hmac.compare_digest(request_id, req.request_id):
+            raise HTTPException(status_code=400, detail="Identificador do pedido divergente.")
+        return service.approve_visual_payment(buyer_wallet_id=req.wallet_id,request_id=req.request_id,
+            pin=req.customer_pin,nonce=req.nonce,timestamp=req.timestamp,signature_hex=req.signature_hex)
 
     @app.post("/api/v1/visual/pay")
     def pay_with_visual_object(_req: VisualPayRequest) -> dict[str, Any]:
