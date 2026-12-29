@@ -764,6 +764,9 @@
           const timestamp = Math.floor(Date.now() / 1000); const nonce = Ed.bytesToHex(Ed.randomBytes(16));
           const payload = { action: "VISUAL_PAY", wallet_id: wallet.walletId, amount_cents: inspected.amountCents,
             image_hash: visualImageHash(imageB64), nonce, timestamp };
+          if (typeof wallet.signApiRequestUnlocked !== "function") {
+            throw new Error("Módulo criptográfico desatualizado. Atualize a carteira e tente novamente.");
+          }
           const signature_hex = await wallet.signApiRequestUnlocked(payload);
           const result = await apiFetch("/api/v1/visual/pay", { method: "POST",
             body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: inspected.amountCents,
