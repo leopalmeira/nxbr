@@ -788,18 +788,18 @@
         <section class="visual-workspace">
           <div class="visual-step-kicker">COBRANÇA · OBJETO VINCULADO</div>
           <h2 class="visual-work-title">Fotografe o objeto do cliente</h2>
-          <p class="visual-work-copy">Informe o valor da compra e fotografe o objeto. Antes de qualquer débito, o sistema identificará o titular e mostrará o nome e o valor para sua confirmação.</p>
-          <div class="visual-field-group"><label for="visual-pay-amount-${slot.id}">Valor da compra</label><div class="visual-amount-field"><span>NXBR</span><input id="visual-pay-amount-${slot.id}" inputmode="decimal" placeholder="0,00" autocomplete="off"></div></div>
-          <button class="visual-camera-button" id="visual-pay-camera-${slot.id}" type="button"><span class="visual-camera-icon">◎</span><span><strong>Abrir câmera e fotografar objeto</strong><small>Enquadre o mesmo objeto vinculado à moeda</small></span><span class="visual-camera-arrow">›</span></button>
-          <input id="visual-pay-file-${slot.id}" type="file" accept="image/*" capture="environment" aria-label="Fotografar objeto para cobrança" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;">
-          <div class="visual-photo-stage" id="visual-pay-stage-${slot.id}"><div class="visual-photo-empty"><span>◎</span><strong>Aguardando fotografia</strong><small>A imagem será comparada com o objeto registrado</small></div><img id="visual-pay-preview-${slot.id}" alt="Prévia do objeto fotografado" hidden></div>
-          <button class="cta-btn visual-submit" id="visual-pay-inspect-${slot.id}" type="button" disabled>Identificar objeto e consultar cobrança</button>
+          <p class="visual-work-copy">Pagamento visual temporariamente indisponível. O fluxo seguro está sendo reconstruído para que o titular aprove a cobrança no próprio celular, com assinatura da carteira.</p>
+          <div class="visual-field-group"><label for="visual-pay-amount-${slot.id}">Valor da compra</label><div class="visual-amount-field"><span>NXBR</span><input id="visual-pay-amount-${slot.id}" inputmode="decimal" placeholder="0,00" autocomplete="off" disabled></div></div>
+          <button class="visual-camera-button" id="visual-pay-camera-${slot.id}" type="button" disabled><span class="visual-camera-icon">◎</span><span><strong>Câmera indisponível</strong><small>Aguardando novo fluxo de aprovação</small></span><span class="visual-camera-arrow">›</span></button>
+          <input id="visual-pay-file-${slot.id}" type="file" accept="image/*" capture="environment" aria-label="Fotografar objeto para cobrança" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;" disabled>
+          <div class="visual-photo-stage" id="visual-pay-stage-${slot.id}"><div class="visual-photo-empty"><span>◎</span><strong>Pagamento visual suspenso</strong><small>Nenhum saldo será movimentado</small></div><img id="visual-pay-preview-${slot.id}" alt="Prévia do objeto fotografado" hidden></div>
+          <button class="cta-btn visual-submit" id="visual-pay-inspect-${slot.id}" type="button" disabled>Pagamento indisponível</button>
           <div id="visual-pay-confirmation-${slot.id}" class="visual-feedback" role="status" aria-live="polite"></div>
           <div id="visual-pay-pin-wrap-${slot.id}" hidden>
-            <button class="cta-btn visual-submit visual-confirm-charge-btn" id="visual-pay-submit-${slot.id}" type="button">Confirmar e receber pagamento</button>
+            <button class="cta-btn visual-submit visual-confirm-charge-btn" id="visual-pay-submit-${slot.id}" type="button" disabled>Pagamento indisponível</button>
           </div>
-          <div id="visual-pay-error-${slot.id}" class="visual-feedback" role="alert" aria-live="polite"></div>
-          <div class="visual-secure-foot"><span>◈</span> Nenhum valor é descontado antes da confirmação do vendedor. O saldo restante do objeto permanece vinculado à imagem.</div>
+          <div id="visual-pay-error-${slot.id}" class="visual-feedback" role="alert" aria-live="polite">A aprovação deverá ocorrer no aparelho do titular, nunca no aparelho do vendedor.</div>
+          <div class="visual-secure-foot"><span>◈</span> A liquidação direta está bloqueada até que o titular possa aprovar o pedido no próprio aparelho.</div>
         </section>
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "visual-intro");
