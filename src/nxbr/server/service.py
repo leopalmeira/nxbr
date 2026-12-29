@@ -586,6 +586,10 @@ class NxBrServerService:
                 self.db.conn.execute("UPDATE wallets SET server_balance_cents=server_balance_cents+?,last_sync_at=? WHERE wallet_id=?",(amount_cents,ts,tx["buyer_wallet_id"]))
                 self.db.conn.execute("UPDATE visual_transactions SET refunded_cents=refunded_cents+? WHERE tx_id=?",(amount_cents,transaction_id))
                 refund_id="nvrf_"+secrets.token_hex(12)
+                self.db.conn.execute(
+                    "INSERT INTO wallet_refunds (refund_id,original_transaction_id,original_transaction_type,sender_wallet_id,receiver_wallet_id,amount_cents,created_at) VALUES (?,?,?,?,?,?,?)",
+                    (refund_id,transaction_id,"VISUAL_PAYMENT",wallet_id,tx["buyer_wallet_id"],amount_cents,ts),
+                )
                 self.db.append_audit(event_type="VISUAL_PAYMENT_REFUNDED",wallet_id=wallet_id,ref_id=refund_id,amount_cents=amount_cents,details={"transaction_id":transaction_id,"buyer_wallet_id":tx["buyer_wallet_id"]},now=ts)
                 receipt=self._visual_receipt({"kind":"VISUAL_REFUND_DEBIT","receipt_id":refund_id,"transaction_id":transaction_id,"wallet_id":wallet_id,"buyer_wallet_id":tx["buyer_wallet_id"],"amount_cents":amount_cents,"issued_at":ts})
                 self.db.conn.commit()
@@ -672,6 +676,28 @@ class NxBrServerService:
                         "refundable_cents": max(0,int(t["amount_cents"])-int(t["refunded_cents"] or 0)) if incoming and t["buyer_wallet_id"] else 0,
                         "created_at": int(t["created_at"]), "status": "SETTLED",
                     })
+                refunds = self.db.conn.execute("""
+                    SELECT f.refund_id, f.original_transaction_id, f.original_transaction_type,
+                           f.sender_wallet_id, f.receiver_wallet_id, f.amount_cents, f.created_at,
+                           s.holder_name AS sender_name, r.holder_name AS receiver_name
+                    FROM wallet_refunds f
+                    JOIN wallets s ON s.wallet_id=f.sender_wallet_id
+                    JOIN wallets r ON r.wallet_id=f.receiver_wallet_id
+                    WHERE f.sender_wallet_id=? OR f.receiver_wallet_id=?
+                    ORDER BY f.created_at DESC
+                """, (wallet_id,wallet_id)).fetchall()
+                for f in refunds:
+                    outgoing = f["sender_wallet_id"] == wallet_id
+                    rows.append({
+                        "transaction_id": f["refund_id"], "original_transaction_id": f["original_transaction_id"],
+                        "transaction_type": "WALLET_REFUND", "type": "REFUND_SENT" if outgoing else "REFUND_RECEIVED",
+                        "counterparty": f["receiver_name"] if outgoing else f["sender_name"],
+                        "counterparty_wallet_id": f["receiver_wallet_id"] if outgoing else f["sender_wallet_id"],
+                        "sender_wallet_id": f["sender_wallet_id"], "receiver_wallet_id": f["receiver_wallet_id"],
+                        "sender_name": f["sender_name"], "receiver_name": f["receiver_name"],
+                        "amount_cents": int(f["amount_cents"]), "refunded_cents": 0, "refundable_cents": 0,
+                        "created_at": int(f["created_at"]), "status": "SETTLED",
+                    })
                 rows.sort(key=lambda item: item["created_at"], reverse=True)
                 self.db.conn.commit()
                 return {"wallet_id": wallet_id, "transactions": rows, "queried_at": ts}
@@ -722,6 +748,10 @@ class NxBrServerService:
                 self.db.conn.execute("UPDATE wallets SET server_balance_cents=server_balance_cents+?,last_sync_at=? WHERE wallet_id=?", (amount_cents,ts,sender_id))
                 self.db.conn.execute(f"UPDATE {table} SET refunded_cents=refunded_cents+? WHERE {id_col}=?", (amount_cents,transaction_id))
                 refund_id = "nwrf_" + secrets.token_hex(12)
+                self.db.conn.execute(
+                    "INSERT INTO wallet_refunds (refund_id,original_transaction_id,original_transaction_type,sender_wallet_id,receiver_wallet_id,amount_cents,created_at) VALUES (?,?,?,?,?,?,?)",
+                    (refund_id,transaction_id,transaction_type,receiver_id,sender_id,amount_cents,ts),
+                )
                 self.db.append_audit(event_type="WALLET_TRANSACTION_REFUNDED",wallet_id=wallet_id,ref_id=refund_id,
                                      amount_cents=amount_cents,details={"transaction_id":transaction_id,
                                      "transaction_type":transaction_type,"sender_wallet_id":sender_id},now=ts)
