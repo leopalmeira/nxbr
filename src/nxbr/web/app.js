@@ -1237,12 +1237,96 @@
             wallet.applyVisualReceipt(res.receipt);await window.NxBrWalletStore.saveWallet(wallet,wallet.__nxbrStorageKey);
             setScreen(slot,"success",{title:"Devolução registrada",amount:formatNXBR(res.refunded_cents),subtitle:"Valor devolvido à carteira do comprador. Comprovante: "+res.refund_id});
           } else if (slot.data.action === "wallet-transfer") {
-            const timestamp=Math.floor(Date.now()/1000),nonce=Ed.bytesToHex(Ed.randomBytes(16));
-            const payload={action:"WALLET_TRANSFER",wallet_id:wallet.walletId,receiver_wallet_id:slot.data.receiverWalletId,amount_cents:slot.data.amountCents,nonce,timestamp};
-            const signature_hex=await wallet.signApiRequest(next,payload);
-            const res=await apiFetch("/api/v1/wallets/transfer",{method:"POST",body:JSON.stringify({...payload,signature_hex})});
-            wallet.applyVisualReceipt(res.receipt);await window.NxBrWalletStore.saveWallet(wallet,wallet.__nxbrStorageKey);
-            setScreen(slot,"wallet-transfer-success",{amountCents:res.amount_cents,receiverName:res.receiver_name,transferId:res.transfer_id});
+            // Primeiro concilia qualquer pagamento offline pendente. O servidor não
+            // pode liquidar uma transferência com saldo antigo ou divergente.
+            const pendingTransfers = Object.keys(wallet.pendingSyncTokens || {});
+            if (pendingTransfers.length) {
+              const syncEnvelope = await wallet.buildSyncEnvelope(next);
+              const syncResult = await apiFetch("/api/v1/sync", {
+                method: "POST",
+                body: JSON.stringify(syncEnvelope)
+              });
+              wallet.confirmSync(syncResult);
+              await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+            }
+
+            // Atualiza o saldo autoritativo antes de solicitar a liquidação.
+            const balanceTimestamp = Math.floor(Date.now() / 1000);
+            const balanceNonce = Ed.bytesToHex(Ed.randomBytes(16));
+            const balancePayload = {
+              action: "WALLET_BALANCE_SYNC",
+              wallet_id: wallet.walletId,
+              nonce: balanceNonce,
+              timestamp: balanceTimestamp
+            };
+            const balanceSignature = await wallet.signApiRequest(next, balancePayload);
+            const balanceSnapshot = await apiFetch("/api/v1/wallets/balance", {
+              method: "POST",
+              body: JSON.stringify({
+                wallet_id: wallet.walletId,
+                nonce: balanceNonce,
+                timestamp: balanceTimestamp,
+                signature_hex: balanceSignature
+              })
+            });
+            wallet.applyVisualReceipt(balanceSnapshot.receipt);
+            await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+
+            if (wallet.balanceCents < slot.data.amountCents) {
+              throw new Error("Saldo disponível insuficiente após a sincronização. Nenhuma transferência foi realizada.");
+            }
+            if (!slot.data.receiverWalletId || slot.data.receiverWalletId === wallet.walletId) {
+              throw new Error("Destinatário inválido. Consulte novamente o número do usuário.");
+            }
+
+            const timestamp = Math.floor(Date.now() / 1000);
+            const nonce = Ed.bytesToHex(Ed.randomBytes(16));
+            const payload = {
+              action: "WALLET_TRANSFER",
+              wallet_id: wallet.walletId,
+              receiver_wallet_id: slot.data.receiverWalletId,
+              amount_cents: slot.data.amountCents,
+              nonce,
+              timestamp
+            };
+            const signature_hex = await wallet.signApiRequest(next, payload);
+            const res = await apiFetch("/api/v1/wallets/transfer", {
+              method: "POST",
+              body: JSON.stringify({ ...payload, signature_hex })
+            });
+
+            // Se o recibo não puder ser aplicado por divergência local, consulta
+            // novamente o saldo já liquidado. Isso evita exibir falha após o servidor
+            // ter concluído a transferência e impede reaplicação do mesmo débito.
+            try {
+              wallet.applyVisualReceipt(res.receipt);
+            } catch (_receiptError) {
+              const reconcileTimestamp = Math.floor(Date.now() / 1000);
+              const reconcileNonce = Ed.bytesToHex(Ed.randomBytes(16));
+              const reconcilePayload = {
+                action: "WALLET_BALANCE_SYNC",
+                wallet_id: wallet.walletId,
+                nonce: reconcileNonce,
+                timestamp: reconcileTimestamp
+              };
+              const reconcileSignature = await wallet.signApiRequest(next, reconcilePayload);
+              const reconciled = await apiFetch("/api/v1/wallets/balance", {
+                method: "POST",
+                body: JSON.stringify({
+                  wallet_id: wallet.walletId,
+                  nonce: reconcileNonce,
+                  timestamp: reconcileTimestamp,
+                  signature_hex: reconcileSignature
+                })
+              });
+              wallet.applyVisualReceipt(reconciled.receipt);
+            }
+            await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+            setScreen(slot, "wallet-transfer-success", {
+              amountCents: res.amount_cents,
+              receiverName: res.receiver_name,
+              transferId: res.transfer_id
+            });
           } else if (slot.data.action === "withdraw") {
             const req = await wallet.buildSignedWithdraw(slot.data.pixKey, slot.data.amountCents, next);
             const res = await apiFetch("/api/v1/pix/withdraw", { method: "POST", body: JSON.stringify(req) });
@@ -1530,63 +1614,124 @@
     }
   }
 
-  // -------- Leitor QR: não existe fallback por código curto --------
+  // -------- Leitor QR resiliente para Android WebView e navegadores --------
   async function startQrScanner(slot, videoEl, msgEl, onDetected) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      msgEl.textContent = "Câmera indisponível. Abra a cobrança/comprovante no outro aparelho e tente novamente por QR ou NFC.";
+      msgEl.textContent = "Câmera indisponível neste aparelho. Autorize o acesso à câmera ou utilize NFC.";
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
+        }
+      });
       state.activeCameras[slot.id] = stream;
       await enableContinuousAutofocus(stream);
       videoEl.srcObject = stream;
       videoEl.classList.add("active");
       await videoEl.play();
 
-      msgEl.textContent = "Aponte para o QR Code NxBr...";
-      const detector = ("BarcodeDetector" in window)
-        ? new window.BarcodeDetector({ formats: ["qr_code"] }) : null;
+      msgEl.textContent = "Aponte para o QR Code NXBR e mantenha-o dentro da câmera.";
+      let detector = null;
+      if ("BarcodeDetector" in window) {
+        try { detector = new window.BarcodeDetector({ formats: ["qr_code"] }); }
+        catch (_unsupportedDetector) { detector = null; }
+      }
+
       const scanCanvas = document.createElement("canvas");
       const scanCtx = scanCanvas.getContext("2d", { willReadFrequently: true });
-      if (!detector && typeof window.jsQR !== "function") {
-        msgEl.textContent = "Leitor QR não carregado. Atualize o aplicativo e tente novamente.";
-        stopCamera(slot.id); return;
+      const cropCanvas = document.createElement("canvas");
+      const cropCtx = cropCanvas.getContext("2d", { willReadFrequently: true });
+      if (!scanCtx || !cropCtx || (!detector && typeof window.jsQR !== "function")) {
+        msgEl.textContent = "Leitor QR indisponível. Feche e abra novamente o aplicativo.";
+        stopCamera(slot.id);
+        return;
       }
+
+      let lastScanAt = 0;
+      let detecting = false;
+      let finished = false;
+      const expectedPrefix = slot.screen === "pay-input" ? "NX1." : "NX2.";
+
       const tick = async () => {
-        if (!state.activeCameras[slot.id]) return;
-        try {
-          let rawValue = null;
-          // BarcodeDetector varia bastante entre WebViews Android. Tentamos primeiro
-          // o detector nativo e, se ele não encontrar nada naquele quadro, usamos
-          // sempre o jsQR local como fallback (não apenas quando a API não existe).
-          if (detector) {
-            try {
-              const codes = await detector.detect(videoEl);
-              if (codes && codes.length && codes[0].rawValue) rawValue = codes[0].rawValue;
-            } catch (_nativeScanError) {}
-          }
-          if (!rawValue && videoEl.readyState >= 2 && typeof window.jsQR === "function") {
-            const width = Math.min(1280, videoEl.videoWidth || 640);
-            const height = Math.max(1, Math.round(width * (videoEl.videoHeight || 480) / (videoEl.videoWidth || 640)));
-            scanCanvas.width = width; scanCanvas.height = height;
+        if (finished || !state.activeCameras[slot.id]) return;
+        if (videoEl.readyState >= 2 && !detecting && Date.now() - lastScanAt >= 110) {
+          detecting = true;
+          lastScanAt = Date.now();
+          try {
+            let rawValue = null;
+            const sourceWidth = videoEl.videoWidth || 640;
+            const sourceHeight = videoEl.videoHeight || 480;
+            const width = Math.min(1280, sourceWidth);
+            const height = Math.max(1, Math.round(width * sourceHeight / sourceWidth));
+            scanCanvas.width = width;
+            scanCanvas.height = height;
             scanCtx.drawImage(videoEl, 0, 0, width, height);
-            const frame = scanCtx.getImageData(0, 0, width, height);
-            const code = window.jsQR(frame.data, frame.width, frame.height, { inversionAttempts: "attemptBoth" });
-            if (code && code.data) rawValue = code.data;
+
+            // API nativa primeiro; em WebViews que anunciam BarcodeDetector mas
+            // falham na decodificação, o jsQR continua tentando no mesmo quadro.
+            if (detector) {
+              try {
+                const codes = await detector.detect(scanCanvas);
+                if (codes && codes.length) {
+                  const match = codes.find(item => item.rawValue && String(item.rawValue).trim().startsWith(expectedPrefix));
+                  if (match) rawValue = match.rawValue;
+                }
+              } catch (_nativeScanError) {}
+            }
+
+            if (!rawValue && typeof window.jsQR === "function") {
+              const frame = scanCtx.getImageData(0, 0, width, height);
+              let code = window.jsQR(frame.data, frame.width, frame.height, { inversionAttempts: "attemptBoth" });
+              if (code && code.data) rawValue = code.data;
+
+              // Segunda tentativa no centro da imagem, útil quando o QR ocupa
+              // apenas a região central do visor ou está cercado por muito fundo.
+              if (!rawValue) {
+                const cropWidth = Math.max(1, Math.floor(width * 0.78));
+                const cropHeight = Math.max(1, Math.floor(height * 0.78));
+                const sx = Math.floor((width - cropWidth) / 2);
+                const sy = Math.floor((height - cropHeight) / 2);
+                cropCanvas.width = cropWidth;
+                cropCanvas.height = cropHeight;
+                cropCtx.drawImage(scanCanvas, sx, sy, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
+                const crop = cropCtx.getImageData(0, 0, cropWidth, cropHeight);
+                code = window.jsQR(crop.data, crop.width, crop.height, { inversionAttempts: "attemptBoth" });
+                if (code && code.data) rawValue = code.data;
+              }
+            }
+
+            if (rawValue) {
+              const normalized = String(rawValue).trim();
+              if (!normalized.startsWith(expectedPrefix) && !normalized.startsWith("{")) {
+                msgEl.textContent = "Este QR não é uma cobrança/comprovante NXBR. Aponte para o QR correto.";
+              } else {
+                finished = true;
+                stopCamera(slot.id);
+                msgEl.textContent = "QR Code reconhecido. Validando assinatura e dados...";
+                onDetected(normalized);
+                return;
+              }
+            }
+          } catch (_scanError) {
+            // Um quadro inválido não encerra a câmera; o próximo quadro será lido.
+          } finally {
+            detecting = false;
           }
-          if (rawValue) {
-            stopCamera(slot.id);
-            msgEl.textContent = "QR Code lido. Validando cobrança...";
-            onDetected(String(rawValue).trim());
-            return;
-          }
-        } catch (_e) {}
-        requestAnimationFrame(tick);
+        }
+        if (!finished && state.activeCameras[slot.id]) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
-    } catch (_err) {
-      msgEl.textContent = "Sem permissão de câmera. Autorize o acesso à câmera ou utilize NFC.";
+    } catch (err) {
+      stopCamera(slot.id);
+      const detail = err && err.name === "NotAllowedError"
+        ? "Permissão da câmera negada. Autorize a câmera nas configurações do aplicativo."
+        : "Não foi possível iniciar a câmera. Verifique a permissão e tente novamente.";
+      msgEl.textContent = detail;
     }
   }
 
