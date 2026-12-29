@@ -1,5 +1,5 @@
 /* NXBR PWA shell cache. APK downloads and financial API responses are never cached. */
-const CACHE_NAME = "nxbr-app-shell-v22-visual-history-redemption";
+const CACHE_NAME = "nxbr-app-shell-v23-history-refund-transfer";
 const APP_SHELL = [
   "/",
   "/carteira",
