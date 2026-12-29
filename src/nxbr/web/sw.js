@@ -1,5 +1,5 @@
 /* NXBR PWA shell cache. APK downloads and financial API responses are never cached. */
-const CACHE_NAME = "nxbr-app-shell-v11";
+const CACHE_NAME = "nxbr-app-shell-v12";
 const APP_SHELL = [
   "/",
   "/carteira",
@@ -13,7 +13,7 @@ const APP_SHELL = [
   "/static/crypto-bridge.js",
   "/static/wallet-store.js",
   "/static/nfc-bridge.js",
-  "/static/app.js?v=20261228-camera-v30"
+  "/static/app.js?v=20261228-camera-v31"
 ];
 
 self.addEventListener("install", event => {
