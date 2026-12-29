@@ -368,9 +368,9 @@ class NxBrServerService:
                 self.db.conn.execute(
                     """INSERT INTO visual_transactions
                        (tx_id, object_id, seller_wallet_id, amount_cents, remaining_cents,
-                        anchors_matched, features_matched, created_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (tx_id, row["object_id"], wallet_id, amount_cents, remaining, anchors, features, ts),
+                        anchors_matched, features_matched, created_at, buyer_wallet_id, refunded_cents)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                    (tx_id, row["object_id"], wallet_id, amount_cents, remaining, anchors, features, ts, row["creator_wallet_id"]),
                 )
                 self.db.append_audit(
                     event_type="VISUAL_PAYMENT_SETTLED", wallet_id=wallet_id,
@@ -527,8 +527,8 @@ class NxBrServerService:
                 objects=self.db.conn.execute("SELECT object_id,balance_cents,status,created_at,updated_at FROM visual_objects WHERE creator_wallet_id=? ORDER BY created_at DESC",(wallet_id,)).fetchall()
                 result=[]
                 for obj in objects:
-                    txs=self.db.conn.execute("""SELECT vt.tx_id,vt.amount_cents,vt.remaining_cents,vt.created_at,vt.seller_wallet_id,w.holder_name AS seller_name FROM visual_transactions vt JOIN wallets w ON w.wallet_id=vt.seller_wallet_id WHERE vt.object_id=? ORDER BY vt.created_at DESC""",(obj["object_id"],)).fetchall()
-                    result.append({"object_id":obj["object_id"],"balance_cents":obj["balance_cents"],"status":obj["status"],"created_at":obj["created_at"],"updated_at":obj["updated_at"],"transactions":[{"transaction_id":t["tx_id"],"amount_cents":t["amount_cents"],"fee_cents":1,"seller_credit_cents":max(0,t["amount_cents"]-1),"remaining_cents":t["remaining_cents"],"seller_wallet_id":t["seller_wallet_id"],"seller_name":t["seller_name"],"created_at":t["created_at"]} for t in txs]})
+                    txs=self.db.conn.execute("""SELECT vt.tx_id,vt.amount_cents,vt.remaining_cents,vt.created_at,vt.seller_wallet_id,vt.buyer_wallet_id,vt.refunded_cents,w.holder_name AS seller_name FROM visual_transactions vt JOIN wallets w ON w.wallet_id=vt.seller_wallet_id WHERE vt.object_id=? ORDER BY vt.created_at DESC""",(obj["object_id"],)).fetchall()
+                    result.append({"object_id":obj["object_id"],"balance_cents":obj["balance_cents"],"status":obj["status"],"created_at":obj["created_at"],"updated_at":obj["updated_at"],"transactions":[{"transaction_id":t["tx_id"],"amount_cents":t["amount_cents"],"fee_cents":1,"seller_credit_cents":max(0,t["amount_cents"]-1),"remaining_cents":t["remaining_cents"],"seller_wallet_id":t["seller_wallet_id"],"seller_name":t["seller_name"],"buyer_wallet_id":t["buyer_wallet_id"],"refunded_cents":t["refunded_cents"],"refundable_cents":max(0,int(t["amount_cents"])-int(t["refunded_cents"] or 0)),"created_at":t["created_at"]} for t in txs]})
                 self.db.conn.commit()
                 return {"wallet_id":wallet_id,"objects":result,"queried_at":ts}
             except Exception:
@@ -560,6 +560,65 @@ class NxBrServerService:
                 receipt=self._visual_receipt({"kind":"VISUAL_REDEEM","receipt_id":rid,"object_id":object_id,"wallet_id":wallet_id,"amount_cents":amount,"remaining_cents":0,"issued_at":ts})
                 self.db.conn.commit()
                 return {"status":"REDEEMED","object_id":object_id,"redeemed_cents":amount,"receipt":receipt}
+            except Exception:
+                self.db.conn.rollback()
+                raise
+
+    def refund_visual_payment(self, *, wallet_id: str, transaction_id: str, amount_cents: int, nonce: str, timestamp: int, signature_hex: str, now: int | None = None) -> dict[str, Any]:
+        ts=int(time.time()) if now is None else int(now)
+        if isinstance(amount_cents,bool) or not isinstance(amount_cents,int) or amount_cents<=0: raise ProtocolError("Informe um valor válido para a devolução.")
+        payload={"action":"VISUAL_REFUND","wallet_id":wallet_id,"transaction_id":transaction_id,"amount_cents":amount_cents,"nonce":nonce,"timestamp":timestamp}
+        with self.db._lock:
+            self.db.conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._verify_visual_request(wallet_id=wallet_id,action="VISUAL_REFUND",payload=payload,signature_hex=signature_hex,timestamp=timestamp,now=ts)
+                self.db.conn.execute("INSERT INTO visual_api_nonces (nonce,wallet_id,action,created_at) VALUES (?,?,?,?)",(nonce,wallet_id,"VISUAL_REFUND",ts))
+                tx=self.db.conn.execute("SELECT * FROM visual_transactions WHERE tx_id=?",(transaction_id,)).fetchone()
+                if tx is None or tx["seller_wallet_id"]!=wallet_id: raise AuthenticationError("Operação não pertence à carteira autenticada.")
+                refundable=int(tx["amount_cents"])-int(tx["refunded_cents"] or 0)
+                if amount_cents>refundable: raise ProtocolError("Valor acima do disponível para devolução.")
+                seller=self.db.conn.execute("SELECT server_balance_cents FROM wallets WHERE wallet_id=?",(wallet_id,)).fetchone()
+                if seller is None or int(seller["server_balance_cents"])<amount_cents: raise InsufficientFundsError("Saldo conciliado insuficiente para devolver.")
+                self.db.conn.execute("UPDATE wallets SET server_balance_cents=server_balance_cents-?,last_sync_at=? WHERE wallet_id=?",(amount_cents,ts,wallet_id))
+                self.db.conn.execute("UPDATE wallets SET server_balance_cents=server_balance_cents+?,last_sync_at=? WHERE wallet_id=?",(amount_cents,ts,tx["buyer_wallet_id"]))
+                self.db.conn.execute("UPDATE visual_transactions SET refunded_cents=refunded_cents+? WHERE tx_id=?",(amount_cents,transaction_id))
+                refund_id="nvrf_"+secrets.token_hex(12)
+                self.db.append_audit(event_type="VISUAL_PAYMENT_REFUNDED",wallet_id=wallet_id,ref_id=refund_id,amount_cents=amount_cents,details={"transaction_id":transaction_id,"buyer_wallet_id":tx["buyer_wallet_id"]},now=ts)
+                receipt=self._visual_receipt({"kind":"VISUAL_REFUND_DEBIT","receipt_id":refund_id,"transaction_id":transaction_id,"wallet_id":wallet_id,"buyer_wallet_id":tx["buyer_wallet_id"],"amount_cents":amount_cents,"issued_at":ts})
+                self.db.conn.commit()
+                return {"status":"REFUNDED","refund_id":refund_id,"transaction_id":transaction_id,"refunded_cents":amount_cents,"remaining_refundable_cents":refundable-amount_cents,"receipt":receipt}
+            except Exception:
+                self.db.conn.rollback()
+                raise
+
+    def lookup_wallet_public(self, wallet_id: str) -> dict[str, Any]:
+        with self.db._lock:
+            row=self.db.conn.execute("SELECT wallet_id,holder_name,status FROM wallets WHERE wallet_id=?",(wallet_id,)).fetchone()
+            if row is None or row["status"]!="ACTIVE": raise ProtocolError("Código de carteira não encontrado ou indisponível.")
+            return {"wallet_id":row["wallet_id"],"holder_name":row["holder_name"]}
+
+    def transfer_wallet_balance(self, *, wallet_id: str, receiver_wallet_id: str, amount_cents: int, nonce: str, timestamp: int, signature_hex: str, now: int | None = None) -> dict[str, Any]:
+        ts=int(time.time()) if now is None else int(now)
+        if isinstance(amount_cents,bool) or not isinstance(amount_cents,int) or amount_cents<=0: raise ProtocolError("Valor de transferência inválido.")
+        payload={"action":"WALLET_TRANSFER","wallet_id":wallet_id,"receiver_wallet_id":receiver_wallet_id,"amount_cents":amount_cents,"nonce":nonce,"timestamp":timestamp}
+        with self.db._lock:
+            self.db.conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._verify_visual_request(wallet_id=wallet_id,action="WALLET_TRANSFER",payload=payload,signature_hex=signature_hex,timestamp=timestamp,now=ts)
+                self.db.conn.execute("INSERT INTO visual_api_nonces (nonce,wallet_id,action,created_at) VALUES (?,?,?,?)",(nonce,wallet_id,"WALLET_TRANSFER",ts))
+                if receiver_wallet_id==wallet_id: raise ProtocolError("Não é possível transferir para a própria carteira.")
+                sender=self.db.conn.execute("SELECT server_balance_cents FROM wallets WHERE wallet_id=?",(wallet_id,)).fetchone()
+                receiver=self.db.conn.execute("SELECT wallet_id,holder_name,status FROM wallets WHERE wallet_id=?",(receiver_wallet_id,)).fetchone()
+                if receiver is None or receiver["status"]!="ACTIVE": raise ProtocolError("Carteira de destino não encontrada.")
+                if sender is None or int(sender["server_balance_cents"])<amount_cents: raise InsufficientFundsError("Saldo conciliado insuficiente. Sincronize antes.")
+                self.db.conn.execute("UPDATE wallets SET server_balance_cents=server_balance_cents-?,last_sync_at=? WHERE wallet_id=?",(amount_cents,ts,wallet_id))
+                self.db.conn.execute("UPDATE wallets SET server_balance_cents=server_balance_cents+?,last_sync_at=? WHERE wallet_id=?",(amount_cents,ts,receiver_wallet_id))
+                transfer_id="nxt_"+secrets.token_hex(12)
+                self.db.conn.execute("INSERT INTO wallet_transfers (transfer_id,sender_wallet_id,receiver_wallet_id,amount_cents,created_at) VALUES (?,?,?,?,?)",(transfer_id,wallet_id,receiver_wallet_id,amount_cents,ts))
+                self.db.append_audit(event_type="WALLET_TRANSFER_SETTLED",wallet_id=wallet_id,ref_id=transfer_id,amount_cents=amount_cents,details={"receiver_wallet_id":receiver_wallet_id},now=ts)
+                receipt=self._visual_receipt({"kind":"WALLET_TRANSFER_DEBIT","receipt_id":transfer_id,"wallet_id":wallet_id,"receiver_wallet_id":receiver_wallet_id,"amount_cents":amount_cents,"issued_at":ts})
+                self.db.conn.commit()
+                return {"status":"SETTLED","transfer_id":transfer_id,"receiver_name":receiver["holder_name"],"amount_cents":amount_cents,"receipt":receipt}
             except Exception:
                 self.db.conn.rollback()
                 raise
