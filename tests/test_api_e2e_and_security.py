@@ -332,6 +332,12 @@ def test_wallet_history_and_partial_refund_are_mirrored_for_both_wallets(tmp_pat
     assert balance_map[sender_id] == 3000
     assert balance_map[receiver_id] == 2000
 
+    # A devolução também é uma operação independente no extrato das duas carteiras.
+    sender_refunds = history(sender_id, sender_vault, sender_pin).json()["transactions"]
+    receiver_refunds = history(receiver_id, receiver_vault, receiver_pin).json()["transactions"]
+    assert any(row["type"] == "REFUND_RECEIVED" and row["amount_cents"] == 1000 for row in sender_refunds)
+    assert any(row["type"] == "REFUND_SENT" and row["amount_cents"] == 1000 for row in receiver_refunds)
+
 
 def test_server_generated_qr_svg_is_valid_endpoint_response(tmp_path: Path) -> None:
     app = create_app(db_path=tmp_path / "qr-svg.db")
