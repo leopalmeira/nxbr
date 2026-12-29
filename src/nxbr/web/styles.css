@@ -1432,3 +1432,13 @@ body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel{gap:11px}
 }
 .visual-inspect:disabled{opacity:.42}
 .visual-inspect.is-loading{opacity:.65;pointer-events:none}
+
+
+/* Câmera NXBR Visual: moldura de enquadramento e disparador sobre a imagem */
+.visual-photo-stage.camera-active{display:block;aspect-ratio:4/5;max-height:min(62vh,460px);min-height:260px;border:1px solid #777;background:#000}
+.visual-live-video{display:block;width:100%;height:100%;object-fit:cover;background:#000}
+.visual-crop-guide{position:absolute;inset:12% 8%;border:2px solid rgba(255,255,255,.95);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.32);pointer-events:none;display:flex;align-items:flex-start;justify-content:center}
+.visual-crop-guide span{margin-top:7px;padding:4px 8px;border-radius:6px;background:rgba(0,0,0,.72);color:#fff;font-size:9px;font-weight:850;letter-spacing:.08em}
+.visual-shutter{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);width:62px;height:62px;border:5px solid #fff;border-radius:50%;background:#f4f4f4;color:#111;font-size:34px;line-height:1;box-shadow:0 4px 18px #0009;z-index:3;touch-action:manipulation}
+.visual-shutter:active{transform:translateX(-50%) scale(.94)}
+.visual-shutter:disabled{opacity:.5}
