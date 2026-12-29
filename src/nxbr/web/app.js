@@ -512,7 +512,7 @@
           <p class="visual-work-copy">A imagem será registrada no sistema e ficará vinculada ao valor reservado.</p>
           <button class="visual-camera-button" id="visual-create-camera-${slot.id}" type="button">
             <span class="visual-camera-icon">◎</span>
-            <span><strong>Habilitar câmera e tirar foto</strong><small>Use a câmera traseira e enquadre o papel inteiro</small></span>
+            <span><strong>Abrir câmera e tirar foto</strong><small>Use a câmera traseira e enquadre o papel inteiro</small></span>
             <span class="visual-camera-arrow">›</span>
           </button>
           <input id="visual-create-file-${slot.id}" type="file" accept="image/*" capture="environment" aria-label="Fotografar moeda visual" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;">
@@ -581,7 +581,7 @@
       submit.onclick = async () => {
         submit.disabled = true; submit.classList.add("is-loading");
         try {
-          if (!imageB64) throw new Error("Habilite a câmera e fotografe a moeda.");
+          if (!imageB64) throw new Error("Abra a câmera e fotografe a moeda.");
           const amountCents = parseReaisToCents(el.querySelector(`#visual-create-amount-${slot.id}`).value);
           if (wallet.balanceCents < amountCents + 1) throw new Error("Saldo insuficiente para o valor e a taxa de criação de 0,01 NXBR.");
           const pin = el.querySelector(`#visual-create-pin-${slot.id}`).value;
