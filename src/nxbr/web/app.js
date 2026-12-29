@@ -21,6 +21,7 @@
     activeCameras: {}, // slotId -> MediaStream
     chargeTimers: {},
     cameraTrackers: {},
+    visualHistoryTimers: {},
     latestChargeOnScreen: null, // facilita teste em desktop sem câmera física
     latestPaymentOnScreen: null
   };
@@ -215,6 +216,7 @@
   function setScreen(slot, screen, data = {}) {
     stopCamera(slot.id);
     if (state.chargeTimers[slot.id]) { clearInterval(state.chargeTimers[slot.id]); delete state.chargeTimers[slot.id]; }
+    if (state.visualHistoryTimers[slot.id]) { clearInterval(state.visualHistoryTimers[slot.id]); delete state.visualHistoryTimers[slot.id]; }
     slot.screen = screen;
     slot.data = data;
     renderStage();
@@ -866,7 +868,9 @@
             }catch(e){btn.disabled=false;btn.textContent=e.message||"Tentar novamente";}
           });
         }catch(e){el.querySelector(".visual-history-loading").textContent=e.message||"Falha ao consultar histórico.";}
-      })();return;
+      })();
+      state.visualHistoryTimers[slot.id]=setInterval(()=>{if(slot.screen==="visual-history")setScreen(slot,"visual-history");},15000);
+      return;
     }
     if(slot.screen==="visual-redeemed"){
       el.innerHTML='<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Carteira</button><span class="screen-title">Resgate concluído</span></div><div class="visual-receipt-card"><div class="visual-receipt-status">✓ RESGATADO</div><h2>Saldo devolvido à carteira</h2><strong class="visual-receipt-main">'+formatNXBR(slot.data.amountCents||0)+'</strong><small>Comprovante: '+escapeHtml(slot.data.receiptId||"")+'</small></div><button class="cta-btn" type="button" data-act="visual-home">Voltar à carteira</button>';
