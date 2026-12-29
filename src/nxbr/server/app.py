@@ -505,6 +505,10 @@ def create_app(
     def visual_refund(req: VisualRefundRequest) -> dict[str, Any]:
         return service.refund_visual_payment(wallet_id=req.wallet_id,transaction_id=req.transaction_id,amount_cents=req.amount_cents,nonce=req.nonce,timestamp=req.timestamp,signature_hex=req.signature_hex)
 
+    @app.post("/api/v1/wallets/balance")
+    def wallet_balance(req: VisualHistoryRequest) -> dict[str, Any]:
+        return service.get_wallet_balance_snapshot(wallet_id=req.wallet_id,nonce=req.nonce,timestamp=req.timestamp,signature_hex=req.signature_hex)
+
     @app.get("/api/v1/wallets/{wallet_id}/public")
     def lookup_wallet_public(wallet_id: str) -> dict[str, Any]:
         return service.lookup_wallet_public(wallet_id)
