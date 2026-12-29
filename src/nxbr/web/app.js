@@ -654,19 +654,23 @@
 
     if (slot.screen === "visual-pay") {
       el.innerHTML = `
-        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Pagar com moeda visual</span></div>
+        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Cobrar com moeda visual</span></div>
         <section class="visual-workspace">
-          <div class="visual-step-kicker">PAGAMENTO · 02</div>
-          <h2 class="visual-work-title">Informe o valor e fotografe</h2>
-          <p class="visual-work-copy">Digite o valor da compra e fotografe o papel ou objeto apresentado pelo cliente. O saldo é verificado em segundo plano e nunca é exibido ao vendedor.</p>
+          <div class="visual-step-kicker">COBRANÇA · OBJETO VINCULADO</div>
+          <h2 class="visual-work-title">Fotografe o objeto do cliente</h2>
+          <p class="visual-work-copy">Informe o valor da compra e fotografe o objeto. Antes de qualquer débito, o sistema identificará o titular e mostrará o nome e o valor para sua confirmação.</p>
           <div class="visual-field-group"><label for="visual-pay-amount-${slot.id}">Valor da compra</label><div class="visual-amount-field"><span>NXBR</span><input id="visual-pay-amount-${slot.id}" inputmode="decimal" placeholder="0,00" autocomplete="off"></div></div>
-          <button class="visual-camera-button" id="visual-pay-camera-${slot.id}" type="button"><span class="visual-camera-icon">◎</span><span><strong>Abrir câmera</strong><small>Enquadre o objeto na área marcada e fotografe</small></span><span class="visual-camera-arrow">›</span></button>
+          <button class="visual-camera-button" id="visual-pay-camera-${slot.id}" type="button"><span class="visual-camera-icon">◎</span><span><strong>Abrir câmera e fotografar objeto</strong><small>Enquadre o mesmo objeto vinculado à moeda</small></span><span class="visual-camera-arrow">›</span></button>
           <input id="visual-pay-file-${slot.id}" type="file" accept="image/*" capture="environment" aria-label="Fotografar objeto para cobrança" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;">
-          <div class="visual-photo-stage" id="visual-pay-stage-${slot.id}"><div class="visual-photo-empty"><span>◎</span><strong>Aguardando fotografia</strong><small>A imagem será analisada durante a cobrança</small></div><img id="visual-pay-preview-${slot.id}" alt="Prévia do objeto fotografado" hidden></div>
-          <div class="visual-field-group"><label for="visual-pay-pin-${slot.id}">Senha da carteira do vendedor</label><input class="visual-pin-input" id="visual-pay-pin-${slot.id}" type="password" inputmode="numeric" maxlength="6" placeholder="Digite seus 6 dígitos" autocomplete="current-password"></div>
-          <button class="cta-btn visual-submit" id="visual-pay-submit-${slot.id}" type="button" disabled>Confirmar compra</button>
-          <div id="visual-pay-error-${slot.id}" class="visual-feedback" role="status" aria-live="polite"></div>
-          <div class="visual-secure-foot"><span>◈</span> O sistema valida o saldo sem revelá-lo ao vendedor.</div>
+          <div class="visual-photo-stage" id="visual-pay-stage-${slot.id}"><div class="visual-photo-empty"><span>◎</span><strong>Aguardando fotografia</strong><small>A imagem será comparada com o objeto registrado</small></div><img id="visual-pay-preview-${slot.id}" alt="Prévia do objeto fotografado" hidden></div>
+          <button class="cta-btn visual-submit" id="visual-pay-inspect-${slot.id}" type="button" disabled>Identificar objeto e consultar cobrança</button>
+          <div id="visual-pay-confirmation-${slot.id}" class="visual-feedback" role="status" aria-live="polite"></div>
+          <div id="visual-pay-pin-wrap-${slot.id}" hidden>
+            <div class="visual-field-group"><label for="visual-pay-pin-${slot.id}">Senha da carteira do vendedor</label><input class="visual-pin-input" id="visual-pay-pin-${slot.id}" type="password" inputmode="numeric" maxlength="6" placeholder="Digite seus 6 dígitos" autocomplete="current-password"></div>
+            <button class="cta-btn visual-submit" id="visual-pay-submit-${slot.id}" type="button">Confirmar e receber pagamento</button>
+          </div>
+          <div id="visual-pay-error-${slot.id}" class="visual-feedback" role="alert" aria-live="polite"></div>
+          <div class="visual-secure-foot"><span>◈</span> Nenhum valor é descontado antes da confirmação do vendedor. O saldo restante do objeto permanece vinculado à imagem.</div>
         </section>
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "visual-intro");
@@ -675,55 +679,93 @@
       const preview = el.querySelector("#visual-pay-preview-" + slot.id);
       const stage = el.querySelector("#visual-pay-stage-" + slot.id);
       const amountInput = el.querySelector("#visual-pay-amount-" + slot.id);
+      const inspectButton = el.querySelector("#visual-pay-inspect-" + slot.id);
+      const confirmation = el.querySelector("#visual-pay-confirmation-" + slot.id);
+      const pinWrap = el.querySelector("#visual-pay-pin-wrap-" + slot.id);
       const pinInput = el.querySelector("#visual-pay-pin-" + slot.id);
       const submit = el.querySelector("#visual-pay-submit-" + slot.id);
       const error = el.querySelector("#visual-pay-error-" + slot.id);
       let imageB64 = null;
+      let inspected = null;
+      let paymentRunning = false;
       cameraButton.addEventListener("click", async () => {
-        error.textContent = ""; cameraButton.disabled = true;
+        error.textContent = ""; confirmation.textContent = ""; inspected = null;
+        pinWrap.hidden = true; inspectButton.disabled = true; cameraButton.disabled = true;
         try {
           const photo = await captureVisualPhoto(slot.id, stage);
           const transfer = new DataTransfer(); transfer.items.add(photo);
           file.files = transfer.files; file.dispatchEvent(new Event("change", { bubbles: true }));
           cameraButton.querySelector("strong").textContent = "Fotografar novamente";
-          cameraButton.querySelector("small").textContent = "Objeto capturado para validação";
+          cameraButton.querySelector("small").textContent = "Objeto capturado para identificação";
         } catch (cameraError) { error.textContent = cameraError.message || "Não foi possível fotografar o objeto."; }
         finally { cameraButton.disabled = false; }
       });
       file.addEventListener("change", async () => {
-        try { const selected = file.files && file.files[0]; if (!selected) return;
-          submit.disabled = true; error.textContent = ""; imageB64 = await visualImageToDataUrl(selected);
-          preview.src = imageB64; preview.hidden = false; stage.classList.add("has-photo");
-          stage.querySelector(".visual-photo-empty")?.remove(); submit.disabled = false;
-          if (amountInput.value.trim() && pinInput.value.trim()) processVisualPayment();
-        } catch (e) { imageB64 = null; preview.hidden = true; submit.disabled = true; error.textContent = e.message; }
-      });
-      let visualPaymentRunning = false;
-      const processVisualPayment = async () => {
-        if (visualPaymentRunning || !imageB64) return;
-        if (!amountInput.value.trim() || !pinInput.value.trim()) {
-          error.textContent = "Informe o valor e a senha do vendedor. O pagamento será processado automaticamente assim que os dados e a foto estiverem prontos.";
-          return;
-        }
-        visualPaymentRunning = true; submit.disabled = true; submit.classList.add("is-loading");
         try {
-          const amountCents = parseReaisToCents(amountInput.value); const pin = pinInput.value;
-          if (!/^\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
+          const selected = file.files && file.files[0]; if (!selected) return;
+          imageB64 = await visualImageToDataUrl(selected);
+          preview.src = imageB64; preview.hidden = false; stage.classList.add("has-photo");
+          stage.querySelector(".visual-photo-empty")?.remove();
+          inspected = null; pinWrap.hidden = true; confirmation.textContent = "";
+          inspectButton.disabled = false; error.textContent = "";
+        } catch (e) {
+          imageB64 = null; inspected = null; preview.hidden = true; inspectButton.disabled = true; error.textContent = e.message;
+        }
+      });
+      inspectButton.onclick = async () => {
+        error.textContent = ""; confirmation.textContent = ""; pinWrap.hidden = true; inspected = null;
+        inspectButton.disabled = true; inspectButton.classList.add("is-loading");
+        try {
+          if (!imageB64) throw new Error("Fotografe primeiro o objeto apresentado pelo cliente.");
+          const amountCents = parseReaisToCents(amountInput.value);
+          const timestamp = Math.floor(Date.now() / 1000);
+          const nonce = Ed.bytesToHex(Ed.randomBytes(16));
+          const payload = { action: "VISUAL_INSPECT", wallet_id: wallet.walletId, amount_cents: amountCents,
+            image_hash: visualImageHash(imageB64), nonce, timestamp };
+          const signature_hex = await wallet.signApiRequest(pinInput.value || "000000", payload);
+          const result = await apiFetch("/api/v1/visual/inspect", { method: "POST",
+            body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: amountCents,
+              image_b64: imageB64, nonce, timestamp, signature_hex }) });
+          if (!result.recognized || !result.sufficient_funds) {
+            confirmation.textContent = "Saldo insuficiente para este valor ou objeto indisponível. Nenhum valor foi descontado.";
+            confirmation.className = "visual-feedback error-toast";
+            return;
+          }
+          inspected = { amountCents, creatorName: result.creator_name };
+          confirmation.className = "visual-feedback";
+          confirmation.innerHTML = '<strong>Cobrar de ' + escapeHtml(result.creator_name) + '?</strong><br>Valor: <strong>' + escapeHtml(formatNXBR(amountCents)) + '</strong><br><button type="button" id="visual-pay-yes-' + slot.id + '" class="cta-btn">SIM, CONFIRMAR COBRANÇA</button> <button type="button" id="visual-pay-no-' + slot.id + '" class="cta-secondary">Não</button>';
+          el.querySelector("#visual-pay-yes-" + slot.id).onclick = () => { pinWrap.hidden = false; confirmation.textContent = "Cobrança autorizada pelo vendedor. Digite sua senha para concluir o recebimento."; };
+          el.querySelector("#visual-pay-no-" + slot.id).onclick = () => { inspected = null; confirmation.textContent = "Cobrança cancelada. Nenhum valor foi descontado."; pinWrap.hidden = true; };
+        } catch (e) {
+          error.textContent = e.message || "Não foi possível identificar o objeto.";
+        } finally {
+          inspectButton.disabled = false; inspectButton.classList.remove("is-loading");
+        }
+      };
+      submit.onclick = async () => {
+        if (paymentRunning || !inspected || !imageB64) return;
+        paymentRunning = true; submit.disabled = true; submit.classList.add("is-loading");
+        try {
+          const pin = pinInput.value;
+          if (!/^\\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
           const timestamp = Math.floor(Date.now() / 1000); const nonce = Ed.bytesToHex(Ed.randomBytes(16));
-          const payload = { action: "VISUAL_PAY", wallet_id: wallet.walletId, amount_cents: amountCents, image_hash: visualImageHash(imageB64), nonce, timestamp };
+          const payload = { action: "VISUAL_PAY", wallet_id: wallet.walletId, amount_cents: inspected.amountCents,
+            image_hash: visualImageHash(imageB64), nonce, timestamp };
           const signature_hex = await wallet.signApiRequest(pin, payload);
-          const result = await apiFetch("/api/v1/visual/pay", { method: "POST", body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: amountCents, image_b64: imageB64, nonce, timestamp, signature_hex }) });
-          wallet.applyVisualReceipt(result.receipt); await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+          const result = await apiFetch("/api/v1/visual/pay", { method: "POST",
+            body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: inspected.amountCents,
+              image_b64: imageB64, nonce, timestamp, signature_hex }) });
+          wallet.applyVisualReceipt(result.receipt);
+          await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
           setScreen(slot, "visual-paid", { paidCents: result.paid_cents });
         } catch (e) {
-          const message = String(e && e.message ? e.message : e);
-          error.textContent = /saldo.*insuficiente|insufficient funds/i.test(message) ? "Saldo insuficiente para esta compra." : message;
+          error.textContent = /saldo.*insuficiente|insufficient funds/i.test(String(e.message || e))
+            ? "Saldo insuficiente. Nenhum pagamento foi realizado." : (e.message || "Falha ao processar pagamento.");
           submit.disabled = false;
-        } finally { visualPaymentRunning = false; submit.classList.remove("is-loading"); }
+        } finally {
+          paymentRunning = false; submit.classList.remove("is-loading");
+        }
       };
-      submit.onclick = processVisualPayment;
-      amountInput.addEventListener("change", () => { if (imageB64) processVisualPayment(); });
-      pinInput.addEventListener("change", () => { if (imageB64) processVisualPayment(); });
       return;
     }
     if (slot.screen === "visual-paid") {
