@@ -427,7 +427,7 @@ class NxBrServerService:
             if len(matches) > 1:
                 raise ProtocolError("Imagem ambígua: mais de um objeto foi reconhecido. Isole o objeto e tente novamente.")
             row, _anchors, _features = matches[0]
-            fee_cents = 1
+            fee_cents = 1  # taxa de 0,01 NXBR descontada do valor cobrado
             sufficient = amount_cents > fee_cents and int(row["balance_cents"]) >= amount_cents
             return {
                 "status": "RECOGNIZED" if sufficient else "INSUFFICIENT_FUNDS",
@@ -495,13 +495,16 @@ class NxBrServerService:
                 row, anchors, features = matches[0]
                 if row["creator_wallet_id"] == wallet_id:
                     raise ProtocolError("A carteira que criou a moeda não pode cobrar a própria moeda.")
-                sufficient = int(row["balance_cents"]) >= amount_cents
+                fee_cents = 1  # taxa de 0,01 NXBR descontada do valor cobrado
+                sufficient = amount_cents > fee_cents and int(row["balance_cents"]) >= amount_cents
                 self.db.conn.commit()
                 return {
                     "status": "RECOGNIZED" if sufficient else "INSUFFICIENT_FUNDS",
                     "recognized": True,
                     "creator_name": row["creator_name"],
                     "amount_cents": amount_cents,
+                    "fee_cents": fee_cents,
+                    "seller_credit_cents": max(0, amount_cents - fee_cents),
                     "sufficient_funds": sufficient,
                 }
             except Exception:
