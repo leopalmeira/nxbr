@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 import pytest
 
+from nxbr.core.exceptions import ProtocolError
 from nxbr.server.app import VisualPayRequest, create_app
 
 
@@ -92,3 +93,14 @@ def test_visual_inspect_route_does_not_read_a_nonexistent_customer_pin(
     )
     assert response.status_code == 200
     assert "customer_pin" not in response.json()
+
+
+def test_test_credit_is_disabled_even_if_test_identity_is_configured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NXBR_CA_ENCRYPTION_KEY", "55" * 32)
+    monkeypatch.setenv("NXBR_TEST_ACCOUNT_EMAIL", "test-only@example.invalid")
+    monkeypatch.delenv("NXBR_ENABLE_TEST_CREDIT", raising=False)
+    app = create_app(db_path=tmp_path / "test-credit-disabled.db")
+    with pytest.raises(ProtocolError, match="desabilitado"):
+        app.state.nxbr_service.claim_test_credit("NXBR-USER-TEST01")
