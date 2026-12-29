@@ -1161,12 +1161,17 @@
     // ===================== 6. TECLADO SEGURO PIN (6 DÍGITOS) =====================
     if (slot.screen === "pin") {
       const pinVal = slot.data.pin || "";
+      // Cada título é calculado apenas para a ação atual. Antes, o objeto
+      // avaliava também pay e acessava charge.amount_cents mesmo em transferências,
+      // nas quais charge não existe, causando "reading amount_cents".
       const titleMap = {
-        pay: `Pagar ${formatBRL(slot.data.charge.amount_cents)} para ${slot.data.charge.receiver_name}`,
+        pay: slot.data.charge
+          ? `Pagar ${formatBRL(slot.data.charge.amount_cents)} para ${slot.data.charge.receiver_name || "recebedor"}`
+          : "Confirmar pagamento",
         sync: "Sincronizar carteira com servidor",
-        withdraw: `Sacar ${formatNXBR(slot.data.amountCents)} via Pix`,
-        "visual-refund": `Devolver ${formatNXBR(slot.data.amountCents)} ao comprador`,
-        "wallet-transfer": `Transferir ${formatNXBR(slot.data.amountCents)} para ${slot.data.receiverName || "destinatário"}`
+        withdraw: `Sacar ${formatNXBR(slot.data.amountCents || 0)} via Pix`,
+        "visual-refund": `Devolver ${formatNXBR(slot.data.amountCents || 0)} ao comprador`,
+        "wallet-transfer": `Transferir ${formatNXBR(slot.data.amountCents || 0)} para ${slot.data.receiverName || "destinatário"}`
       };
       const dots = Array.from({ length: 6 }, (_, i) => `<span class="pin-dot ${i < pinVal.length ? "filled" : ""}"></span>`).join("");
 
@@ -1322,9 +1327,13 @@
               wallet.applyVisualReceipt(reconciled.receipt);
             }
             await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+            const settledAmount = Number(res.amount_cents ?? slot.data.amountCents);
+            if (res.status !== "SETTLED" || !Number.isSafeInteger(settledAmount) || settledAmount <= 0 || !res.transfer_id) {
+              throw new Error("O servidor não confirmou todos os dados da transferência. Consulte o histórico antes de tentar novamente.");
+            }
             setScreen(slot, "wallet-transfer-success", {
-              amountCents: res.amount_cents,
-              receiverName: res.receiver_name,
+              amountCents: settledAmount,
+              receiverName: res.receiver_name || slot.data.receiverName || "destinatário",
               transferId: res.transfer_id
             });
           } else if (slot.data.action === "withdraw") {
