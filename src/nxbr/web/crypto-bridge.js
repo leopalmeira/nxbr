@@ -560,6 +560,14 @@
       this.appliedVisualReceiptIds = this.appliedVisualReceiptIds || [];
       if (this.appliedVisualReceiptIds.includes(receiptId)) throw new Error("REPLAY_DETECTED: comprovante visual já aplicado.");
       const amount = Number(body.amount_cents); const now = Number(body.issued_at) || Math.floor(Date.now() / 1000);
+      if (body.kind === "WALLET_BALANCE_SYNC") {
+        if (!Number.isSafeInteger(amount) || amount < 0) throw new Error("Saldo de conciliação inválido.");
+        this.balanceCents = amount;
+        this.appliedVisualReceiptIds.push(receiptId);
+        this.chainHead = advanceChainHash(this.chainHead, body.kind, payloadHashHex(DOMAINS.API, body));
+        this.anchor.lastChainHead = this.chainHead;
+        return this.balanceCents;
+      }
       if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("Valor do comprovante visual inválido.");
       if (body.kind === "VISUAL_RESERVE") {
         const reserved = Number(body.reserved_cents);
@@ -568,7 +576,7 @@
         this.ledger.unshift({ id: receiptId, type: "VISUAL_RESERVE", amountCents: -reserved, counterparty: "Reserva em moeda visual", shortCode: null, seq: this.seqCounter, ts: now, status: "SYNCED" });
       } else if (body.kind === "VISUAL_CREDIT") {
         this.balanceCents += amount;
-        this.ledger.unshift({ id: receiptId, type: "VISUAL_CREDIT", amountCents: amount, counterparty: "Recebimento por moeda visual", shortCode: null, seq: this.seqCounter, ts: now, status: "SYNCED", objectId: body.object_id, feeCents: body.fee_cents || 0 });
+        this.ledger.unshift({ id: receiptId, type: "VISUAL_CREDIT", amountCents: amount, counterparty: "Recebimento por moeda visual", shortCode: null, seq: this.seqCounter, ts: now, status: "SYNCED", objectId: body.object_id, feeCents: body.fee_cents || 0, grossCents: body.gross_purchase_cents || body.total_debit_cents || amount, customerWalletId: body.customer_wallet_id || null, transactionId: body.receipt_id || null });
       } else if (body.kind === "VISUAL_REDEEM") {
         this.balanceCents += amount;
         this.ledger.unshift({ id: receiptId, type: "VISUAL_REDEEM", amountCents: amount, counterparty: "Resgate de saldo da imagem", shortCode: null, seq: this.seqCounter, ts: now, status: "SYNCED", objectId: body.object_id });
