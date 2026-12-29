@@ -1442,3 +1442,10 @@ body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel{gap:11px}
 .visual-shutter{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);width:62px;height:62px;border:5px solid #fff;border-radius:50%;background:#f4f4f4;color:#111;font-size:34px;line-height:1;box-shadow:0 4px 18px #0009;z-index:3;touch-action:manipulation}
 .visual-shutter:active{transform:translateX(-50%) scale(.94)}
 .visual-shutter:disabled{opacity:.5}
+
+.qr-recipient-name{margin:12px 0 5px;color:#fff;font-size:18px;font-weight:850;text-align:center;overflow-wrap:anywhere}
+.qr-expiry{margin-top:10px;color:#fbbf24;font-size:13px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums}
+.qr-expiry.is-expired{color:#f87171}
+.visual-photo-stage.camera-active{position:relative}
+.visual-contour-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.visual-crop-guide{z-index:3}.visual-shutter{z-index:4}
