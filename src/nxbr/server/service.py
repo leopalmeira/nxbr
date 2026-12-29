@@ -248,9 +248,9 @@ class NxBrServerService:
                 wallet = self.db.conn.execute(
                     "SELECT server_balance_cents FROM wallets WHERE wallet_id = ?", (wallet_id,)
                 ).fetchone()
-                total_debit = amount_cents + 1  # taxa única da rede: 0,01 NXBR
+                total_debit = amount_cents  # moeda visual sem taxa
                 if wallet is None or wallet["server_balance_cents"] < total_debit:
-                    raise InsufficientFundsError("Saldo confirmado insuficiente para a reserva e a taxa de 0,01 NXBR.")
+                    raise InsufficientFundsError("Saldo confirmado insuficiente para reservar esse valor.")
                 existing_objects = self.db.conn.execute(
                     "SELECT fingerprint_json FROM visual_objects WHERE status = 'ACTIVE' AND balance_cents > 0 LIMIT 1000"
                 ).fetchall()
@@ -272,9 +272,6 @@ class NxBrServerService:
                     "UPDATE wallets SET server_balance_cents = server_balance_cents - ? WHERE wallet_id = ?",
                     (total_debit, wallet_id),
                 )
-                self.db.conn.execute(
-                    "UPDATE network_fee_pool SET balance_cents = balance_cents + 1, updated_at = ? WHERE id = 1", (ts,)
-                )
                 self.db.append_audit(
                     event_type="VISUAL_VALUE_RESERVED", wallet_id=wallet_id,
                     ref_id=object_id, amount_cents=amount_cents,
@@ -284,7 +281,7 @@ class NxBrServerService:
                     "kind": "VISUAL_RESERVE", "receipt_id": "vrc_" + secrets.token_hex(12),
                     "object_id": object_id, "wallet_id": wallet_id,
                     "amount_cents": total_debit, "reserved_cents": amount_cents,
-                    "fee_cents": 1, "remaining_cents": amount_cents, "issued_at": ts,
+                    "fee_cents": 0, "remaining_cents": amount_cents, "issued_at": ts,
                 }
                 receipt = self._visual_receipt(receipt_payload)
                 self.db.conn.commit()
@@ -358,9 +355,6 @@ class NxBrServerService:
                     (remaining, "ACTIVE" if remaining > 0 else "EMPTY", ts, row["object_id"]),
                 )
                 self.db.conn.execute(
-                    "UPDATE network_fee_pool SET balance_cents = balance_cents + 1, updated_at = ? WHERE id = 1", (ts,)
-                )
-                self.db.conn.execute(
                     "UPDATE wallets SET server_balance_cents = server_balance_cents + ?, last_sync_at = ? WHERE wallet_id = ?",
                     (amount_cents, ts, wallet_id),
                 )
@@ -380,7 +374,7 @@ class NxBrServerService:
                 receipt_payload = {
                     "kind": "VISUAL_CREDIT", "receipt_id": tx_id,
                     "object_id": row["object_id"], "wallet_id": wallet_id,
-                    "amount_cents": amount_cents, "fee_cents": 1,
+                    "amount_cents": amount_cents, "fee_cents": 0,
                     "issued_at": ts,
                 }
                 receipt = self._visual_receipt(receipt_payload)
