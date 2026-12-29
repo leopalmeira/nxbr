@@ -581,6 +581,10 @@ def create_app(
     def list_visual_payment_requests(authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
         return service.list_visual_payment_requests(buyer_wallet_id=authenticated_wallet_id)
 
+    @app.get("/api/v1/visual/payment-requests/{request_id}")
+    def get_visual_payment_request_status(request_id: str, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
+        return service.get_visual_payment_request_status(request_id=request_id,wallet_id=authenticated_wallet_id)
+
     @app.post("/api/v1/visual/payment-requests/{request_id}/approve")
     def approve_visual_payment(request_id: str, req: VisualPaymentApproval, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
         if not hmac.compare_digest(req.wallet_id, authenticated_wallet_id):
