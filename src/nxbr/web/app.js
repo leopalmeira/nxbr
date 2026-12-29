@@ -898,25 +898,48 @@
     // ===================== 3. COBRAR — QR CODE ASSINADO =====================
     if (slot.screen === "charge-qr") {
       const { token, qr } = slot.data;
+      const expiresAt = Number(token.issued_at) + Math.min(300, Number(token.expires_in || 300));
+      const secondsLeft = Math.max(0, expiresAt - Math.floor(Date.now() / 1000));
+      const expired = secondsLeft <= 0;
+      const countdownText = (seconds) => String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
       el.innerHTML = `
         <div class="screen-nav">
           <button class="back-btn" type="button" data-act="back">← Início</button>
           <span class="screen-title">Cobrança Pronta</span>
         </div>
         <div class="qr-card">
-          <div style="font-size:0.84rem;color:#94a3b8;">Compartilhe este QR Code único para receber NXBR. Ele contém a cobrança assinada e o identificador da carteira recebedora.</div>
+          <div style="font-size:0.84rem;color:#94a3b8;">Cobrança assinada: confira o recebedor e o valor antes de pagar.</div>
+          <div class="qr-recipient-name">${escapeHtml(token.receiver_name || wallet.holderName || "Recebedor NXBR")}</div>
           <div class="qr-amount-big">${formatNXBR(token.amount_cents)}</div>
-          <div class="qr-white-frame">${QR.renderSvg(qr)}</div>
-          <div style="font-size:0.74rem;color:#64748b;margin-top:0.35rem;">Assinatura Ed25519 ativa · Válido por 5 min</div>
+          <div class="qr-white-frame" ${expired ? "hidden" : ""}>${expired ? "" : QR.renderSvg(qr)}</div>
+          <div class="qr-expiry ${expired ? "is-expired" : ""}" data-charge-countdown>${expired ? "QR Code expirado e descartado" : "Expira em " + countdownText(secondsLeft) + " · validade máxima de 5 minutos"}</div>
         </div>
         ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="publish-charge-nfc">Disponibilizar cobrança por NFC</button>' : '<div class="nxbr-pix-status">NFC entre celulares disponível no aplicativo Android NxBr compatível. Sem NFC, use o QR Code — também funciona offline.</div>'}
-        <button class="cta-btn" type="button" data-act="go-receive">Cliente pagou? Confirmar Recebimento</button>
+        <button class="cta-btn" type="button" data-act="go-receive" ${expired ? "disabled" : ""}>Cliente pagou? Confirmar Recebimento</button>
         <button class="cta-secondary" type="button" data-act="new-charge">Gerar outra cobrança</button>
       `;
 
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
       (el.querySelector('[data-act="new-charge"]') || {}).onclick = () => setScreen(slot, "charge-amount", { amount: "" });
       (el.querySelector('[data-act="go-receive"]') || {}).onclick = () => setScreen(slot, "receive-input", { code: "" });
+      if (!expired) {
+        state.chargeTimers[slot.id] = setInterval(() => {
+          const left = Math.max(0, expiresAt - Math.floor(Date.now() / 1000));
+          const countdown = el.querySelector("[data-charge-countdown]");
+          if (!countdown) { clearInterval(state.chargeTimers[slot.id]); delete state.chargeTimers[slot.id]; return; }
+          if (left <= 0) {
+            clearInterval(state.chargeTimers[slot.id]); delete state.chargeTimers[slot.id];
+            if (state.latestChargeOnScreen && state.latestChargeOnScreen.token.charge_id === token.charge_id) state.latestChargeOnScreen = null;
+            el.querySelector(".qr-white-frame")?.remove();
+            countdown.textContent = "QR Code expirado e descartado";
+            countdown.classList.add("is-expired");
+            const receive = el.querySelector('[data-act="go-receive"]');
+            if (receive) receive.disabled = true;
+          } else {
+            countdown.textContent = "Expira em " + countdownText(left) + " · validade máxima de 5 minutos";
+          }
+        }, 1000);
+      }
       const publishChargeNfc = el.querySelector('[data-act="publish-charge-nfc"]');
       if (publishChargeNfc) {
         (publishChargeNfc || {}).onclick = () => {
