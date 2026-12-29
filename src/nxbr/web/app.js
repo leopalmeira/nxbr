@@ -14,6 +14,7 @@
     layoutMode: "single",
     caPublicKey: null,
     latestCrl: null,
+    accountAuth: null, // credenciais apenas em memória, usadas em chamadas autenticadas da sessão
     wallets: {}, // 'loja' | 'joao' | 'fornecedor' -> { wallet, demoPin }
     slots: [
       { id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }
@@ -150,8 +151,12 @@
     if (state.airplaneMode) {
       throw new Error("Modo Avião ativo: esta ação exige conexão com a internet.");
     }
+    const authRequired = /\/api\/v1\/(wallets\/[^/]+\/numeric-code|pix\/load)/.test(path);
+    const authHeaders = authRequired && state.accountAuth
+      ? { Authorization: "Basic " + btoa(state.accountAuth.email + ":" + state.accountAuth.password) }
+      : {};
     const resp = await fetch(path, {
-      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      headers: { "Content-Type": "application/json", ...authHeaders, ...(options.headers || {}) },
       ...options
     });
     const data = await resp.json().catch(() => ({}));
@@ -330,6 +335,7 @@
           body: JSON.stringify({ email, password: pin })
         });
         if (!auth.authenticated || !auth.wallet_id) throw new Error("Não foi possível autenticar a conta.");
+        state.accountAuth = { email, password: pin };
         await window.NxBrWalletStore.setBackupAuth(email, pin);
         await window.NxBrWalletStore.reconcileBackup(email, pin, auth.wallet_id);
         let wallet;
@@ -397,6 +403,7 @@
         const kp = Ed.generateKeyPair();
         const device_id = "DEV-" + Ed.bytesToHex(Ed.randomBytes(12));
         const reg = await apiFetch("/api/v1/wallets/register", { method: "POST", body: JSON.stringify({ holder_name, whatsapp, email, password: pin, role, device_id, public_key_hex: Ed.bytesToHex(kp.publicKey) }) });
+        state.accountAuth = { email, password: pin };
         const wallet = await Crypto.BrowserOfflineWallet.create({ caPublicKey: reg.ca_public_key, certificate: reg.certificate, crl: reg.crl, privateKeyBytes: kp.privateKey, pin, recoveryCode: reg.recovery_code });
         kp.privateKey.fill(0);
         if (reg.test_credit_voucher) {
@@ -2045,7 +2052,9 @@
 
   // -------- Auditoria --------
   async function refreshAudit() {
-    const data = await apiFetch("/api/v1/audit");
+    const adminToken = window.prompt("Token administrativo de auditoria:");
+    if (!adminToken) return;
+    const data = await apiFetch("/api/v1/audit", { headers: { "X-NXBR-Admin-Token": adminToken } });
     document.getElementById("audit-stats").innerHTML = `
       <div class="stat-card">
         <div class="label">Hash-Chain de Auditoria</div>
@@ -2119,6 +2128,7 @@
     }
     Object.keys(state.activeCameras).forEach(stopCamera);
     state.wallets = {};
+    state.accountAuth = null;
     state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
     showWalletGate(reason);
   }
