@@ -555,7 +555,7 @@
                   .slice(0, 6)
                   .map((item) => {
                     const isPos = item.amountCents >= 0;
-                    const labelMap = { LOAD: "Carga Pix", CREDIT: "Recebido", DEBIT: "Pago", WITHDRAW: "Saque Pix", VISUAL_RESERVE: "Saldo reservado em imagem", VISUAL_REDEEM: "Resgate de imagem", VISUAL_CREDIT: "Recebido por imagem" };
+                    const labelMap = { LOAD: "Carga Pix", CREDIT: "Recebido", DEBIT: "Pago", WITHDRAW: "Saque Pix", VISUAL_RESERVE: "Saldo reservado em imagem", VISUAL_REDEEM: "Resgate de imagem", VISUAL_CREDIT: "Recebido por imagem", VISUAL_PAYMENT: "Pagamento em moeda visual" };
                     return `
                       <div class="tx-item">
                         <div>
@@ -842,8 +842,25 @@
           const signature_hex=await wallet.signApiRequestUnlocked(payload);
           const result=await apiFetch("/api/v1/visual/payment-requests",{method:"POST",body:JSON.stringify({wallet_id:wallet.walletId,amount_cents:amountCents,image_b64:imageB64,nonce,timestamp,signature_hex})});
           confirmation.className="visual-feedback";
-          confirmation.innerHTML="<strong>Pedido enviado ao titular</strong><div>"+escapeHtml(result.buyer_name||"Titular da moeda")+"</div><div>"+escapeHtml(formatNXBR(amountCents))+"</div><small>Pedido "+escapeHtml(result.request_id)+" · expira em 2 minutos. O pagamento só acontece após aprovação no aparelho do titular.</small>";
+          confirmation.innerHTML="<strong>Pedido enviado ao titular</strong><div>"+escapeHtml(result.buyer_name||"Titular da moeda")+"</div><div>"+escapeHtml(formatNXBR(amountCents))+"</div><small>Pedido "+escapeHtml(result.request_id)+" · expira em 2 minutos. O pagamento só acontece após aprovação no aparelho do titular.</small><button type='button' class='cta-btn' id='visual-check-status-"+slot.id+"'>Verificar aprovação</button>";
           submit.textContent="Pedido pendente de aprovação";
+          const checkStatus=el.querySelector("#visual-check-status-"+slot.id);
+          checkStatus.onclick=async()=>{
+            checkStatus.disabled=true;checkStatus.textContent="Consultando...";
+            try{
+              const status=await apiFetch("/api/v1/visual/payment-requests/"+encodeURIComponent(result.request_id));
+              if(status.status==="APPROVED"&&status.receipt){
+                wallet.applyVisualReceipt(status.receipt);
+                await window.NxBrWalletStore.saveWallet(wallet,wallet.__nxbrStorageKey);
+                setScreen(slot,"visual-paid",{paidCents:status.receipt.amount_cents,netCents:status.receipt.amount_cents,feeCents:0,transactionId:status.transaction_id});
+              }else if(status.status==="EXPIRED"){
+                confirmation.textContent="Pedido expirado. Nenhum saldo foi debitado.";
+                checkStatus.textContent="Pedido expirado";
+              }else{
+                checkStatus.disabled=false;checkStatus.textContent="Ainda aguardando aprovação — consultar novamente";
+              }
+            }catch(e){checkStatus.disabled=false;checkStatus.textContent=e.message||"Falha ao consultar";}
+          };
         }catch(e){error.textContent=e.message||"Não foi possível criar o pedido.";submit.disabled=false;}
       };
       return;
