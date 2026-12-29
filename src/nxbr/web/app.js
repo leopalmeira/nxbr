@@ -118,6 +118,23 @@
     return Ed.bytesToHex(Ed.sha256Sync(new TextEncoder().encode(imageB64)));
   }
 
+  function describeApiError(value, fallback = "Não foi possível concluir a operação.") {
+    if (value instanceof Error && value.message) return value.message;
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (value && typeof value === "object") {
+      for (const key of ["message", "detail", "error", "reason", "description"]) {
+        const candidate = value[key];
+        if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+        if (candidate && typeof candidate === "object") {
+          const nested = describeApiError(candidate, "");
+          if (nested) return nested;
+        }
+      }
+      try { return JSON.stringify(value); } catch (_e) {}
+    }
+    return fallback;
+  }
+
   async function apiFetch(path, options = {}) {
     if (state.airplaneMode) {
       throw new Error("Modo Avião ativo: esta ação exige conexão com a internet.");
@@ -127,7 +144,10 @@
       ...options
     });
     const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(data.detail || data.error || `Erro HTTP ${resp.status}`);
+    if (!resp.ok) {
+      const detail = data && (data.detail ?? data.error ?? data.message);
+      throw new Error(describeApiError(detail, `Erro HTTP ${resp.status}`));
+    }
     return data;
   }
 
@@ -1348,7 +1368,11 @@
             });
           }
         } catch (err) {
-          setScreen(slot, "pin", { ...slot.data, pin: "", error: err.message });
+          // Respostas estruturadas do servidor podem ser objetos (não strings).
+          // Nunca exibir "[object Object]": extrair mensagem legível e manter
+          // a tela de PIN pronta para uma nova tentativa segura.
+          const message = describeApiError(err, "Falha ao autorizar a transferência. Tente novamente.");
+          setScreen(slot, "pin", { ...slot.data, pin: "", error: message });
         }
       };
 
