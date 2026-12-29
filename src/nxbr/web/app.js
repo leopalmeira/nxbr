@@ -519,7 +519,7 @@
         <div class="visual-intro-head">
           <div class="visual-mark">NX</div>
           <h2>Uma imagem. Um saldo disponível.</h2>
-          <p>Reserve parte do saldo confirmado da sua carteira em um papel ou objeto. A reserva e cada pagamento têm taxa de rede de 0,01 NXBR. Quem receber o objeto poderá apresentá-lo para pagar; o saldo restante continua nele.</p>
+          <p>Reserve parte do saldo confirmado da sua carteira em um papel ou objeto. A reserva e os pagamentos com moeda visual não têm taxa. Quem receber o objeto poderá apresentá-lo para pagar; o saldo restante continua nele.</p>
         </div>
         <div class="visual-actions">
           <button class="cta-btn" type="button" data-act="visual-create">Criar moeda com saldo</button>
@@ -527,7 +527,7 @@
         </div>
         <div class="visual-security-note">
           <strong>Como funciona</strong>
-          <span>Na criação, você habilita a câmera, fotografa o papel ou objeto e informa o valor. A imagem fica salva e vinculada ao saldo reservado. No pagamento, o vendedor fotografa o mesmo objeto e o servidor procura sua identidade visual. O servidor debita do objeto o valor informado mais 0,01 NXBR de taxa e credita o valor integral na carteira do vendedor, na mesma transação.</span>
+          <span>Na criação, você habilita a câmera, fotografa o papel ou objeto e informa o valor. A imagem fica salva e vinculada ao saldo reservado. No pagamento, o vendedor fotografa o mesmo objeto e o servidor procura sua identidade visual. O servidor debita somente o valor informado do saldo reservado e credita o mesmo valor na carteira do vendedor, na mesma transação.</span>
           <span>O reconhecimento visual não é inviolável: uma fotografia ou impressão copiada pode ser apresentada. Por isso, mantenha valores limitados e trate o recurso como piloto experimental, não como dinheiro físico seguro.</span>
         </div>
       `;
@@ -557,7 +557,7 @@
           <div class="visual-field-group">
             <label for="visual-create-amount-${slot.id}">Valor que ficará vinculado à imagem</label>
             <div class="visual-amount-field"><span>NXBR</span><input id="visual-create-amount-${slot.id}" inputmode="decimal" placeholder="0,00" autocomplete="off"></div>
-            <small>O valor será reservado do saldo da sua carteira. Taxa de criação: 0,01 NXBR.</small>
+            <small>O valor será reservado do saldo da sua carteira. Sem taxa de criação.</small>
           </div>
           <div class="visual-field-group">
             <label for="visual-create-pin-${slot.id}">Senha da carteira</label>
@@ -616,7 +616,7 @@
         try {
           if (!imageB64) throw new Error("Abra a câmera e fotografe a moeda.");
           const amountCents = parseReaisToCents(el.querySelector(`#visual-create-amount-${slot.id}`).value);
-          if (wallet.balanceCents < amountCents + 1) throw new Error("Saldo insuficiente para o valor e a taxa de criação de 0,01 NXBR.");
+          if (wallet.balanceCents < amountCents) throw new Error("Saldo insuficiente para reservar esse valor.");
           const pin = el.querySelector(`#visual-create-pin-${slot.id}`).value;
           if (!/^\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
           const timestamp = Math.floor(Date.now() / 1000);
@@ -700,7 +700,7 @@
       submit.onclick = async () => { submit.disabled = true; submit.classList.add("is-loading");
         try { if (!imageB64) throw new Error("Fotografe o papel ou objeto apresentado pelo cliente.");
           const amountCents = parseReaisToCents(amountInput.value); const pin = pinInput.value;
-          if (!/^\\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
+          if (!/^\d{6}$/.test(pin)) throw new Error("Digite a senha de 6 dígitos da carteira.");
           const timestamp = Math.floor(Date.now() / 1000); const nonce = Ed.bytesToHex(Ed.randomBytes(16));
           const payload = { action: "VISUAL_PAY", wallet_id: wallet.walletId, amount_cents: amountCents, image_hash: visualImageHash(imageB64), nonce, timestamp };
           const signature_hex = await wallet.signApiRequest(pin, payload);
