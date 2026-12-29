@@ -259,7 +259,13 @@ class NxBrServerService:
                 ).fetchall()
                 for existing in existing_objects:
                     try:
-                        duplicate, _anchors, _features = match_fingerprint(json.loads(existing["fingerprint_json"]), image)
+                        existing_fingerprint = json.loads(existing["fingerprint_json"])
+                    except Exception as exc:
+                        raise ProtocolError("Existe uma identidade visual legada que precisa ser resgatada antes de criar novas moedas.") from exc
+                    if existing_fingerprint.get("version") != 2:
+                        raise ProtocolError("Existe uma moeda visual legada sem pontos de cadastro verificáveis. O titular deve resgatar seu saldo antes de criar novas moedas.")
+                    try:
+                        duplicate, _anchors, _features = match_fingerprint(existing_fingerprint, image)
                     except Exception:
                         duplicate = False
                     if duplicate:
