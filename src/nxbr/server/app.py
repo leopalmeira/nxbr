@@ -130,6 +130,14 @@ class VisualHistoryRequest(BaseModel):
 class VisualRedeemRequest(VisualHistoryRequest):
     object_id: str = Field(min_length=8,max_length=64)
 
+class VisualRefundRequest(VisualHistoryRequest):
+    transaction_id: str = Field(min_length=8,max_length=64)
+    amount_cents: int = Field(gt=0,le=10_000_000)
+
+class WalletTransferRequest(VisualHistoryRequest):
+    receiver_wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
+    amount_cents: int = Field(gt=0,le=10_000_000)
+
 
 class ReportTheftRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -492,6 +500,18 @@ def create_app(
     @app.post("/api/v1/visual/redeem")
     def visual_redeem(req: VisualRedeemRequest) -> dict[str, Any]:
         return service.redeem_visual_balance(wallet_id=req.wallet_id,object_id=req.object_id,nonce=req.nonce,timestamp=req.timestamp,signature_hex=req.signature_hex)
+
+    @app.post("/api/v1/visual/refund")
+    def visual_refund(req: VisualRefundRequest) -> dict[str, Any]:
+        return service.refund_visual_payment(wallet_id=req.wallet_id,transaction_id=req.transaction_id,amount_cents=req.amount_cents,nonce=req.nonce,timestamp=req.timestamp,signature_hex=req.signature_hex)
+
+    @app.get("/api/v1/wallets/{wallet_id}/public")
+    def lookup_wallet_public(wallet_id: str) -> dict[str, Any]:
+        return service.lookup_wallet_public(wallet_id)
+
+    @app.post("/api/v1/wallets/transfer")
+    def transfer_wallet(req: WalletTransferRequest) -> dict[str, Any]:
+        return service.transfer_wallet_balance(wallet_id=req.wallet_id,receiver_wallet_id=req.receiver_wallet_id,amount_cents=req.amount_cents,nonce=req.nonce,timestamp=req.timestamp,signature_hex=req.signature_hex)
 
     @app.get("/api/v1/visual/fees")
     def get_visual_fee_pool() -> dict[str, Any]:
