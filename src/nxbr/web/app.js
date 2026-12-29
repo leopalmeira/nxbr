@@ -700,6 +700,9 @@
         } catch (cameraError) { error.textContent = cameraError.message || "Não foi possível fotografar o objeto."; }
         finally { cameraButton.disabled = false; }
       });
+      amountInput.addEventListener("input", () => {
+        inspected = null; pinWrap.hidden = true; confirmation.textContent = "";
+      });
       file.addEventListener("change", async () => {
         try {
           const selected = file.files && file.files[0]; if (!selected) return;
@@ -718,14 +721,8 @@
         try {
           if (!imageB64) throw new Error("Fotografe primeiro o objeto apresentado pelo cliente.");
           const amountCents = parseReaisToCents(amountInput.value);
-          const timestamp = Math.floor(Date.now() / 1000);
-          const nonce = Ed.bytesToHex(Ed.randomBytes(16));
-          const payload = { action: "VISUAL_INSPECT", wallet_id: wallet.walletId, amount_cents: amountCents,
-            image_hash: visualImageHash(imageB64), nonce, timestamp };
-          const signature_hex = await wallet.signApiRequest(pinInput.value || "000000", payload);
-          const result = await apiFetch("/api/v1/visual/inspect", { method: "POST",
-            body: JSON.stringify({ wallet_id: wallet.walletId, amount_cents: amountCents,
-              image_b64: imageB64, nonce, timestamp, signature_hex }) });
+          const result = await apiFetch("/api/v1/visual/preview", { method: "POST",
+            body: JSON.stringify({ amount_cents: amountCents, image_b64: imageB64 }) });
           if (!result.recognized || !result.sufficient_funds) {
             confirmation.textContent = "Saldo insuficiente para este valor ou objeto indisponível. Nenhum valor foi descontado.";
             confirmation.className = "visual-feedback error-toast";
