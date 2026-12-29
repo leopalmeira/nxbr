@@ -930,6 +930,7 @@
           if (left <= 0) {
             clearInterval(state.chargeTimers[slot.id]); delete state.chargeTimers[slot.id];
             if (state.latestChargeOnScreen && state.latestChargeOnScreen.token.charge_id === token.charge_id) state.latestChargeOnScreen = null;
+            if (wallet.openCharges) delete wallet.openCharges[token.charge_id];
             el.querySelector(".qr-white-frame")?.remove();
             countdown.textContent = "QR Code expirado e descartado";
             countdown.classList.add("is-expired");
