@@ -1,0 +1,29 @@
+name: NXBR security tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, security/visual-payment-authorization]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run security and protocol tests
+        env:
+          NXBR_CA_ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
+          NXBR_ENABLE_TEST_CREDIT: "false"
+          NXBR_ENABLE_SANDBOX_PIX: "false"
+        run: pytest -q
