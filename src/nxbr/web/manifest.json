@@ -1,6 +1,6 @@
 {
-  "name": "NxBr — Carteira Digital Offline",
-  "short_name": "NxBr Offline",
+  "name": "NXBR — Carteira Digital",
+  "short_name": "NXBR",
   "description": "Carteira NXBR para pagamentos presenciais offline entre usuários.",
   "start_url": "/carteira",
   "display": "standalone",
@@ -11,7 +11,8 @@
     {
       "src": "/static/icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml"
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     }
   ],
   "scope": "/"
