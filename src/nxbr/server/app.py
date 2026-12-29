@@ -114,7 +114,7 @@ class VisualInspectRequest(BaseModel):
 class VisualPayRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
-    customer_pin: str = Field(min_length=6, max_length=6, pattern=r"^\\d{6}$")
+    customer_pin: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
     amount_cents: int = Field(gt=0, le=10_000_000)
     image_b64: str = Field(min_length=100, max_length=5_500_000)
     nonce: str = Field(min_length=32, max_length=64, pattern=r"^[0-9a-f]+$")
@@ -427,7 +427,7 @@ def create_app(
         return service.get_wallet(wallet_id)
 
     @app.post("/api/v1/pix/load/create", status_code=201)
-    def create_pix_load(req: CreatePixLoadRequest) -> dict[str, Any]:
+    def create_pix_load(req: CreatePixLoadRequest, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
         # The built-in Pix generator is sandbox-only; never mint real-looking
         # credits unless an explicit development flag is enabled.
         if os.environ.get("NXBR_ENABLE_SANDBOX_PIX", "").lower() != "true":
@@ -435,7 +435,6 @@ def create_app(
                 status_code=503,
                 detail="Adição de saldo indisponível: o provedor Pix real ainda não foi integrado.",
             )
-        authenticated_wallet_id = _require_wallet_basic()
         if not hmac.compare_digest(req.wallet_id, authenticated_wallet_id):
             raise HTTPException(status_code=403, detail="A carga só pode ser criada para a carteira autenticada.")
         data = service.create_pix_load(req.wallet_id, req.amount_cents)
@@ -481,10 +480,9 @@ def create_app(
         }
 
     @app.post("/api/v1/test-credit/claim")
-    def claim_test_credit(req: ClaimTestCreditRequest) -> dict[str, Any]:
+    def claim_test_credit(req: ClaimTestCreditRequest, authenticated_wallet_id: str = Depends(_require_wallet_basic)) -> dict[str, Any]:
         if os.environ.get("NXBR_ENABLE_TEST_CREDIT", "").lower() != "true":
             raise HTTPException(status_code=404, detail="Crédito de teste desabilitado.")
-        authenticated_wallet_id = _require_wallet_basic()
         if not hmac.compare_digest(req.wallet_id, authenticated_wallet_id):
             raise HTTPException(status_code=403, detail="Crédito de teste permitido somente para a carteira autenticada.")
         voucher = service.claim_test_credit(req.wallet_id)
