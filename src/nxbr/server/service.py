@@ -12,6 +12,7 @@ import secrets
 import time
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from argon2.low_level import Type as Argon2Type, hash_secret_raw
 from typing import Any
 
 from ..core.crypto import (
@@ -295,7 +296,10 @@ class NxBrServerService:
 
     @staticmethod
     def _visual_pin_hash(pin: str, salt: bytes) -> bytes:
-        return hashlib.pbkdf2_hmac("sha256", pin.encode("ascii"), salt, 310_000, dklen=32)
+        return hash_secret_raw(
+            secret=pin.encode("ascii"), salt=salt, time_cost=3,
+            memory_cost=65_536, parallelism=1, hash_len=32, type=Argon2Type.ID,
+        )
 
     def set_visual_payment_pin(
         self, *, wallet_id: str, pin: str, nonce: str, timestamp: int,
@@ -329,7 +333,7 @@ class NxBrServerService:
                     (wallet_id, salt, digest, ts, ts))
                 self.db.append_audit(event_type="VISUAL_PAYMENT_PIN_CREATED",
                     wallet_id=wallet_id, ref_id=wallet_id, amount_cents=0,
-                    details={"algorithm":"PBKDF2-HMAC-SHA256","iterations":310000}, now=ts)
+                    details={"algorithm":"Argon2id","time_cost":3,"memory_kib":65536,"parallelism":1}, now=ts)
                 self.db.conn.commit()
                 return {"status":"PIN_CONFIGURED","wallet_id":wallet_id}
             except Exception:
