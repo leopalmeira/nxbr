@@ -385,6 +385,47 @@ class NxBrServerService:
                 self.db.conn.rollback()
                 raise
 
+    def preview_visual_object(
+        self, *, amount_cents: int, image_b64: str,
+    ) -> dict[str, Any]:
+        """Identifica uma moeda visual e prepara a confirmação, sem revelar saldo nem debitar."""
+        from .visual import decode_image, match_fingerprint
+
+        if isinstance(amount_cents, bool) or not isinstance(amount_cents, int) or not 0 < amount_cents <= 10_000_000:
+            raise ProtocolError("Informe um valor de compra válido.")
+        try:
+            image = decode_image(image_b64)
+        except ValueError as exc:
+            raise ProtocolError(str(exc)) from exc
+        with self.db._lock:
+            rows = self.db.conn.execute(
+                """SELECT vo.object_id, vo.balance_cents, vo.fingerprint_json, w.holder_name AS creator_name
+                   FROM visual_objects vo JOIN wallets w ON w.wallet_id = vo.creator_wallet_id
+                   WHERE vo.status = 'ACTIVE' AND vo.balance_cents > 0
+                   ORDER BY vo.created_at DESC LIMIT 1000"""
+            ).fetchall()
+            matches = []
+            for row in rows:
+                try:
+                    ok, anchors, features = match_fingerprint(json.loads(row["fingerprint_json"]), image)
+                except Exception:
+                    continue
+                if ok:
+                    matches.append((row, anchors, features))
+            if not matches:
+                raise ProtocolError("Objeto não reconhecido ou sem saldo disponível.")
+            if len(matches) > 1:
+                raise ProtocolError("Imagem ambígua: mais de um objeto foi reconhecido. Isole o objeto e tente novamente.")
+            row, _anchors, _features = matches[0]
+            sufficient = int(row["balance_cents"]) >= amount_cents
+            return {
+                "status": "RECOGNIZED" if sufficient else "INSUFFICIENT_FUNDS",
+                "recognized": True,
+                "creator_name": row["creator_name"],
+                "amount_cents": amount_cents,
+                "sufficient_funds": sufficient,
+            }
+
     def inspect_visual_object(
         self, *, wallet_id: str, amount_cents: int, image_b64: str, nonce: str,
         timestamp: int, signature_hex: str, now: int | None = None,
