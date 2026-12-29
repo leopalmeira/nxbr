@@ -568,7 +568,10 @@
         this.ledger.unshift({ id: receiptId, type: "VISUAL_RESERVE", amountCents: -reserved, counterparty: "Reserva em moeda visual", shortCode: null, seq: this.seqCounter, ts: now, status: "SYNCED" });
       } else if (body.kind === "VISUAL_CREDIT") {
         this.balanceCents += amount;
-        this.ledger.unshift({ id: receiptId, type: "VISUAL_CREDIT", amountCents: amount, counterparty: "Pagamento por moeda visual", shortCode: null, seq: this.seqCounter, ts: now, status: "SYNCED" });
+        this.ledger.unshift({ id: receiptId, type: "VISUAL_CREDIT", amountCents: amount, counterparty: "Recebimento por moeda visual", shortCode: null, seq: this.seqCounter, ts: now, status: "SYNCED", objectId: body.object_id, feeCents: body.fee_cents || 0 });
+      } else if (body.kind === "VISUAL_REDEEM") {
+        this.balanceCents += amount;
+        this.ledger.unshift({ id: receiptId, type: "VISUAL_REDEEM", amountCents: amount, counterparty: "Resgate de saldo da imagem", shortCode: null, seq: this.seqCounter, ts: now, status: "SYNCED", objectId: body.object_id });
       } else throw new Error("Tipo de comprovante visual desconhecido.");
       this.appliedVisualReceiptIds.push(receiptId);
       this.chainHead = advanceChainHash(this.chainHead, body.kind, payloadHashHex(DOMAINS.API, body));
