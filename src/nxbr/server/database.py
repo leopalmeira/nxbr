@@ -203,6 +203,8 @@ class NxBrDatabase:
                 expires_at INTEGER NOT NULL,
                 approved_at INTEGER,
                 transaction_id TEXT,
+                buyer_receipt_json TEXT,
+                seller_receipt_json TEXT,
                 FOREIGN KEY(object_id) REFERENCES visual_objects(object_id),
                 FOREIGN KEY(buyer_wallet_id) REFERENCES wallets(wallet_id),
                 FOREIGN KEY(seller_wallet_id) REFERENCES wallets(wallet_id)
@@ -274,6 +276,11 @@ class NxBrDatabase:
             self.conn.execute("ALTER TABLE visual_transactions ADD COLUMN buyer_wallet_id TEXT")
         if "refunded_cents" not in visual_tx_columns:
             self.conn.execute("ALTER TABLE visual_transactions ADD COLUMN refunded_cents INTEGER NOT NULL DEFAULT 0")
+        visual_request_columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(visual_payment_requests)").fetchall()}
+        if "buyer_receipt_json" not in visual_request_columns:
+            self.conn.execute("ALTER TABLE visual_payment_requests ADD COLUMN buyer_receipt_json TEXT")
+        if "seller_receipt_json" not in visual_request_columns:
+            self.conn.execute("ALTER TABLE visual_payment_requests ADD COLUMN seller_receipt_json TEXT")
         settled_columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(settled_transactions)").fetchall()}
         if "refunded_cents" not in settled_columns:
             self.conn.execute("ALTER TABLE settled_transactions ADD COLUMN refunded_cents INTEGER NOT NULL DEFAULT 0")
