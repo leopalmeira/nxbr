@@ -293,129 +293,12 @@ class NxBrServerService:
                 self.db.conn.rollback()
                 raise
 
-    def pay_with_visual_object(
-        self, *, wallet_id: str, customer_pin: str, amount_cents: int, image_b64: str,
-        nonce: str, timestamp: int, signature_hex: str,
-        now: int | None = None,
-    ) -> dict[str, Any]:
-        from .visual import decode_image, match_fingerprint
-
-        ts = int(time.time()) if now is None else int(now)
-        if isinstance(amount_cents, bool) or not isinstance(amount_cents, int) or not 0 < amount_cents <= 10_000_000:
-            raise ProtocolError("Valor de pagamento visual inválido.")
-        if not re.fullmatch(r"[0-9a-f]{32,64}", nonce) or not re.fullmatch(r"[0-9a-f]{128}", signature_hex):
-            raise ProtocolError("Nonce ou assinatura visual inválidos.")
-        image_hash = self._visual_payload_hash(image_b64)
-        payload = {
-            "action": "VISUAL_PAY", "wallet_id": wallet_id,
-            "amount_cents": amount_cents, "image_hash": image_hash,
-            "nonce": nonce, "timestamp": timestamp,
-        }
-        try:
-            image = decode_image(image_b64)
-        except ValueError as exc:
-            raise ProtocolError(str(exc)) from exc
-
-        with self.db._lock:
-            self.db.conn.execute("BEGIN IMMEDIATE")
-            try:
-                self._verify_visual_request(
-                    wallet_id=wallet_id, action="VISUAL_PAY", payload=payload,
-                    signature_hex=signature_hex, timestamp=timestamp, now=ts,
-                )
-                self.db.conn.execute(
-                    "INSERT INTO visual_api_nonces (nonce, wallet_id, action, created_at) VALUES (?, ?, ?, ?)",
-                    (nonce, wallet_id, "VISUAL_PAY", ts),
-                )
-                rows = self.db.conn.execute(
-                    """SELECT object_id, creator_wallet_id, balance_cents, fingerprint_json
-                       FROM visual_objects WHERE status = 'ACTIVE' AND balance_cents > 0
-                       ORDER BY created_at DESC LIMIT 1000"""
-                ).fetchall()
-                matches = []
-                for row in rows:
-                    try:
-                        ok, anchors, features = match_fingerprint(json.loads(row["fingerprint_json"]), image)
-                    except Exception:
-                        continue
-                    if ok:
-                        matches.append((row, anchors, features))
-                if len(matches) == 0:
-                    raise ProtocolError("Objeto não reconhecido. Confira iluminação, enquadramento e os cinco pontos originais.")
-                if len(matches) > 1:
-                    raise ProtocolError("Imagem ambígua: mais de um objeto foi reconhecido. Isole o papel e tente novamente.")
-                row, anchors, features = matches[0]
-                # A senha é do titular identificado pela imagem, não do cobrador.
-                if not re.fullmatch(r"\d{6}", customer_pin):
-                    raise AuthenticationError("Senha de transação do cliente inválida.")
-                credential = self.db.conn.execute(
-                    "SELECT password_salt, password_hash, failed_attempts, locked_until FROM account_credentials WHERE wallet_id = ?",
-                    (row["creator_wallet_id"],),
-                ).fetchone()
-                if credential is None or int(credential["locked_until"] or 0) > ts:
-                    raise AuthenticationError("Senha do cliente inválida ou acesso temporariamente bloqueado.")
-                supplied = hashlib.pbkdf2_hmac("sha256", customer_pin.encode("utf-8"), bytes(credential["password_salt"]), 310_000, dklen=32)
-                if not hmac.compare_digest(bytes(credential["password_hash"]), supplied):
-                    failures = int(credential["failed_attempts"] or 0) + 1
-                    locked_until = ts + 900 if failures >= 5 else 0
-                    self.db.conn.execute("UPDATE account_credentials SET failed_attempts = ?, locked_until = ? WHERE wallet_id = ?", (0 if locked_until else failures, locked_until, row["creator_wallet_id"]))
-                    self.db.conn.commit()
-                    raise AuthenticationError("Senha de transação do cliente incorreta.")
-                self.db.conn.execute("UPDATE account_credentials SET failed_attempts = 0, locked_until = 0 WHERE wallet_id = ?", (row["creator_wallet_id"],))
-                if row["creator_wallet_id"] == wallet_id:
-                    raise ProtocolError("A carteira que criou o objeto não pode receber pagamento do próprio objeto.")
-                fee_cents = 1  # 0,01 NXBR retido do valor cobrado pelo item
-                if amount_cents <= fee_cents:
-                    raise ProtocolError("O valor cobrado precisa ser maior que a taxa de 0,01 NXBR.")
-                if row["balance_cents"] < amount_cents:
-                    raise InsufficientFundsError("Saldo reservado insuficiente para o valor cobrado.")
-                remaining = row["balance_cents"] - amount_cents
-                net_cents = amount_cents - fee_cents
-                tx_id = "nvt_" + secrets.token_hex(12)
-                self.db.conn.execute(
-                    "UPDATE visual_objects SET balance_cents = ?, status = ?, updated_at = ? WHERE object_id = ?",
-                    (remaining, "ACTIVE" if remaining > 0 else "EMPTY", ts, row["object_id"]),
-                )
-                self.db.conn.execute(
-                    "UPDATE wallets SET server_balance_cents = server_balance_cents + ?, last_sync_at = ? WHERE wallet_id = ?",
-                    (net_cents, ts, wallet_id),
-                )
-                self.db.conn.execute(
-                    "UPDATE network_fee_pool SET balance_cents = balance_cents + ?, updated_at = ? WHERE id = 1",
-                    (fee_cents, ts),
-                )
-                self.db.conn.execute(
-                    """INSERT INTO visual_transactions
-                       (tx_id, object_id, seller_wallet_id, amount_cents, remaining_cents,
-                        anchors_matched, features_matched, created_at, buyer_wallet_id, refunded_cents)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
-                    (tx_id, row["object_id"], wallet_id, amount_cents, remaining, anchors, features, ts, row["creator_wallet_id"]),
-                )
-                self.db.append_audit(
-                    event_type="VISUAL_PAYMENT_SETTLED", wallet_id=wallet_id,
-                    ref_id=tx_id, amount_cents=amount_cents,
-                    details={"object_id": row["object_id"],
-                             "fee_cents": fee_cents, "total_debit_cents": amount_cents, "net_credit_cents": net_cents,
-                             "anchors_matched": anchors, "features_matched": features}, now=ts,
-                )
-                owner = self.db.conn.execute("SELECT creator_wallet_id FROM visual_objects WHERE object_id = ?", (row["object_id"],)).fetchone()
-                receipt_payload = {
-                    "kind": "VISUAL_CREDIT", "receipt_id": tx_id,
-                    "object_id": row["object_id"], "wallet_id": wallet_id,
-                    "customer_wallet_id": owner["creator_wallet_id"] if owner else None,
-                    "amount_cents": net_cents, "fee_cents": fee_cents,
-                    "total_debit_cents": amount_cents, "net_credit_cents": net_cents,
-                    "gross_purchase_cents": amount_cents,
-                    "issued_at": ts,
-                }
-                receipt = self._visual_receipt(receipt_payload)
-                self.db.conn.commit()
-                return {"status": "SETTLED", "transaction_id": tx_id,
-                        "paid_cents": amount_cents, "fee_cents": fee_cents,
-                        "seller_credit_cents": net_cents, "receipt": receipt}
-            except Exception:
-                self.db.conn.rollback()
-                raise
+    def pay_with_visual_object(self, **_kwargs: Any) -> dict[str, Any]:
+        """Liquidação direta legada desativada até existir aprovação no aparelho do titular."""
+        raise ProtocolError(
+            "Liquidação visual direta desativada: é obrigatória a aprovação assinada "
+            "no aparelho do titular. Nenhum saldo foi alterado."
+        )
 
     def preview_visual_object(
         self, *, amount_cents: int, image_b64: str,
@@ -1001,7 +884,7 @@ class NxBrServerService:
             # Crédito experimental concedido uma única vez, somente ao e-mail
             # configurado no ambiente do servidor. Nenhuma credencial é armazenada.
             test_voucher = None
-            test_email = os.environ.get("NXBR_TEST_ACCOUNT_EMAIL", "leandro2703palmeira@gmail.com").strip().lower()
+            test_email = os.environ.get("NXBR_TEST_ACCOUNT_EMAIL", "").strip().lower()
             test_amount = int(os.environ.get("NXBR_TEST_CREDIT_CENTS", "1000000"))
             if test_email and document.strip().lower() == test_email:
                 if test_amount != 1_000_000:
@@ -1045,7 +928,7 @@ class NxBrServerService:
     def claim_test_credit(self, wallet_id: str, *, now: int | None = None) -> LoadVoucher:
         """Entrega/recupera o voucher único da conta de teste configurada no ambiente."""
         ts = int(time.time()) if now is None else int(now)
-        email = os.environ.get("NXBR_TEST_ACCOUNT_EMAIL", "leandro2703palmeira@gmail.com").strip().lower()
+        email = os.environ.get("NXBR_TEST_ACCOUNT_EMAIL", "").strip().lower()
         amount = int(os.environ.get("NXBR_TEST_CREDIT_CENTS", "1000000"))
         if not email or amount != 1_000_000:
             raise ProtocolError("Crédito de teste não está habilitado.")
