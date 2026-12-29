@@ -93,6 +93,12 @@ class VisualCreateRequest(BaseModel):
     signature_hex: str = Field(pattern=r"^[0-9a-f]{128}$")
 
 
+class VisualPreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    amount_cents: int = Field(gt=0, le=10_000_000)
+    image_b64: str = Field(min_length=100, max_length=5_500_000)
+
+
 class VisualInspectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
@@ -440,6 +446,13 @@ def create_app(
             wallet_id=req.wallet_id, amount_cents=req.amount_cents,
             image_b64=req.image_b64, points=req.points, nonce=req.nonce,
             timestamp=req.timestamp, signature_hex=req.signature_hex,
+        )
+
+    @app.post("/api/v1/visual/preview")
+    def preview_visual_object(req: VisualPreviewRequest) -> dict[str, Any]:
+        """Identifica o objeto e apresenta titular/valor sem debitar saldo."""
+        return service.preview_visual_object(
+            amount_cents=req.amount_cents, image_b64=req.image_b64,
         )
 
     @app.post("/api/v1/visual/inspect")
