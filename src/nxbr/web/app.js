@@ -1419,21 +1419,32 @@
       videoEl.classList.add("active");
       await videoEl.play();
 
-      if (!("BarcodeDetector" in window)) {
-        msgEl.textContent = "Câmera ativa, mas este navegador não oferece leitura QR nativa. Use outro navegador compatível ou NFC.";
-        return;
-      }
-      const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
       msgEl.textContent = "Aponte para o QR Code NxBr...";
+      const detector = ("BarcodeDetector" in window)
+        ? new window.BarcodeDetector({ formats: ["qr_code"] }) : null;
+      const scanCanvas = document.createElement("canvas");
+      const scanCtx = scanCanvas.getContext("2d", { willReadFrequently: true });
+      if (!detector && typeof window.jsQR !== "function") {
+        msgEl.textContent = "Leitor QR não carregado. Atualize o aplicativo e tente novamente.";
+        stopCamera(slot.id); return;
+      }
       const tick = async () => {
         if (!state.activeCameras[slot.id]) return;
         try {
-          const codes = await detector.detect(videoEl);
-          if (codes && codes.length > 0 && codes[0].rawValue) {
-            stopCamera(slot.id);
-            onDetected(codes[0].rawValue);
-            return;
+          let rawValue = null;
+          if (detector) {
+            const codes = await detector.detect(videoEl);
+            if (codes && codes.length) rawValue = codes[0].rawValue;
+          } else if (videoEl.readyState >= 2) {
+            const width = Math.min(960, videoEl.videoWidth || 640);
+            const height = Math.max(1, Math.round(width * (videoEl.videoHeight || 480) / (videoEl.videoWidth || 640)));
+            scanCanvas.width = width; scanCanvas.height = height;
+            scanCtx.drawImage(videoEl, 0, 0, width, height);
+            const frame = scanCtx.getImageData(0, 0, width, height);
+            const code = window.jsQR(frame.data, frame.width, frame.height, { inversionAttempts: "attemptBoth" });
+            if (code && code.data) rawValue = code.data;
           }
+          if (rawValue) { stopCamera(slot.id); onDetected(rawValue); return; }
         } catch (_e) {}
         requestAnimationFrame(tick);
       };
