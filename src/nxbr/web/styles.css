@@ -1517,3 +1517,26 @@ body.nxbr-locked .nxbr-wave { pointer-events:none; }
  body.nxbr-locked .nxbr-metal-mark span { font-size:39px; }
  body.nxbr-locked .nxbr-metal-mark:after { width:63px;height:16px; }
 }
+
+/* NXBR Visual: cobrança confirmada e resgate do saldo do titular */
+.visual-confirm-charge-btn,
+.visual-history-card .visual-redeem-btn{
+  background:linear-gradient(135deg,#16a34a 0%,#00c46a 55%,#059669 100%)!important;
+  color:#04130b!important;
+  border:1px solid #39e58b!important;
+  box-shadow:0 8px 22px rgba(16,185,129,.22),inset 0 1px 0 rgba(255,255,255,.18)!important;
+  font-weight:900!important;
+}
+.visual-confirm-charge-btn:active,
+.visual-history-card .visual-redeem-btn:active{
+  transform:translateY(1px);
+  filter:brightness(.94);
+}
+.visual-confirm-charge-btn:disabled,
+.visual-history-card .visual-redeem-btn:disabled{
+  opacity:.62;
+  cursor:wait;
+}
+.visual-history-balance{align-items:flex-start;flex-direction:column;gap:5px}
+.visual-history-balance strong{color:#55e69a;font-variant-numeric:tabular-nums}
+.visual-history-card .visual-redeem-btn{width:100%;min-height:48px;margin-top:14px}
