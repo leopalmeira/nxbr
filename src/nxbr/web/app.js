@@ -465,6 +465,7 @@
           </div>
           <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : formatNXBR(wallet.balanceCents)}</div>
           <div class="wallet-equivalent">${slot.hideBalance ? "≈ R$ •••••" : formatEquivalentBRL(wallet.balanceCents)}</div>
+          <div class="wallet-code-line">Código da carteira: <strong>${escapeHtml(wallet.walletId)}</strong><button type="button" class="copy-mini" data-act="copy-wallet-id">Copiar</button></div>
           <div class="wallet-card-foot">
             <span>Carteira protegida · Ed25519</span>
             <span>${state.airplaneMode ? "Pronta offline" : "Sincronizável"}</span>
@@ -482,6 +483,7 @@
             <span class="tile-label">Receber</span>
             <span class="tile-sub">Gerar QR e chave</span>
           </button>
+          <button class="action-tile" type="button" data-act="go-transfer"><span class="tile-icon">⇄</span><span class="tile-label">Transferir</span><span class="tile-sub">Enviar para código NXBR</span></button>
           <button class="action-tile visual-tile" type="button" data-act="go-visual">
             <span class="tile-icon">▧</span>
             <span class="tile-label">Dinheiro visual</span>
@@ -546,6 +548,8 @@
       };
       (el.querySelector('[data-act="go-charge"]') || {}).onclick = () => setScreen(slot, "receive-method");
       (el.querySelector('[data-act="go-visual"]') || {}).onclick = () => setScreen(slot, "visual-intro");
+      (el.querySelector('[data-act="go-transfer"]') || {}).onclick = () => setScreen(slot, "wallet-transfer", { receiverWalletId: "", amount: "", receiverName: "" });
+      (el.querySelector('[data-act="copy-wallet-id"]') || {}).onclick = async () => { try { await navigator.clipboard.writeText(wallet.walletId); alert("Código da carteira copiado."); } catch (_e) { alert(wallet.walletId); } };
       (el.querySelector('[data-act="go-pay"]') || {}).onclick = () => setScreen(slot, "pay-input", { code: "" });
       (el.querySelector('[data-act="go-history"]') || {}).onclick = () => setScreen(slot, "history");
       (el.querySelector('[data-act="go-settings"]') || {}).onclick = () => setScreen(slot, "settings");
@@ -852,10 +856,13 @@
           el.querySelector(".visual-history-loading")?.remove();
           if(!result.objects.length){list.innerHTML='<div class="empty-state">Nenhuma imagem vinculada a esta carteira.</div>';return;}
           list.innerHTML=result.objects.map(obj=>{
-            const txs=(obj.transactions||[]).map(tx=>'<div class="visual-history-tx"><div><strong>Compra liquidada</strong><small>'+escapeHtml(tx.seller_name)+' · '+new Date(tx.created_at*1000).toLocaleString("pt-BR")+'</small><small>Compra '+formatNXBR(tx.amount_cents)+' · Taxa vendedor '+formatNXBR(tx.fee_cents)+' · Líquido '+formatNXBR(tx.seller_credit_cents)+'</small><small>Comprovante: '+escapeHtml(tx.transaction_id)+'</small></div><b>Sobra '+formatNXBR(tx.remaining_cents)+'</b></div>').join("");
+            const txs=(obj.transactions||[]).map(tx=>'<details class="visual-history-tx"><summary><span><strong>Compra liquidada</strong><small>'+escapeHtml(tx.seller_name)+' · '+new Date(tx.created_at*1000).toLocaleString("pt-BR")+'</small><small>Descontado da imagem: '+formatNXBR(tx.amount_cents)+' · Taxa: '+formatNXBR(tx.fee_cents)+' · Líquido vendedor: '+formatNXBR(tx.seller_credit_cents)+'</small><b>Sobra na imagem: '+formatNXBR(tx.remaining_cents)+'</b></span><em>Abrir detalhes</em></summary><div class="visual-history-detail"><small>ID: '+escapeHtml(tx.transaction_id)+'</small><small>Comprador: '+escapeHtml(tx.buyer_wallet_id||"Não identificado")+'</small><small>Já devolvido: '+formatNXBR(tx.refunded_cents||0)+' · Disponível para devolver: '+formatNXBR(tx.refundable_cents||0)+'</small><small>Desconto total da imagem: '+formatNXBR(tx.amount_cents)+'</small>'+(Number(tx.refundable_cents)>0?'<button class="secondary-btn" type="button" data-refund-tx="'+escapeHtml(tx.transaction_id)+'" data-refund-max="'+Number(tx.refundable_cents)+'">Devolver valor ao comprador</button>':'<small>Não há valor disponível para nova devolução.</small>')+'</div></details>').join("");
             const can=obj.status==="ACTIVE"&&Number(obj.balance_cents)>0;
             return '<section class="visual-history-card"><div class="visual-history-head"><div><small>IMAGEM VINCULADA</small><strong>'+escapeHtml(obj.object_id)+'</strong></div><span class="'+(can?'active':'closed')+'">'+(can?'SALDO ATIVO':obj.status==='REDEEMED'?'RESGATADO':'SEM SALDO')+'</span></div><div class="visual-history-balance"><small>Saldo que continua na imagem</small><strong>'+formatNXBR(obj.balance_cents)+'</strong></div>'+txs+(can?'<button class="cta-btn" type="button" data-redeem-object="'+escapeHtml(obj.object_id)+'">Resgatar '+formatNXBR(obj.balance_cents)+' para carteira</button>':'')+'</section>';
           }).join("");
+          list.querySelectorAll("[data-refund-tx]").forEach(btn=>btn.onclick=()=>{
+            setScreen(slot,"visual-refund",{transactionId:btn.dataset.refundTx,maxCents:Number(btn.dataset.refundMax||0),amount:(Number(btn.dataset.refundMax||0)/100).toFixed(2).replace(".",",")});
+          });
           list.querySelectorAll("[data-redeem-object]").forEach(btn=>btn.onclick=async()=>{
             const objectId=btn.dataset.redeemObject;btn.disabled=true;btn.textContent="Resgatando...";
             try{
@@ -871,6 +878,24 @@
       })();
       state.visualHistoryTimers[slot.id]=setInterval(()=>{if(slot.screen==="visual-history")setScreen(slot,"visual-history");},15000);
       return;
+    }
+    if(slot.screen==="visual-refund"){
+      const max=Number(slot.data.maxCents||0);
+      el.innerHTML='<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Devolver ao comprador</span></div>'+errHtml+'<div class="amount-stage"><p>Limite disponível: '+formatNXBR(max)+'</p><label>Valor da devolução</label><input id="refund-amount-'+slot.id+'" class="code-entry-input" inputmode="decimal" value="'+escapeHtml(slot.data.amount||"")+'"><small>O valor será debitado do saldo do vendedor e creditado à carteira que pagou.</small><button class="cta-btn" type="button" data-act="refund-next">Continuar e autorizar</button></div>';
+      (el.querySelector('[data-act="back"]')||{}).onclick=()=>setScreen(slot,"visual-history");
+      (el.querySelector('[data-act="refund-next"]')||{}).onclick=()=>{try{const cents=parseReaisToCents(el.querySelector("#refund-amount-"+slot.id).value);if(cents>max)throw new Error("A devolução não pode superar o valor disponível.");setScreen(slot,"pin",{action:"visual-refund",transactionId:slot.data.transactionId,amountCents:cents,pin:""});}catch(e){setScreen(slot,"visual-refund",{...slot.data,error:e.message});}};
+      return;
+    }
+    if(slot.screen==="wallet-transfer"){
+      el.innerHTML='<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Transferir NXBR</span></div>'+errHtml+'<div class="amount-stage"><label>Código da carteira destinatária</label><input id="transfer-wallet-'+slot.id+'" class="code-entry-input" value="'+escapeHtml(slot.data.receiverWalletId||"")+'" placeholder="NXBR-..." autocomplete="off"><button class="secondary-btn" type="button" data-act="lookup-wallet">Consultar nome</button><div class="wallet-recipient-preview">'+(slot.data.receiverName?'<strong>'+escapeHtml(slot.data.receiverName)+'</strong><small>'+escapeHtml(slot.data.receiverWalletId)+'</small>':'Digite o código para identificar o destinatário.')+'</div><label>Valor da transferência</label><input id="transfer-amount-'+slot.id+'" class="code-entry-input" inputmode="decimal" value="'+escapeHtml(slot.data.amount||"")+'" placeholder="0,00"><button class="cta-btn" type="button" data-act="transfer-next" '+(!slot.data.receiverName?'disabled':'')+'>Continuar e autorizar</button></div>';
+      (el.querySelector('[data-act="back"]')||{}).onclick=()=>setScreen(slot,"home");
+      (el.querySelector('[data-act="lookup-wallet"]')||{}).onclick=async()=>{const id=el.querySelector("#transfer-wallet-"+slot.id).value.trim().toUpperCase();try{const found=await apiFetch("/api/v1/wallets/"+encodeURIComponent(id)+"/public");setScreen(slot,"wallet-transfer",{receiverWalletId:found.wallet_id,receiverName:found.holder_name,amount:slot.data.amount||""});}catch(e){setScreen(slot,"wallet-transfer",{receiverWalletId:id,amount:slot.data.amount||"",error:e.message});}};
+      (el.querySelector('[data-act="transfer-next"]')||{}).onclick=()=>{try{const cents=parseReaisToCents(el.querySelector("#transfer-amount-"+slot.id).value);setScreen(slot,"pin",{action:"wallet-transfer",receiverWalletId:slot.data.receiverWalletId,receiverName:slot.data.receiverName,amountCents:cents,pin:""});}catch(e){setScreen(slot,"wallet-transfer",{...slot.data,error:e.message});}};
+      return;
+    }
+    if(slot.screen==="wallet-transfer-success"){
+      el.innerHTML='<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Carteira</button><span class="screen-title">Transferência concluída</span></div><div class="visual-receipt-card"><div class="visual-receipt-status">✓ CONCLUÍDA</div><h2>NXBR enviado</h2><strong class="visual-receipt-main">'+formatNXBR(slot.data.amountCents||0)+'</strong><small>Para: '+escapeHtml(slot.data.receiverName||"")+'</small><small>Comprovante: '+escapeHtml(slot.data.transferId||"")+'</small></div><button class="cta-btn" type="button" data-act="done">Voltar à carteira</button>';
+      (el.querySelector('[data-act="back"]')||{}).onclick=()=>setScreen(slot,"home");(el.querySelector('[data-act="done"]')||{}).onclick=()=>setScreen(slot,"home");return;
     }
     if(slot.screen==="visual-redeemed"){
       el.innerHTML='<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Carteira</button><span class="screen-title">Resgate concluído</span></div><div class="visual-receipt-card"><div class="visual-receipt-status">✓ RESGATADO</div><h2>Saldo devolvido à carteira</h2><strong class="visual-receipt-main">'+formatNXBR(slot.data.amountCents||0)+'</strong><small>Comprovante: '+escapeHtml(slot.data.receiptId||"")+'</small></div><button class="cta-btn" type="button" data-act="visual-home">Voltar à carteira</button>';
@@ -1102,7 +1127,9 @@
       const titleMap = {
         pay: `Pagar ${formatBRL(slot.data.charge.amount_cents)} para ${slot.data.charge.receiver_name}`,
         sync: "Sincronizar carteira com servidor",
-        withdraw: `Sacar ${formatNXBR(slot.data.amountCents)} via Pix`
+        withdraw: `Sacar ${formatNXBR(slot.data.amountCents)} via Pix`,
+        "visual-refund": `Devolver ${formatNXBR(slot.data.amountCents)} ao comprador`,
+        "wallet-transfer": `Transferir ${formatNXBR(slot.data.amountCents)} para ${slot.data.receiverName || "destinatário"}`
       };
       const dots = Array.from({ length: 6 }, (_, i) => `<span class="pin-dot ${i < pinVal.length ? "filled" : ""}"></span>`).join("");
 
@@ -1165,6 +1192,20 @@
               amount: formatBRL(res.reconciled_balance_cents),
               subtitle: `${res.confirmed_tx_ids.length} transação(ões) conciliada(s) no servidor.`
             });
+          } else if (slot.data.action === "visual-refund") {
+            const timestamp=Math.floor(Date.now()/1000),nonce=Ed.bytesToHex(Ed.randomBytes(16));
+            const payload={action:"VISUAL_REFUND",wallet_id:wallet.walletId,transaction_id:slot.data.transactionId,amount_cents:slot.data.amountCents,nonce,timestamp};
+            const signature_hex=await wallet.signApiRequest(next,payload);
+            const res=await apiFetch("/api/v1/visual/refund",{method:"POST",body:JSON.stringify({...payload,signature_hex})});
+            wallet.applyVisualReceipt(res.receipt);await window.NxBrWalletStore.saveWallet(wallet,wallet.__nxbrStorageKey);
+            setScreen(slot,"success",{title:"Devolução registrada",amount:formatNXBR(res.refunded_cents),subtitle:"Valor devolvido à carteira do comprador. Comprovante: "+res.refund_id});
+          } else if (slot.data.action === "wallet-transfer") {
+            const timestamp=Math.floor(Date.now()/1000),nonce=Ed.bytesToHex(Ed.randomBytes(16));
+            const payload={action:"WALLET_TRANSFER",wallet_id:wallet.walletId,receiver_wallet_id:slot.data.receiverWalletId,amount_cents:slot.data.amountCents,nonce,timestamp};
+            const signature_hex=await wallet.signApiRequest(next,payload);
+            const res=await apiFetch("/api/v1/wallets/transfer",{method:"POST",body:JSON.stringify({...payload,signature_hex})});
+            wallet.applyVisualReceipt(res.receipt);await window.NxBrWalletStore.saveWallet(wallet,wallet.__nxbrStorageKey);
+            setScreen(slot,"wallet-transfer-success",{amountCents:res.amount_cents,receiverName:res.receiver_name,transferId:res.transfer_id});
           } else if (slot.data.action === "withdraw") {
             const req = await wallet.buildSignedWithdraw(slot.data.pixKey, slot.data.amountCents, next);
             const res = await apiFetch("/api/v1/pix/withdraw", { method: "POST", body: JSON.stringify(req) });
