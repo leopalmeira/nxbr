@@ -1339,7 +1339,7 @@
     // ===================== HISTÓRICO DE TRANSAÇÕES =====================
     if (slot.screen === "history") {
       const rows = wallet.ledger.slice().reverse();
-      const labelMap = { LOAD: "Adição de saldo", CREDIT: "Recebimento", DEBIT: "Pagamento", WITHDRAW: "Saque Pix", VISUAL_RESERVE: "Saldo reservado em imagem", VISUAL_REDEEM: "Resgate de saldo da imagem", VISUAL_CREDIT: "Recebimento por imagem" };
+      const labelMap = { LOAD: "Adição de saldo", CREDIT: "Recebimento", DEBIT: "Pagamento", WITHDRAW: "Saque Pix", VISUAL_RESERVE: "Saldo reservado em imagem", VISUAL_REDEEM: "Resgate de saldo da imagem", VISUAL_CREDIT: "Recebimento por imagem", VISUAL_REFUND_DEBIT: "Devolução de compra visual", WALLET_TRANSFER_DEBIT: "Transferência enviada" };
       el.innerHTML = `
         <div class="screen-nav"><button class="back-btn" type="button" data-act="back">←</button><span class="screen-title">Histórico de Transações</span></div>
         <div class="history-summary"><span>Total de movimentações</span><strong>${rows.length}</strong></div>
@@ -1348,7 +1348,16 @@
             const incoming = item.amountCents >= 0;
             const retryToken = wallet.receiptTokens?.[item.id] || wallet.pendingSyncTokens?.[item.id] || null;
             const retryButton = retryToken ? `<button class="mini-btn" type="button" data-retry-payment="${escapeHtml(item.id)}">${item.type === "DEBIT" ? "Ver / reapresentar comprovante" : "Ver comprovante"}</button>` : "";
-            return `<div class="tx-item"><div class="tx-direction ${incoming ? "incoming" : "outgoing"}">${incoming ? "↓" : "↑"}</div><div class="tx-description"><div class="tx-title">${escapeHtml(item.counterparty)}</div><div class="tx-meta">${escapeHtml(labelMap[item.type] || item.type)} · ${formatTime(item.ts)}</div>${retryButton}</div><div class="tx-val ${incoming ? "val-in" : "val-out"}">${incoming ? "+" : ""}${formatNXBR(item.amountCents)}</div></div>`;
+            const detailLines = [
+              item.objectId ? "Imagem: " + item.objectId : "",
+              item.transactionId ? "Operação: " + item.transactionId : "",
+              item.customerWalletId ? "Carteira de origem: " + item.customerWalletId : "",
+              item.receiverWalletId ? "Carteira de destino: " + item.receiverWalletId : "",
+              item.feeCents != null ? "Taxa descontada: " + formatNXBR(item.feeCents) : "",
+              item.grossCents != null ? "Valor bruto: " + formatNXBR(item.grossCents) : "",
+              "Status: " + (item.status === "SYNCED" ? "Conciliado" : "Pendente de sincronização")
+            ].filter(Boolean);
+            return `<details class="tx-item history-detail-item"><summary><div class="tx-direction ${incoming ? "incoming" : "outgoing"}">${incoming ? "↓" : "↑"}</div><div class="tx-description"><div class="tx-title">${escapeHtml(item.counterparty)}</div><div class="tx-meta">${escapeHtml(labelMap[item.type] || item.type)} · ${formatTime(item.ts)}</div></div><div class="tx-val ${incoming ? "val-in" : "val-out"}">${incoming ? "+" : ""}${formatNXBR(item.amountCents)}</div><em>Detalhes</em></summary><div class="history-detail-content">${detailLines.map(line => "<small>"+escapeHtml(line)+"</small>").join("")}${retryButton}</div></details>`;
           }).join("") : '<div class="empty-state">Nenhuma transação registrada ainda.</div>'}
         </div>
         <div class="nxbr-bottom-nav">
