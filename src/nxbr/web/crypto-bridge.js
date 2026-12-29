@@ -351,7 +351,7 @@
     if (token.receiver_id !== token.receiver_cert.wallet_id) {
       throw new Error("receiver_id do Token 1 não bate com o certificado.");
     }
-    if (nowSec > token.issued_at + token.expires_in + 60) {
+    if (nowSec >= token.issued_at + token.expires_in) {
       throw new Error("TOKEN_EXPIRED: Cobrança expirada. Solicite uma nova cobrança.");
     }
     const core = {
@@ -609,6 +609,7 @@
      */
     async createCharge(amountCents, pin = null, expiresIn = 300) {
       const now = this.assertIntegrity();
+      expiresIn = Math.min(300, Math.max(1, Number(expiresIn) || 300));
       if (!Number.isInteger(amountCents) || amountCents <= 0) throw new Error("Informe um valor maior que zero.");
       if (amountCents > this.certificate.limits.max_tx_cents) {
         throw new Error("OFFLINE_LIMIT_EXCEEDED: Valor acima do limite por transação offline (R$ 500,00).");
