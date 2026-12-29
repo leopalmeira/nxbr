@@ -62,7 +62,7 @@
             <li>Comprar em estabelecimentos participantes.</li>
             <li>Consultar saldo, histórico e comprovantes pessoais.</li>
           </ul>
-          <a href="/download/apk/pessoal">Baixar APK — carteira pessoal</a>
+          <a class="apk-download-link" data-apk="pessoal" href="/download/apk/pessoal">Baixar APK — carteira pessoal</a>
         </article>
         <article class="choice business">
           <h2>Carteira de vendedor</h2>
@@ -74,7 +74,7 @@
             <li>Emitir recibos comerciais detalhados para o comprador.</li>
             <li>Preparada para separar o caixa da empresa do saldo pessoal do proprietário.</li>
           </ul>
-          <a href="/download/apk/vendedor">Baixar APK — carteira de vendedor</a>
+          <a class="apk-download-link" data-apk="vendedor" href="/download/apk/vendedor">Baixar APK — carteira de vendedor</a>
         </article>
       </div>
 
@@ -90,6 +90,23 @@
     </section>
   </main>
   <script>
+    // Um toque inicia um único download por perfil nesta sessão; evita disparos repetidos.
+    document.querySelectorAll(".apk-download-link").forEach((link) => {
+      const key = "nxbr-apk-download-requested-" + link.dataset.apk;
+      const markRequested = () => {
+        try { sessionStorage.setItem(key, "1"); } catch (_) {}
+        link.textContent = "Download solicitado";
+        link.setAttribute("aria-disabled", "true");
+        link.removeAttribute("href");
+        link.style.pointerEvents = "none";
+        link.style.opacity = ".55";
+      };
+      try { if (sessionStorage.getItem(key) === "1") markRequested(); } catch (_) {}
+      link.addEventListener("click", (event) => {
+        if (link.getAttribute("aria-disabled") === "true") { event.preventDefault(); return; }
+        markRequested();
+      }, { once: true });
+    });
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
     }
