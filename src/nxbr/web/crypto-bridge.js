@@ -524,6 +524,14 @@
       return true;
     }
 
+    async signApiRequestUnlocked(payload) {
+      const privateBytes = volatileChargeSigners.get(this);
+      if (!privateBytes || !privateBytes.length) {
+        throw new Error("Carteira bloqueada. Desbloqueie a carteira antes de cobrar.");
+      }
+      return signPayload(privateBytes, DOMAINS.API, payload);
+    }
+
     async verifyPinAttempt(pin) {
       return this._signWithPin(pin, DOMAINS.API, { check: "PIN_VERIFY" });
     }
