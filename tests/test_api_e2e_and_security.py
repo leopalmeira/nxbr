@@ -264,3 +264,78 @@ def test_credit_code_issues_compact_offline_voucher_and_retry_is_idempotent(
     retry = client.post("/api/v1/credits/redeem", json=payload)
     assert retry.status_code == 200
     assert retry.json()["voucher_code"] == body["voucher_code"]
+
+
+
+def test_wallet_history_and_partial_refund_are_mirrored_for_both_wallets(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "wallet-history-refund.db")
+    client = TestClient(app)
+
+    def register(name: str, role: str, pin: str):
+        wallet_id = f"NXBR-USER-{secrets.token_hex(3).upper()}"
+        device_id = f"DEV-USER-{secrets.token_hex(6)}"
+        vault = EncryptedKeyVault.create(wallet_id=wallet_id, device_id=device_id, pin=pin, kdf_params=FAST_TEST_KDF)
+        response = client.post("/api/v1/wallets/register", json={
+            "holder_name": name, "document": f"{wallet_id}@test.invalid", "role": role,
+            "device_id": device_id, "public_key_hex": vault.public_key_hex, "wallet_id": wallet_id,
+        })
+        assert response.status_code == 201
+        return wallet_id, vault, pin
+
+    sender_id, sender_vault, sender_pin = register("Pagador Teste", "CLIENT", "482917")
+    receiver_id, receiver_vault, receiver_pin = register("Recebedor Teste", "MERCHANT", "739154")
+    with app.state.nxbr_db._lock:
+        app.state.nxbr_db.conn.execute("UPDATE wallets SET server_balance_cents=5000 WHERE wallet_id=?", (sender_id,))
+        app.state.nxbr_db.conn.commit()
+
+    timestamp = int(time.time())
+    nonce = generate_nonce_hex(16)
+    transfer_payload = {"action":"WALLET_TRANSFER","wallet_id":sender_id,"receiver_wallet_id":receiver_id,
+                        "amount_cents":3000,"nonce":nonce,"timestamp":timestamp}
+    transfer_signature = sender_vault.sign_with_pin(sender_pin, DOMAIN_API, transfer_payload)
+    transfer = client.post("/api/v1/wallets/transfer", json={**transfer_payload,"signature_hex":transfer_signature})
+    assert transfer.status_code == 200
+    transfer_id = transfer.json()["transfer_id"]
+
+    def history(wallet_id, vault, pin):
+        ts = int(time.time())
+        n = generate_nonce_hex(16)
+        payload = {"action":"WALLET_HISTORY","wallet_id":wallet_id,"nonce":n,"timestamp":ts}
+        sig = vault.sign_with_pin(pin, DOMAIN_API, payload)
+        return client.post("/api/v1/wallets/history", json={"wallet_id":wallet_id,"nonce":n,"timestamp":ts,"signature_hex":sig})
+
+    sender_history = history(sender_id, sender_vault, sender_pin)
+    receiver_history = history(receiver_id, receiver_vault, receiver_pin)
+    assert sender_history.status_code == 200
+    assert receiver_history.status_code == 200
+    outgoing = sender_history.json()["transactions"][0]
+    incoming = receiver_history.json()["transactions"][0]
+    assert outgoing["transaction_id"] == transfer_id
+    assert outgoing["type"] == "TRANSFER_OUT"
+    assert outgoing["counterparty"] == "Recebedor Teste"
+    assert incoming["type"] == "TRANSFER_IN"
+    assert incoming["counterparty"] == "Pagador Teste"
+    assert incoming["refundable_cents"] == 3000
+
+    ts = int(time.time())
+    n = generate_nonce_hex(16)
+    refund_payload = {"action":"WALLET_REFUND","wallet_id":receiver_id,"transaction_type":"WALLET_TRANSFER",
+                      "transaction_id":transfer_id,"amount_cents":1000,"nonce":n,"timestamp":ts}
+    refund_signature = receiver_vault.sign_with_pin(receiver_pin, DOMAIN_API, refund_payload)
+    refund = client.post("/api/v1/wallets/refund", json={**refund_payload,"signature_hex":refund_signature})
+    assert refund.status_code == 200
+    assert refund.json()["remaining_refundable_cents"] == 2000
+    balances = app.state.nxbr_db.conn.execute(
+        "SELECT wallet_id,server_balance_cents FROM wallets WHERE wallet_id IN (?,?)", (sender_id,receiver_id)
+    ).fetchall()
+    balance_map = {row["wallet_id"]: row["server_balance_cents"] for row in balances}
+    assert balance_map[sender_id] == 3000
+    assert balance_map[receiver_id] == 2000
+
+
+def test_server_generated_qr_svg_is_valid_endpoint_response(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "qr-svg.db")
+    response = TestClient(app).get("/api/v1/qr/svg", params={"data":"NX1.TEST-PAYLOAD"})
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("image/svg+xml")
+    assert "<svg" in response.text and "</svg>" in response.text
