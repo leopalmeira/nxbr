@@ -70,3 +70,25 @@ def test_sensitive_wallet_and_audit_reads_require_authentication(
     assert client.get("/api/v1/wallets").status_code == 401
     assert client.get("/api/v1/wallets/NXBR-USER-TEST01").status_code == 401
     assert client.get("/api/v1/audit").status_code == 503
+
+
+def test_visual_inspect_route_does_not_read_a_nonexistent_customer_pin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NXBR_CA_ENCRYPTION_KEY", "44" * 32)
+    app = create_app(db_path=tmp_path / "inspect-args.db")
+    app.state.nxbr_service.inspect_visual_object = lambda **kwargs: kwargs
+    client = TestClient(app)
+    response = client.post(
+        "/api/v1/visual/inspect",
+        json={
+            "wallet_id": "NXBR-USER-TEST01",
+            "amount_cents": 100,
+            "image_b64": "x" * 100,
+            "nonce": "cd" * 16,
+            "timestamp": int(time.time()),
+            "signature_hex": "11" * 64,
+        },
+    )
+    assert response.status_code == 200
+    assert "customer_pin" not in response.json()
