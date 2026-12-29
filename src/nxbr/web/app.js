@@ -469,7 +469,8 @@
           </div>
           <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : formatNXBR(wallet.balanceCents)}</div>
           <div class="wallet-equivalent">${slot.hideBalance ? "≈ R$ •••••" : formatEquivalentBRL(wallet.balanceCents)}</div>
-          <div class="wallet-code-line">Código da carteira: <strong>${escapeHtml(wallet.walletId)}</strong><button type="button" class="copy-mini" data-act="copy-wallet-id">Copiar</button></div>
+          <div class="wallet-code-line">Usuário: <strong>${escapeHtml(slot.data.numericCode || "carregando código...")}</strong>${slot.data.numericCode ? '<button type="button" class="copy-mini" data-act="copy-user-number">Copiar</button>' : ""}</div>
+          <div class="wallet-code-line" style="opacity:.58;font-size:.68rem;">Identificador técnico: ${escapeHtml(wallet.walletId)}</div>
           <div class="wallet-card-foot">
             <span>Carteira protegida · Ed25519</span>
             <span>${state.airplaneMode ? "Pronta offline" : "Sincronizável"}</span>
@@ -540,6 +541,21 @@
         </div>
       `;
 
+      if (!slot.data.numericCode && !slot.data.numericCodeLoading && !state.airplaneMode && navigator.onLine) {
+        slot.data.numericCodeLoading = true;
+        apiFetch("/api/v1/wallets/" + encodeURIComponent(wallet.walletId) + "/numeric-code")
+          .then((data) => {
+            slot.data.numericCode = data.numeric_code;
+            slot.data.numericCodeLoading = false;
+            if (slot.screen === "home") renderStage();
+          })
+          .catch(() => { slot.data.numericCodeLoading = false; });
+      }
+      const copyUserNumber = el.querySelector('[data-act="copy-user-number"]');
+      if (copyUserNumber) copyUserNumber.onclick = async () => {
+        try { await navigator.clipboard.writeText(slot.data.numericCode); alert("Número de usuário copiado."); }
+        catch (_e) { alert(slot.data.numericCode); }
+      };
       el.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
         if (b.dataset.nav === "history") setScreen(slot, "history");
         else if (b.dataset.nav === "settings") setScreen(slot, "settings");
@@ -891,9 +907,26 @@
       return;
     }
     if(slot.screen==="wallet-transfer"){
-      el.innerHTML='<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Transferir NXBR</span></div>'+errHtml+'<div class="amount-stage"><label>Código da carteira destinatária</label><input id="transfer-wallet-'+slot.id+'" class="code-entry-input" value="'+escapeHtml(slot.data.receiverWalletId||"")+'" placeholder="NXBR-..." autocomplete="off"><button class="secondary-btn" type="button" data-act="lookup-wallet">Consultar nome</button><div class="wallet-recipient-preview">'+(slot.data.receiverName?'<strong>'+escapeHtml(slot.data.receiverName)+'</strong><small>'+escapeHtml(slot.data.receiverWalletId)+'</small>':'Digite o código para identificar o destinatário.')+'</div><label>Valor da transferência</label><input id="transfer-amount-'+slot.id+'" class="code-entry-input" inputmode="decimal" value="'+escapeHtml(slot.data.amount||"")+'" placeholder="0,00"><button class="cta-btn" type="button" data-act="transfer-next" '+(!slot.data.receiverName?'disabled':'')+'>Continuar e autorizar</button></div>';
+      el.innerHTML='<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Transferir NXBR</span></div>'+errHtml+'<div class="amount-stage"><label>Usuário</label><input id="transfer-wallet-'+slot.id+'" class="code-entry-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" autocomplete="off" value="'+escapeHtml(slot.data.numericCode||"")+'" placeholder="Digite os 10 números"><button class="secondary-btn" type="button" data-act="lookup-wallet">Consultar usuário</button><div class="wallet-recipient-preview">'+(slot.data.receiverName?'<strong>'+escapeHtml(slot.data.receiverName)+'</strong><small>Usuário: '+escapeHtml(slot.data.numericCode||"")+'</small>':'Digite somente os números do usuário.')+'</div><label>Valor da transferência</label><input id="transfer-amount-'+slot.id+'" class="code-entry-input" inputmode="decimal" value="'+escapeHtml(slot.data.amount||"")+'" placeholder="0,00"><button class="cta-btn" type="button" data-act="transfer-next" '+(!slot.data.receiverName?'disabled':'')+'>Continuar e autorizar</button></div>';
+      const numericInput = el.querySelector("#transfer-wallet-" + slot.id);
+      numericInput.addEventListener("input", () => {
+        const digits = numericInput.value.replace(/\\D/g, "").slice(0, 10);
+        if (numericInput.value !== digits) numericInput.value = digits;
+        slot.data.numericCode = digits; slot.data.receiverWalletId = ""; slot.data.receiverName = "";
+        const preview = el.querySelector(".wallet-recipient-preview");
+        if (preview) preview.textContent = "Digite somente os números do usuário.";
+        const next = el.querySelector('[data-act="transfer-next"]');
+        if (next) next.disabled = true;
+      });
       (el.querySelector('[data-act="back"]')||{}).onclick=()=>setScreen(slot,"home");
-      (el.querySelector('[data-act="lookup-wallet"]')||{}).onclick=async()=>{const id=el.querySelector("#transfer-wallet-"+slot.id).value.trim().toUpperCase();try{const found=await apiFetch("/api/v1/wallets/"+encodeURIComponent(id)+"/public");setScreen(slot,"wallet-transfer",{receiverWalletId:found.wallet_id,receiverName:found.holder_name,amount:slot.data.amount||""});}catch(e){setScreen(slot,"wallet-transfer",{receiverWalletId:id,amount:slot.data.amount||"",error:e.message});}};
+      (el.querySelector('[data-act="lookup-wallet"]')||{}).onclick=async()=>{
+        const code=el.querySelector("#transfer-wallet-"+slot.id).value.replace(/\\D/g,"");
+        try {
+          if (!/^\\d{10}$/.test(code)) throw new Error("Digite os 10 números do usuário.");
+          const found=await apiFetch("/api/v1/wallets/by-number/"+encodeURIComponent(code)+"/public");
+          setScreen(slot,"wallet-transfer",{numericCode:code,receiverWalletId:found.wallet_id,receiverName:found.holder_name,amount:slot.data.amount||""});
+        } catch(e) { setScreen(slot,"wallet-transfer",{numericCode:code,amount:slot.data.amount||"",error:e.message}); }
+      };
       (el.querySelector('[data-act="transfer-next"]')||{}).onclick=()=>{try{const cents=parseReaisToCents(el.querySelector("#transfer-amount-"+slot.id).value);setScreen(slot,"pin",{action:"wallet-transfer",receiverWalletId:slot.data.receiverWalletId,receiverName:slot.data.receiverName,amountCents:cents,pin:""});}catch(e){setScreen(slot,"wallet-transfer",{...slot.data,error:e.message});}};
       return;
     }
