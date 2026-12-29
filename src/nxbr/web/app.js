@@ -499,7 +499,7 @@
         slot.hideBalance = !slot.hideBalance;
         renderStage();
       };
-      (el.querySelector('[data-act="go-charge"]') || {}).onclick = () => setScreen(slot, "charge-amount", { amount: "" });
+      (el.querySelector('[data-act="go-charge"]') || {}).onclick = () => setScreen(slot, "receive-method");
       (el.querySelector('[data-act="go-visual"]') || {}).onclick = () => setScreen(slot, "visual-intro");
       (el.querySelector('[data-act="go-pay"]') || {}).onclick = () => setScreen(slot, "pay-input", { code: "" });
       (el.querySelector('[data-act="go-history"]') || {}).onclick = () => setScreen(slot, "history");
@@ -509,6 +509,26 @@
       (el.querySelector('[data-act="go-sync"]') || {}).onclick = () => setScreen(slot, "pin", { action: "sync", pin: "" });
       const wBtn = el.querySelector('[data-act="go-withdraw"]');
       if (wBtn) wBtn.onclick = () => { try { setScreen(slot, "pix-withdraw", { amount: "50,00", pixKey: "" }); } catch (err) { slot.data = { error: "Não foi possível abrir o saque Pix: " + err.message }; renderStage(); } };
+      return;
+    }
+
+    if (slot.screen === "receive-method") {
+      el.innerHTML = `
+        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Cobrar e receber</span></div>
+        <div class="visual-intro-head">
+          <div class="visual-mark">NX</div>
+          <h2>Como deseja receber?</h2>
+          <p>Escolha entre gerar uma cobrança tradicional ou fotografar um objeto que já tenha saldo NXBR vinculado.</p>
+        </div>
+        <div class="visual-actions">
+          <button class="cta-btn" type="button" data-act="receive-qr">Gerar QR Code de cobrança</button>
+          <button class="secondary-btn" type="button" data-act="receive-object">Fotografar objeto com moeda vinculada</button>
+        </div>
+        <div class="visual-security-note"><strong>Cobrança por objeto</strong><span>Depois da foto, o sistema identifica o titular e mostra o nome e o valor da cobrança. O vendedor confirma em SIM antes de digitar a senha e concluir o recebimento. Nenhum saldo é descontado antes dessa confirmação.</span></div>
+      `;
+      (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
+      (el.querySelector('[data-act="receive-qr"]') || {}).onclick = () => setScreen(slot, "charge-amount", { amount: "" });
+      (el.querySelector('[data-act="receive-object"]') || {}).onclick = () => setScreen(slot, "visual-pay");
       return;
     }
 
