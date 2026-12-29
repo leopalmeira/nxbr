@@ -875,7 +875,7 @@
               image_b64: imageB64, nonce, timestamp, signature_hex }) });
           wallet.applyVisualReceipt(result.receipt);
           await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
-          setScreen(slot, "visual-paid", { paidCents: result.paid_cents, grossCents: result.paid_cents, feeCents: result.fee_cents, netCents: result.seller_credit_cents, remainingCents: result.receipt.remaining_cents, transactionId: result.transaction_id });
+          setScreen(slot, "visual-paid", { paidCents: result.paid_cents, grossCents: result.paid_cents, feeCents: result.fee_cents, netCents: result.seller_credit_cents, transactionId: result.transaction_id });
         } catch (e) {
           error.textContent = /saldo.*insuficiente|insufficient funds/i.test(String(e.message || e))
             ? "Saldo insuficiente. Nenhum pagamento foi realizado." : (e.message || "Falha ao processar pagamento.");
@@ -888,7 +888,7 @@
     }
     if (slot.screen === "visual-paid") {
       const d=slot.data||{};
-      el.innerHTML=`<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Carteira</button><span class="screen-title">Comprovante</span></div><div class="visual-receipt-card"><div class="visual-receipt-status">✓ LIQUIDADO</div><h2>Pagamento recebido</h2><strong class="visual-receipt-main">${formatNXBR(d.netCents||d.paidCents||0)}</strong><div class="visual-settlement-lines"><span>Valor da compra</span><b>${formatNXBR(d.grossCents||d.paidCents||0)}</b><span>Taxa da rede (0,01 NXBR)</span><b>− ${formatNXBR(d.feeCents||1)}</b><span>Crédito líquido</span><b>${formatNXBR(d.netCents||d.paidCents||0)}</b><span>Sobra na imagem do cliente</span><b>${formatNXBR(d.remainingCents||0)}</b></div><small>Comprovante: ${escapeHtml(d.transactionId||"NXBR")}</small></div><button class="cta-btn" type="button" data-act="visual-home">Concluir</button>`;
+      el.innerHTML=`<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Carteira</button><span class="screen-title">Comprovante</span></div><div class="visual-receipt-card"><div class="visual-receipt-status">✓ LIQUIDADO</div><h2>Pagamento recebido</h2><strong class="visual-receipt-main">${formatNXBR(d.netCents||d.paidCents||0)}</strong><div class="visual-settlement-lines"><span>Valor da compra</span><b>${formatNXBR(d.grossCents||d.paidCents||0)}</b><span>Taxa da rede (0,01 NXBR)</span><b>− ${formatNXBR(d.feeCents||1)}</b><span>Crédito líquido</span><b>${formatNXBR(d.netCents||d.paidCents||0)}</b></div><small>Comprovante: ${escapeHtml(d.transactionId||"NXBR")}</small></div><button class="cta-btn" type="button" data-act="visual-home">Concluir</button>`;
       (el.querySelector('[data-act="back"]')||{}).onclick=()=>setScreen(slot,"home");
       (el.querySelector('[data-act="visual-home"]')||{}).onclick=()=>setScreen(slot,"home");
       return;
@@ -1010,7 +1010,13 @@
         try {
           const cents = parseReaisToCents(inp.value);
           const token1 = await wallet.createCharge(cents);
+          if (!token1 || !token1.charge_id || !token1.receiver_id || !token1.receiver_name ||
+              Number(token1.amount_cents) !== cents || !token1.signature || !token1.receiver_cert) {
+            throw new Error("A cobrança não contém valor, identificação do cobrador e assinatura válidos. Gere novamente.");
+          }
           await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
+          // O QR NX1 transporta o token assinado completo: ID da cobrança,
+          // carteira/nome do cobrador, valor em centavos, validade e certificado.
           const qrStr = Crypto.encodeQrPacket("NX1", token1);
           state.latestChargeOnScreen = { token: token1, qr: qrStr };
           setScreen(slot, "charge-qr", { token: token1, qr: qrStr });
@@ -1108,7 +1114,7 @@
               : ""
           }
           <div id="cam-msg-${slot.id}" style="font-size:0.74rem;color:#94a3b8;margin-top:0.45rem;">
-            Aponte a câmera para o QR Code da cobrança
+            Aponte para o QR: o NXBR identifica automaticamente o cobrador e o valor
           </div>
         </div>
 
