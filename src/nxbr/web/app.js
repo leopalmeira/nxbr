@@ -121,8 +121,19 @@
   function describeApiError(value, fallback = "Não foi possível concluir a operação.") {
     if (value instanceof Error && value.message) return value.message;
     if (typeof value === "string" && value.trim()) return value.trim();
+    if (Array.isArray(value)) {
+      const messages = value.map((item) => {
+        if (item && typeof item === "object") {
+          const message = item.msg || item.message || item.detail || item.error;
+          const location = Array.isArray(item.loc) ? item.loc.filter(part => part !== "body").join(".") : "";
+          if (typeof message === "string" && message.trim()) return location ? `${location}: ${message.trim()}` : message.trim();
+        }
+        return describeApiError(item, "");
+      }).filter(Boolean);
+      return messages.join(" · ") || fallback;
+    }
     if (value && typeof value === "object") {
-      for (const key of ["message", "detail", "error", "reason", "description"]) {
+      for (const key of ["message", "msg", "detail", "error", "reason", "description"]) {
         const candidate = value[key];
         if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
         if (candidate && typeof candidate === "object") {
