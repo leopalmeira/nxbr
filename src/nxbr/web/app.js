@@ -634,7 +634,7 @@
           <button class="cta-btn" type="button" data-act="receive-qr">Gerar QR Code de cobrança</button>
           <button class="secondary-btn" type="button" data-act="receive-object">Fotografar objeto com moeda vinculada</button>
         </div>
-        <div class="visual-security-note"><strong>Cobrança por objeto</strong><span>Depois da foto, o sistema identifica o titular e mostra o nome e o valor da cobrança. O vendedor confirma em SIM antes de concluir o recebimento. O sistema desconta o valor da compra mais 0,01 NXBR do saldo reservado, em uma única operação protegida contra cobranças simultâneas.</span></div>
+        <div class="visual-security-note"><strong>Cobrança por objeto</strong><span>Depois da foto, o servidor cria um pedido de curta duração sem debitar. O titular confere o vendedor e o valor e aprova no próprio celular com sua senha de pagamento exclusiva e assinatura da carteira. O saldo só é movimentado após a aprovação.</span></div>
       `;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
       (el.querySelector('[data-act="receive-qr"]') || {}).onclick = () => setScreen(slot, "charge-amount", { amount: "" });
