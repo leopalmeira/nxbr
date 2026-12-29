@@ -541,18 +541,58 @@
       const stage = el.querySelector(`#visual-create-stage-${slot.id}`);
       const submit = el.querySelector(`#visual-create-submit-${slot.id}`);
       const error = el.querySelector(`#visual-create-error-${slot.id}`);
-      cameraButton.addEventListener("click", () => {
+      let liveCameraVideo = null;
+      cameraButton.addEventListener("click", async () => {
         error.textContent = "";
         if (!file) {
           error.textContent = "O recurso de fotografia não foi carregado. Atualize o aplicativo e tente novamente.";
           return;
         }
+        // A câmera permanece dentro da tela NXBR; não abre outro aplicativo nem
+        // tira o usuário da carteira durante a criação da moeda visual.
+        if (liveCameraVideo && state.activeCameras[slot.id]) {
+          try {
+            const canvas = document.createElement("canvas");
+            canvas.width = liveCameraVideo.videoWidth || 1280;
+            canvas.height = liveCameraVideo.videoHeight || 720;
+            canvas.getContext("2d").drawImage(liveCameraVideo, 0, 0, canvas.width, canvas.height);
+            const blob = await new Promise((resolve, reject) =>
+              canvas.toBlob(value => value ? resolve(value) : reject(new Error("Não foi possível capturar a imagem.")), "image/jpeg", 0.92)
+            );
+            const photo = new File([blob], "nxbr-moeda-" + Date.now() + ".jpg", { type: "image/jpeg" });
+            const transfer = new DataTransfer();
+            transfer.items.add(photo);
+            file.files = transfer.files;
+            file.dispatchEvent(new Event("change", { bubbles: true }));
+            stopCamera(slot.id);
+            liveCameraVideo = null;
+            cameraButton.querySelector("strong").textContent = "Fotografia carregada — abrir câmera novamente";
+            cameraButton.querySelector("small").textContent = "A imagem foi capturada dentro do NXBR";
+          } catch (captureError) {
+            error.textContent = captureError.message || "Não foi possível tirar a foto.";
+          }
+          return;
+        }
         try {
-          // O clique no seletor acontece diretamente no gesto do usuário.
-          file.value = "";
-          file.click();
-        } catch (_e) {
-          error.textContent = "Não foi possível abrir a câmera. Verifique a permissão de câmera do NXBR.";
+          if (!navigator.mediaDevices?.getUserMedia) throw new Error("A câmera não está disponível neste aparelho ou navegador.");
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" } } });
+          state.activeCameras[slot.id] = stream;
+          const video = document.createElement("video");
+          video.autoplay = true;
+          video.muted = true;
+          video.playsInline = true;
+          video.setAttribute("playsinline", "");
+          video.style.cssText = "display:block;width:100%;max-height:55vh;object-fit:contain;border-radius:12px;background:#000;";
+          video.srcObject = stream;
+          stage.replaceChildren(video);
+          liveCameraVideo = video;
+          await video.play();
+          cameraButton.querySelector("strong").textContent = "Tirar foto";
+          cameraButton.querySelector("small").textContent = "Enquadre o papel ou objeto e toque novamente";
+        } catch (cameraError) {
+          stopCamera(slot.id);
+          liveCameraVideo = null;
+          error.textContent = cameraError.message || "Não foi possível abrir a câmera. Verifique a permissão de câmera do NXBR.";
         }
       });
       let imageB64 = null;
