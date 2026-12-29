@@ -1,32 +1,157 @@
-"""Camada de persistência SQLite WAL + Ledger Mestre Append-Only Encadeado por Hash."""
+"""Camada de persistência SQLite/libSQL com ledger append-only.
+
+Quando TURSO_DATABASE_URL e TURSO_AUTH_TOKEN estão definidos, usa Turso Cloud.
+Sem essas variáveis, mantém SQLite local para desenvolvimento e testes.
+"""
 
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 from ..core.crypto import advance_chain_hash, canonical_json, sha256_hex
 
 MASTER_GENESIS_HASH = sha256_hex(b"NXBR:v1:MASTER_AUDIT_GENESIS")
 
 
+class _CompatRow(tuple):
+    """Adapta linhas do driver libSQL para acesso por índice e por nome."""
+
+    def __new__(cls, values: Sequence[Any], columns: Sequence[str]):
+        instance = super().__new__(cls, values)
+        instance._columns = tuple(columns)
+        return instance
+
+    def __getitem__(self, key):
+        if isinstance(key, str):
+            try:
+                key = self._columns.index(key)
+            except ValueError as exc:
+                raise IndexError(key) from exc
+        return super().__getitem__(key)
+
+    def keys(self) -> tuple[str, ...]:
+        return self._columns
+
+
+class _CompatCursor:
+    def __init__(self, cursor):
+        self._cursor = cursor
+
+    @property
+    def description(self):
+        return self._cursor.description
+
+    @property
+    def lastrowid(self):
+        return self._cursor.lastrowid
+
+    @property
+    def rowcount(self):
+        return self._cursor.rowcount
+
+    def _row(self, row):
+        if row is None:
+            return None
+        description = self._cursor.description or ()
+        columns = [column[0] for column in description]
+        return _CompatRow(row, columns)
+
+    def fetchone(self):
+        return self._row(self._cursor.fetchone())
+
+    def fetchall(self):
+        return [self._row(row) for row in self._cursor.fetchall()]
+
+    def fetchmany(self, size=None):
+        rows = self._cursor.fetchmany() if size is None else self._cursor.fetchmany(size)
+        return [self._row(row) for row in rows]
+
+    def __iter__(self):
+        while True:
+            row = self.fetchone()
+            if row is None:
+                return
+            yield row
+
+
+class _CompatConnection:
+    """Pequena camada DB-API para preservar a interface sqlite3 usada pelo NXBR."""
+
+    def __init__(self, connection):
+        self._connection = connection
+
+    def execute(self, sql, parameters=()):
+        return _CompatCursor(self._connection.execute(sql, parameters))
+
+    def executemany(self, sql, parameters):
+        return _CompatCursor(self._connection.executemany(sql, parameters))
+
+    def executescript(self, script: str):
+        # O driver remoto não implementa executescript; separar instruções SQL
+        # sem quebrar strings, comentários ou blocos terminados por ponto-e-vírgula.
+        statement = ""
+        for line in script.splitlines(keepends=True):
+            statement += line
+            if sqlite3.complete_statement(statement):
+                sql = statement.strip()
+                if sql:
+                    self.execute(sql)
+                statement = ""
+        if statement.strip():
+            self.execute(statement.strip())
+        return None
+
+    def commit(self):
+        return self._connection.commit()
+
+    def rollback(self):
+        return self._connection.rollback()
+
+    def close(self):
+        return self._connection.close()
+
+    def __getattr__(self, name):
+        return getattr(self._connection, name)
+
+
 class NxBrDatabase:
     """Banco de dados transacional SQLite com WAL, Foreign Keys e trilha imutável."""
 
     def __init__(self, db_path: str | Path = ":memory:") -> None:
-        self.db_path = str(db_path)
-        if self.db_path != ":memory:":
-            Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        database_url = os.environ.get("TURSO_DATABASE_URL", "").strip()
+        auth_token = os.environ.get("TURSO_AUTH_TOKEN", "").strip()
+        if bool(database_url) != bool(auth_token):
+            raise RuntimeError(
+                "TURSO_DATABASE_URL e TURSO_AUTH_TOKEN devem ser configurados juntos."
+            )
+
+        self.is_remote = bool(database_url)
+        self.db_path = f"turso:{database_url}" if self.is_remote else str(db_path)
+        if self.is_remote:
+            try:
+                import libsql
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Dependência libsql ausente. Instale libsql-py para conectar ao Turso."
+                ) from exc
+            raw_connection = libsql.connect(database=database_url, auth_token=auth_token)
+            self.conn = _CompatConnection(raw_connection)
+        else:
+            if self.db_path != ":memory:":
+                Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+            self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
+            self.conn.row_factory = sqlite3.Row
+
         self._lock = threading.RLock()
-        self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
-        self.conn.row_factory = sqlite3.Row
         with self._lock:
             self.conn.execute("PRAGMA foreign_keys = ON;")
-            if self.db_path != ":memory:":
+            if not self.is_remote and self.db_path != ":memory:":
                 self.conn.execute("PRAGMA journal_mode = WAL;")
                 self.conn.execute("PRAGMA synchronous = FULL;")
             self._init_schema()

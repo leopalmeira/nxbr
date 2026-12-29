@@ -233,6 +233,8 @@ def create_app(
             "authorization_authority": "NXBR_SERVER",
             "external_validators_enabled": False,
             "pix_provider_configured": False,
+            "database": "TURSO" if database.is_remote else "SQLITE_LOCAL",
+            "persistent_storage": bool(database.is_remote),
             "ca_public_key": service.ca.public_key_hex,
             "crl_version": service.get_latest_crl().crl_version,
         }
