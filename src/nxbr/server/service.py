@@ -382,7 +382,7 @@ class NxBrServerService:
                 receipt_payload = {
                     "kind": "VISUAL_CREDIT", "receipt_id": tx_id,
                     "object_id": row["object_id"], "wallet_id": wallet_id,
-                    "amount_cents": amount_cents, "fee_cents": fee_cents,
+                    "amount_cents": net_cents, "fee_cents": fee_cents,
                     "total_debit_cents": amount_cents, "net_credit_cents": net_cents, "remaining_cents": remaining,
                     "issued_at": ts,
                 }
