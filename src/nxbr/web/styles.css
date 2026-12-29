@@ -1457,3 +1457,63 @@ body.nxbr-locked.nxbr-auth-form .nxbr-auth-panel{gap:11px}
 .visual-history-tx summary{display:flex;justify-content:space-between;align-items:center;gap:.7rem;cursor:pointer;list-style:none}.visual-history-tx summary::-webkit-details-marker{display:none}.visual-history-tx summary span{display:grid;gap:.25rem}.visual-history-tx summary em{font-size:.7rem;color:#93c5fd;font-style:normal;white-space:nowrap}.visual-history-detail{display:grid;gap:.45rem;padding-top:.75rem}.visual-history-detail small{color:#cbd5e1;overflow-wrap:anywhere}.wallet-recipient-preview{display:grid;gap:.2rem;padding:.8rem;border:1px solid rgba(148,163,184,.25);border-radius:10px;margin:.65rem 0;color:#cbd5e1}.wallet-recipient-preview strong{color:#fff}
 
 .history-detail-item{display:block}.history-detail-item>summary{display:flex;align-items:center;gap:.65rem;list-style:none;cursor:pointer;width:100%}.history-detail-item>summary::-webkit-details-marker{display:none}.history-detail-item>summary em{font-size:.65rem;color:#93c5fd;font-style:normal}.history-detail-content{display:grid;gap:.35rem;padding:.7rem .2rem .15rem .2rem}.history-detail-content small{color:#cbd5e1;overflow-wrap:anywhere}
+
+
+/* NXBR — splash centralizada, estável e independente das regras antigas */
+html:has(body.nxbr-locked), body.nxbr-locked { min-height:100%;height:100%;background:#050505; }
+body.nxbr-locked { min-height:100svh;min-height:100dvh;height:auto;margin:0;display:flex;flex-direction:column;overflow-x:hidden; }
+body.nxbr-locked .shell-bar,body.nxbr-locked .offline-strip { display:none!important; }
+body.nxbr-locked .main-wrap {
+ box-sizing:border-box;width:100%;min-height:100svh;min-height:100dvh;height:auto;max-height:none;flex:1 0 auto;margin:0;
+ padding:max(20px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));
+ display:flex;align-items:center!important;justify-content:center!important;overflow-x:hidden;overflow-y:auto;
+}
+body.nxbr-locked #view-app,body.nxbr-locked #phones-stage {
+ box-sizing:border-box;width:100%;min-height:calc(100svh - max(40px,env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+ min-height:calc(100dvh - max(40px,env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+ height:auto;max-height:none;margin:0;padding:0;display:flex;align-items:center!important;justify-content:center!important;overflow:visible;
+}
+body.nxbr-locked .nxbr-splash {
+ position:relative;isolation:isolate;box-sizing:border-box;flex:0 0 auto;width:min(100%,440px)!important;max-width:440px;min-height:0;height:auto;max-height:none;
+ margin:0 auto!important;padding:clamp(24px,5vh,42px) clamp(20px,5vw,34px)!important;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:0;overflow:visible;
+ border:1px solid rgba(255,255,255,.15);border-radius:26px;background:radial-gradient(ellipse at 50% 0%,#202020 0%,#101010 42%,#070707 100%);
+ box-shadow:0 28px 90px rgba(0,0,0,.62),inset 0 1px rgba(255,255,255,.07);text-align:center;
+}
+body.nxbr-locked .nxbr-splash-center,body.nxbr-locked.nxbr-auth-form .nxbr-splash-center {
+ position:relative;z-index:1;width:100%;display:flex!important;flex:0 0 auto;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:0 0 24px;margin:0;text-align:center;
+}
+body.nxbr-locked .nxbr-metal-mark {
+ position:relative;display:grid;place-items:center;flex:0 0 auto;width:76px;height:76px;margin:0 auto 5px!important;border:1px solid rgba(255,255,255,.65);border-radius:50%;
+ background:radial-gradient(circle at 32% 25%,#555,#171717 62%,#080808);box-shadow:0 0 0 7px rgba(255,255,255,.035),0 12px 34px rgba(0,0,0,.55),inset 0 1px 5px rgba(255,255,255,.3);
+}
+body.nxbr-locked .nxbr-metal-mark:after { content:"";position:absolute;width:86px;height:23px;border:1px solid rgba(255,255,255,.32);border-radius:50%;transform:rotate(-28deg); }
+body.nxbr-locked .nxbr-metal-mark span { display:block;color:#f5f5f5;font-size:55px;line-height:1;font-weight:800;letter-spacing:-.1em;transform:translateX(-2px);text-shadow:0 2px 12px #000; }
+body.nxbr-locked .nxbr-splash h1 { display:block;margin:0!important;color:#fff;font-size:clamp(30px,8vw,38px)!important;line-height:1!important;font-weight:900;letter-spacing:.16em;text-align:center; }
+body.nxbr-locked .nxbr-splash-subtitle,body.nxbr-locked .nxbr-splash-claim,body.nxbr-locked .nxbr-splash-motto { display:block;width:100%;margin:0;text-align:center; }
+body.nxbr-locked .nxbr-splash-subtitle { color:#d0d0d0;font-size:13px; }
+body.nxbr-locked .nxbr-splash-claim { color:#999;font-size:10px;letter-spacing:.06em; }
+body.nxbr-locked .nxbr-splash-motto { color:#c4c4c4;font-size:12px;line-height:1.5; }
+body.nxbr-locked .nxbr-auth-card { position:relative;z-index:1;box-sizing:border-box;width:100%;max-width:100%;margin:0!important;padding:0!important;border:0;background:transparent; }
+body.nxbr-locked .nxbr-entry-actions { width:100%;display:grid;grid-template-columns:1fr 1fr;gap:12px; }
+body.nxbr-locked .nxbr-entry-actions .nxbr-auth-tab { box-sizing:border-box;min-width:0;min-height:52px;border-radius:14px;font-size:13px;font-weight:850; }
+body.nxbr-locked .nxbr-auth-panel { width:100%;max-width:100%;margin:0;display:flex;flex-direction:column;gap:10px; }
+body.nxbr-locked .nxbr-auth-panel[hidden],body.nxbr-locked .nxbr-entry-actions[hidden] { display:none!important; }
+body.nxbr-locked.nxbr-auth-form .nxbr-splash { gap:0; }
+body.nxbr-locked.nxbr-auth-form .nxbr-splash-center { padding-bottom:18px; }
+body.nxbr-locked.nxbr-auth-form .nxbr-metal-mark { width:62px;height:62px; }
+body.nxbr-locked.nxbr-auth-form .nxbr-metal-mark span { font-size:45px; }
+body.nxbr-locked.nxbr-auth-form .nxbr-metal-mark:after { width:70px;height:19px; }
+body.nxbr-locked.nxbr-auth-form .nxbr-splash h1 { font-size:30px!important; }
+body.nxbr-locked.nxbr-auth-form .nxbr-splash-subtitle { font-size:12px; }
+body.nxbr-locked.nxbr-auth-form .nxbr-splash-claim,body.nxbr-locked.nxbr-auth-form .nxbr-splash-motto { display:none; }
+body.nxbr-locked .nxbr-wave { pointer-events:none; }
+@media(max-width:520px) { body.nxbr-locked .main-wrap { padding-left:14px;padding-right:14px; } body.nxbr-locked .nxbr-splash { width:min(100%,420px)!important;border-radius:23px; } }
+@media(max-height:620px) {
+ body.nxbr-locked .main-wrap { align-items:flex-start!important;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom)); }
+ body.nxbr-locked #view-app,body.nxbr-locked #phones-stage { min-height:0; }
+ body.nxbr-locked .nxbr-splash { padding:16px 20px!important; }
+ body.nxbr-locked .nxbr-splash-center { padding-bottom:12px;gap:5px; }
+ body.nxbr-locked .nxbr-metal-mark { width:54px;height:54px; }
+ body.nxbr-locked .nxbr-metal-mark span { font-size:39px; }
+ body.nxbr-locked .nxbr-metal-mark:after { width:63px;height:16px; }
+}
