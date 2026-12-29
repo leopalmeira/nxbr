@@ -1,0 +1,30 @@
+name: NXBR Uptime Check
+
+on:
+  schedule:
+    # Keep the Render Free instance warm with a lightweight health request.
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nxbr-uptime-check
+  cancel-in-progress: true
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check NXBR health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="https://nxbr.onrender.com/api/v1/health"
+          body="$(mktemp)"
+          status="$(curl --silent --show-error --location --max-time 45 --retry 2 --retry-delay 5 --output "$body" --write-out '%{http_code}' "$url")"
+          cat "$body"
+          test "$status" = "200"
+          grep -q '"status"[[:space:]]*:[[:space:]]*"ok"' "$body"
