@@ -531,6 +531,7 @@ class NxBrServerService:
                     result.append({"object_id":obj["object_id"],"balance_cents":obj["balance_cents"],"status":obj["status"],"created_at":obj["created_at"],"updated_at":obj["updated_at"],"transactions":[{"transaction_id":t["tx_id"],"amount_cents":t["amount_cents"],"fee_cents":1,"seller_credit_cents":max(0,t["amount_cents"]-1),"remaining_cents":t["remaining_cents"],"seller_wallet_id":t["seller_wallet_id"],"seller_name":t["seller_name"],"buyer_wallet_id":t["buyer_wallet_id"],"refunded_cents":t["refunded_cents"],"refundable_cents":max(0,int(t["amount_cents"])-int(t["refunded_cents"] or 0)),"created_at":t["created_at"]} for t in txs]})
                 sales_rows=self.db.conn.execute("""SELECT vt.tx_id,vt.object_id,vt.amount_cents,vt.remaining_cents,vt.created_at,vt.buyer_wallet_id,vt.refunded_cents,vo.creator_wallet_id,b.holder_name AS buyer_name FROM visual_transactions vt JOIN visual_objects vo ON vo.object_id=vt.object_id LEFT JOIN wallets b ON b.wallet_id=vt.buyer_wallet_id WHERE vt.seller_wallet_id=? ORDER BY vt.created_at DESC""",(wallet_id,)).fetchall()
                 sales=[{"transaction_id":t["tx_id"],"object_id":t["object_id"],"amount_cents":t["amount_cents"],"fee_cents":1,"seller_credit_cents":max(0,int(t["amount_cents"])-1),"remaining_cents":t["remaining_cents"],"buyer_wallet_id":t["buyer_wallet_id"],"buyer_name":t["buyer_name"] or "Comprador","refunded_cents":t["refunded_cents"] or 0,"refundable_cents":max(0,int(t["amount_cents"])-int(t["refunded_cents"] or 0)),"created_at":t["created_at"]} for t in sales_rows]
+                sales=[{**t,"refundable_cents":(max(0,int(t["amount_cents"])-int(t["refunded_cents"] or 0)) if t["buyer_wallet_id"] else 0)} for t in sales]
                 self.db.conn.commit()
                 return {"wallet_id":wallet_id,"objects":result,"sales":sales,"queried_at":ts}
             except Exception:
@@ -589,6 +590,22 @@ class NxBrServerService:
                 receipt=self._visual_receipt({"kind":"VISUAL_REFUND_DEBIT","receipt_id":refund_id,"transaction_id":transaction_id,"wallet_id":wallet_id,"buyer_wallet_id":tx["buyer_wallet_id"],"amount_cents":amount_cents,"issued_at":ts})
                 self.db.conn.commit()
                 return {"status":"REFUNDED","refund_id":refund_id,"transaction_id":transaction_id,"refunded_cents":amount_cents,"remaining_refundable_cents":refundable-amount_cents,"receipt":receipt}
+            except Exception:
+                self.db.conn.rollback()
+                raise
+
+    def get_wallet_balance_snapshot(self, *, wallet_id: str, nonce: str, timestamp: int, signature_hex: str, now: int | None = None) -> dict[str, Any]:
+        ts=int(time.time()) if now is None else int(now)
+        payload={"action":"WALLET_BALANCE_SYNC","wallet_id":wallet_id,"nonce":nonce,"timestamp":timestamp}
+        with self.db._lock:
+            self.db.conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._verify_visual_request(wallet_id=wallet_id,action="WALLET_BALANCE_SYNC",payload=payload,signature_hex=signature_hex,timestamp=timestamp,now=ts)
+                self.db.conn.execute("INSERT INTO visual_api_nonces (nonce,wallet_id,action,created_at) VALUES (?,?,?,?)",(nonce,wallet_id,"WALLET_BALANCE_SYNC",ts))
+                row=self.db.conn.execute("SELECT server_balance_cents FROM wallets WHERE wallet_id=?",(wallet_id,)).fetchone()
+                receipt=self._visual_receipt({"kind":"WALLET_BALANCE_SYNC","receipt_id":"nxb_"+secrets.token_hex(12),"wallet_id":wallet_id,"amount_cents":int(row["server_balance_cents"]),"issued_at":ts})
+                self.db.conn.commit()
+                return {"receipt":receipt}
             except Exception:
                 self.db.conn.rollback()
                 raise
