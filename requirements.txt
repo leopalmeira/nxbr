@@ -6,3 +6,4 @@ pydantic>=2.10.0,<3.0.0
 segno>=1.6.1
 pytest>=8.3.0
 httpx>=0.28.0
+Pillow>=10.4.0,<13.0.0
