@@ -302,7 +302,7 @@ class NxBrServerService:
         signature_hex: str, now: int | None = None,
     ) -> dict[str, Any]:
         ts = int(time.time()) if now is None else int(now)
-        if not re.fullmatch(r"\\d{6}", pin):
+        if not re.fullmatch(r"\d{6}", pin):
             raise ProtocolError("A senha de pagamento deve conter seis dígitos.")
         if not re.fullmatch(r"[0-9a-f]{32,64}", nonce):
             raise ProtocolError("Nonce da senha de pagamento inválido.")
@@ -426,7 +426,7 @@ class NxBrServerService:
         timestamp: int, signature_hex: str, now: int | None = None,
     ) -> dict[str, Any]:
         ts=int(time.time()) if now is None else int(now)
-        if not re.fullmatch(r"\\d{6}",pin):
+        if not re.fullmatch(r"\d{6}",pin):
             raise AuthenticationError("Senha de pagamento inválida.")
         if not re.fullmatch(r"[0-9a-f]{32,64}",nonce) or not re.fullmatch(r"[0-9a-f]{128}",signature_hex):
             raise AuthenticationError("Nonce ou assinatura da aprovação inválidos.")
