@@ -74,3 +74,11 @@ Antes de habilitar em produção, implementar e testar:
 - política de privacidade, retenção de imagens, consentimento e controles antifraude.
 
 **Não ativar com saldo real antes de revisão de segurança, testes de concorrência e definição da infraestrutura persistente.** A infraestrutura experimental atual e o reconhecimento visual ainda não comprovam prontidão para uso financeiro real.
+
+## Estado de implementação e limitações de segurança
+
+No ramo de endurecimento, o endpoint antigo de liquidação direta foi bloqueado porque recebia a senha do titular no aparelho do vendedor. A prévia pública também foi bloqueada para evitar revelar o titular por consulta anônima. Essas medidas são contenção de risco; **não significam que o novo fluxo de aprovação no aparelho do titular esteja pronto**.
+
+O fluxo pretendido é: vendedor informa o valor e fotografa o objeto; o servidor cria um pedido pendente e de curta duração sem alterar saldos; o titular recebe o pedido no próprio aparelho, confere objeto, valor e vendedor, desbloqueia sua carteira com credencial transacional independente e assina a aprovação; o servidor verifica assinatura, titularidade, validade, uso único e saldo e só então liquida atomicamente. O pedido deve ser invalidado após aprovação, expiração ou limite de tentativas.
+
+Até que essa sequência esteja implementada e testada, pagamentos visuais devem permanecer indisponíveis. O reconhecimento atual baseado em amostras de cor, grade e histogramas não autentica o suporte físico. Não há detecção confiável de fotografia de tela ou de impressão; esses ataques devem ser tratados como risco aberto, e casos ambíguos devem ser recusados.
