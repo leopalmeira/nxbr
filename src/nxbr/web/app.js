@@ -1557,11 +1557,17 @@
         if (!state.activeCameras[slot.id]) return;
         try {
           let rawValue = null;
+          // BarcodeDetector varia bastante entre WebViews Android. Tentamos primeiro
+          // o detector nativo e, se ele não encontrar nada naquele quadro, usamos
+          // sempre o jsQR local como fallback (não apenas quando a API não existe).
           if (detector) {
-            const codes = await detector.detect(videoEl);
-            if (codes && codes.length) rawValue = codes[0].rawValue;
-          } else if (videoEl.readyState >= 2) {
-            const width = Math.min(960, videoEl.videoWidth || 640);
+            try {
+              const codes = await detector.detect(videoEl);
+              if (codes && codes.length && codes[0].rawValue) rawValue = codes[0].rawValue;
+            } catch (_nativeScanError) {}
+          }
+          if (!rawValue && videoEl.readyState >= 2 && typeof window.jsQR === "function") {
+            const width = Math.min(1280, videoEl.videoWidth || 640);
             const height = Math.max(1, Math.round(width * (videoEl.videoHeight || 480) / (videoEl.videoWidth || 640)));
             scanCanvas.width = width; scanCanvas.height = height;
             scanCtx.drawImage(videoEl, 0, 0, width, height);
@@ -1569,7 +1575,12 @@
             const code = window.jsQR(frame.data, frame.width, frame.height, { inversionAttempts: "attemptBoth" });
             if (code && code.data) rawValue = code.data;
           }
-          if (rawValue) { stopCamera(slot.id); onDetected(rawValue); return; }
+          if (rawValue) {
+            stopCamera(slot.id);
+            msgEl.textContent = "QR Code lido. Validando cobrança...";
+            onDetected(String(rawValue).trim());
+            return;
+          }
         } catch (_e) {}
         requestAnimationFrame(tick);
       };
