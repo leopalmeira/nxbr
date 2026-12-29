@@ -910,7 +910,7 @@
       el.innerHTML='<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Transferir NXBR</span></div>'+errHtml+'<div class="amount-stage"><label>Usuário</label><input id="transfer-wallet-'+slot.id+'" class="code-entry-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" autocomplete="off" value="'+escapeHtml(slot.data.numericCode||"")+'" placeholder="Digite os 10 números"><button class="secondary-btn" type="button" data-act="lookup-wallet">Consultar usuário</button><div class="wallet-recipient-preview">'+(slot.data.receiverName?'<strong>'+escapeHtml(slot.data.receiverName)+'</strong><small>Usuário: '+escapeHtml(slot.data.numericCode||"")+'</small>':'Digite somente os números do usuário.')+'</div><label>Valor da transferência</label><input id="transfer-amount-'+slot.id+'" class="code-entry-input" inputmode="decimal" value="'+escapeHtml(slot.data.amount||"")+'" placeholder="0,00"><button class="cta-btn" type="button" data-act="transfer-next" '+(!slot.data.receiverName?'disabled':'')+'>Continuar e autorizar</button></div>';
       const numericInput = el.querySelector("#transfer-wallet-" + slot.id);
       numericInput.addEventListener("input", () => {
-        const digits = numericInput.value.replace(/\\D/g, "").slice(0, 10);
+        const digits = numericInput.value.replace(/\D/g, "").slice(0, 10);
         if (numericInput.value !== digits) numericInput.value = digits;
         slot.data.numericCode = digits; slot.data.receiverWalletId = ""; slot.data.receiverName = "";
         const preview = el.querySelector(".wallet-recipient-preview");
@@ -920,9 +920,9 @@
       });
       (el.querySelector('[data-act="back"]')||{}).onclick=()=>setScreen(slot,"home");
       (el.querySelector('[data-act="lookup-wallet"]')||{}).onclick=async()=>{
-        const code=el.querySelector("#transfer-wallet-"+slot.id).value.replace(/\\D/g,"");
+        const code=el.querySelector("#transfer-wallet-"+slot.id).value.replace(/\D/g,"");
         try {
-          if (!/^\\d{10}$/.test(code)) throw new Error("Digite os 10 números do usuário.");
+          if (!/^\d{10}$/.test(code)) throw new Error("Digite os 10 números do usuário.");
           const found=await apiFetch("/api/v1/wallets/by-number/"+encodeURIComponent(code)+"/public");
           setScreen(slot,"wallet-transfer",{numericCode:code,receiverWalletId:found.wallet_id,receiverName:found.holder_name,amount:slot.data.amount||""});
         } catch(e) { setScreen(slot,"wallet-transfer",{numericCode:code,amount:slot.data.amount||"",error:e.message}); }
