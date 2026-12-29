@@ -252,7 +252,16 @@ class NxBrDatabase:
                 created_at INTEGER NOT NULL,
                 FOREIGN KEY(sender_wallet_id) REFERENCES wallets(wallet_id),
                 FOREIGN KEY(receiver_wallet_id) REFERENCES wallets(wallet_id)
-            )
+            );
+
+            CREATE TABLE IF NOT EXISTS wallet_numeric_codes (
+                numeric_code TEXT PRIMARY KEY CHECK(length(numeric_code) = 10),
+                wallet_id TEXT NOT NULL UNIQUE,
+                created_at INTEGER NOT NULL,
+                FOREIGN KEY(wallet_id) REFERENCES wallets(wallet_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_wallet_numeric_codes_wallet
+                ON wallet_numeric_codes(wallet_id);
         """)
         self.conn.commit()
 
