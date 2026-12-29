@@ -345,11 +345,13 @@ class NxBrServerService:
                 row, anchors, features = matches[0]
                 if row["creator_wallet_id"] == wallet_id:
                     raise ProtocolError("A carteira que criou o objeto não pode receber pagamento do próprio objeto.")
-                fee_cents = 1  # tarifa fixa: 0,01 NXBR por pagamento visual
-                total_debit = amount_cents + fee_cents
-                if row["balance_cents"] < total_debit:
-                    raise InsufficientFundsError("Saldo insuficiente para o pagamento e a taxa fixa de 0,01 NXBR.")
-                remaining = row["balance_cents"] - total_debit
+                fee_cents = 1  # 0,01 NXBR retido do valor cobrado pelo item
+                if amount_cents <= fee_cents:
+                    raise ProtocolError("O valor cobrado precisa ser maior que a taxa de 0,01 NXBR.")
+                if row["balance_cents"] < amount_cents:
+                    raise InsufficientFundsError("Saldo reservado insuficiente para o valor cobrado.")
+                remaining = row["balance_cents"] - amount_cents
+                net_cents = amount_cents - fee_cents
                 tx_id = "nvt_" + secrets.token_hex(12)
                 self.db.conn.execute(
                     "UPDATE visual_objects SET balance_cents = ?, status = ?, updated_at = ? WHERE object_id = ?",
@@ -357,7 +359,7 @@ class NxBrServerService:
                 )
                 self.db.conn.execute(
                     "UPDATE wallets SET server_balance_cents = server_balance_cents + ?, last_sync_at = ? WHERE wallet_id = ?",
-                    (amount_cents, ts, wallet_id),
+                    (net_cents, ts, wallet_id),
                 )
                 self.db.conn.execute(
                     "UPDATE network_fee_pool SET balance_cents = balance_cents + ?, updated_at = ? WHERE id = 1",
@@ -374,20 +376,21 @@ class NxBrServerService:
                     event_type="VISUAL_PAYMENT_SETTLED", wallet_id=wallet_id,
                     ref_id=tx_id, amount_cents=amount_cents,
                     details={"object_id": row["object_id"], "remaining_cents": remaining,
-                             "fee_cents": fee_cents, "total_debit_cents": total_debit,
+                             "fee_cents": fee_cents, "total_debit_cents": amount_cents, "net_credit_cents": net_cents,
                              "anchors_matched": anchors, "features_matched": features}, now=ts,
                 )
                 receipt_payload = {
                     "kind": "VISUAL_CREDIT", "receipt_id": tx_id,
                     "object_id": row["object_id"], "wallet_id": wallet_id,
                     "amount_cents": amount_cents, "fee_cents": fee_cents,
-                    "total_debit_cents": total_debit, "remaining_cents": remaining,
+                    "total_debit_cents": amount_cents, "net_credit_cents": net_cents, "remaining_cents": remaining,
                     "issued_at": ts,
                 }
                 receipt = self._visual_receipt(receipt_payload)
                 self.db.conn.commit()
                 return {"status": "SETTLED", "transaction_id": tx_id,
-                        "paid_cents": amount_cents, "receipt": receipt}
+                        "paid_cents": amount_cents, "fee_cents": fee_cents,
+                        "seller_credit_cents": net_cents, "receipt": receipt}
             except Exception:
                 self.db.conn.rollback()
                 raise
@@ -425,7 +428,7 @@ class NxBrServerService:
                 raise ProtocolError("Imagem ambígua: mais de um objeto foi reconhecido. Isole o objeto e tente novamente.")
             row, _anchors, _features = matches[0]
             fee_cents = 1
-            sufficient = int(row["balance_cents"]) >= amount_cents + fee_cents
+            sufficient = amount_cents > fee_cents and int(row["balance_cents"]) >= amount_cents
             return {
                 "status": "RECOGNIZED" if sufficient else "INSUFFICIENT_FUNDS",
                 "recognized": True,
