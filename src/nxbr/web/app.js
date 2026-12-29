@@ -506,7 +506,7 @@
                   .slice(0, 6)
                   .map((item) => {
                     const isPos = item.amountCents >= 0;
-                    const labelMap = { LOAD: "Carga Pix", CREDIT: "Recebido", DEBIT: "Pago", WITHDRAW: "Saque Pix" };
+                    const labelMap = { LOAD: "Carga Pix", CREDIT: "Recebido", DEBIT: "Pago", WITHDRAW: "Saque Pix", VISUAL_RESERVE: "Saldo reservado em imagem", VISUAL_REDEEM: "Resgate de imagem", VISUAL_CREDIT: "Recebido por imagem" };
                     return `
                       <div class="tx-item">
                         <div>
@@ -585,8 +585,9 @@
           <p>Reserve parte do saldo confirmado da sua carteira em um papel ou objeto. A reserva não tem taxa. Cada pagamento visual desconta 0,01 NXBR do saldo reservado, além do valor da compra. Quem receber o objeto poderá apresentá-lo para pagar; o saldo restante continua nele.</p>
         </div>
         <div class="visual-actions">
-          <button class="cta-btn" type="button" data-act="visual-create">Criar moeda com saldo</button>
-          <button class="secondary-btn" type="button" data-act="visual-pay">Pagar com moeda</button>
+          <button class="cta-btn" type="button" data-act="visual-create">Vincular imagem a saldo</button>
+          <button class="secondary-btn" type="button" data-act="visual-pay">Cobrar / pagar com imagem</button>
+          <button class="secondary-btn" type="button" data-act="visual-history">Histórico das imagens e resgates</button>
         </div>
         <div class="visual-security-note">
           <strong>Como funciona</strong>
@@ -597,6 +598,7 @@
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
       (el.querySelector('[data-act="visual-create"]') || {}).onclick = () => setScreen(slot, "visual-create");
       (el.querySelector('[data-act="visual-pay"]') || {}).onclick = () => setScreen(slot, "visual-pay");
+      (el.querySelector('[data-act="visual-history"]') || {}).onclick = () => setScreen(slot, "visual-history");
       return;
     }
 
@@ -789,9 +791,9 @@
             confirmation.className = "visual-feedback error-toast";
             return;
           }
-          inspected = { amountCents, creatorName: result.creator_name };
+          inspected = { amountCents, creatorName: result.creator_name, feeCents: Number(result.fee_cents || 1), sellerCreditCents: Number(result.seller_credit_cents || (amountCents - Number(result.fee_cents || 1))) };
           confirmation.className = "visual-feedback";
-          confirmation.innerHTML = '<strong>Cobrar de ' + escapeHtml(result.creator_name) + '?</strong><br>Valor: <strong>' + escapeHtml(formatNXBR(amountCents)) + '</strong><br><button type="button" id="visual-pay-yes-' + slot.id + '" class="cta-btn">SIM, CONFIRMAR COBRANÇA</button> <button type="button" id="visual-pay-no-' + slot.id + '" class="cta-secondary">Não</button>';
+          confirmation.innerHTML = '<strong>Objeto identificado · ' + escapeHtml(result.creator_name) + '</strong><div class="visual-settlement-lines"><span>Valor pago pelo cliente</span><b>' + escapeHtml(formatNXBR(amountCents)) + '</b><span>Taxa da rede (cobrada do vendedor)</span><b class="visual-fee-value">− ' + escapeHtml(formatNXBR(inspected.feeCents)) + '</b><span>Você recebe líquido</span><b class="visual-net-value">' + escapeHtml(formatNXBR(inspected.sellerCreditCents)) + '</b></div><small>Taxa de 0,01 NXBR descontada do seu recebimento. O cliente não paga taxa adicional.</small><br><button type="button" id="visual-pay-yes-' + slot.id + '" class="cta-btn">CONFIRMAR E LIQUIDAR</button> <button type="button" id="visual-pay-no-' + slot.id + '" class="cta-secondary">Cancelar</button>';
           el.querySelector("#visual-pay-yes-" + slot.id).onclick = () => { pinWrap.hidden = false; confirmation.textContent = "Confirme para concluir a cobrança. Nenhuma senha será solicitada nesta etapa."; };
           el.querySelector("#visual-pay-no-" + slot.id).onclick = () => { inspected = null; confirmation.textContent = "Cobrança cancelada. Nenhum valor foi descontado."; pinWrap.hidden = true; };
         } catch (e) {
@@ -816,7 +818,7 @@
               image_b64: imageB64, nonce, timestamp, signature_hex }) });
           wallet.applyVisualReceipt(result.receipt);
           await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
-          setScreen(slot, "visual-paid", { paidCents: result.paid_cents });
+          setScreen(slot, "visual-paid", { paidCents: result.paid_cents, grossCents: result.paid_cents, feeCents: result.fee_cents, netCents: result.seller_credit_cents, remainingCents: result.receipt.remaining_cents, transactionId: result.transaction_id });
         } catch (e) {
           error.textContent = /saldo.*insuficiente|insufficient funds/i.test(String(e.message || e))
             ? "Saldo insuficiente. Nenhum pagamento foi realizado." : (e.message || "Falha ao processar pagamento.");
@@ -828,15 +830,47 @@
       return;
     }
     if (slot.screen === "visual-paid") {
-      el.innerHTML = `
-        <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Pagamento confirmado</span></div>
-        <div class="visual-created-mark">✓</div><h2 class="visual-result-title">Você recebeu</h2>
-        <p class="visual-result-balance">${formatNXBR(slot.data.paidCents || 0)}</p>
-        <button class="cta-btn" type="button" data-act="visual-home">Concluir</button>
-      `;
-      (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
-      (el.querySelector('[data-act="visual-home"]') || {}).onclick = () => setScreen(slot, "home");
+      const d=slot.data||{};
+      el.innerHTML=`<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Carteira</button><span class="screen-title">Comprovante</span></div><div class="visual-receipt-card"><div class="visual-receipt-status">✓ LIQUIDADO</div><h2>Pagamento recebido</h2><strong class="visual-receipt-main">${formatNXBR(d.netCents||d.paidCents||0)}</strong><div class="visual-settlement-lines"><span>Valor da compra</span><b>${formatNXBR(d.grossCents||d.paidCents||0)}</b><span>Taxa da rede (0,01 NXBR)</span><b>− ${formatNXBR(d.feeCents||1)}</b><span>Crédito líquido</span><b>${formatNXBR(d.netCents||d.paidCents||0)}</b><span>Sobra na imagem do cliente</span><b>${formatNXBR(d.remainingCents||0)}</b></div><small>Comprovante: ${escapeHtml(d.transactionId||"NXBR")}</small></div><button class="cta-btn" type="button" data-act="visual-home">Concluir</button>`;
+      (el.querySelector('[data-act="back"]')||{}).onclick=()=>setScreen(slot,"home");
+      (el.querySelector('[data-act="visual-home"]')||{}).onclick=()=>setScreen(slot,"home");
       return;
+    }
+
+    if (slot.screen === "visual-history") {
+      el.innerHTML=`<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button><span class="screen-title">Histórico das imagens</span></div><div class="visual-history-loading">Consultando saldos e liquidações...</div><div id="visual-history-list-${slot.id}"></div>`;
+      (el.querySelector('[data-act="back"]')||{}).onclick=()=>setScreen(slot,"visual-intro");
+      const list=el.querySelector("#visual-history-list-"+slot.id);
+      (async()=>{
+        try{
+          const timestamp=Math.floor(Date.now()/1000),nonce=Ed.bytesToHex(Ed.randomBytes(16));
+          const payload={action:"VISUAL_HISTORY",wallet_id:wallet.walletId,nonce,timestamp};
+          const signature_hex=await wallet.signApiRequestUnlocked(payload);
+          const result=await apiFetch("/api/v1/visual/history",{method:"POST",body:JSON.stringify({wallet_id:wallet.walletId,nonce,timestamp,signature_hex})});
+          el.querySelector(".visual-history-loading")?.remove();
+          if(!result.objects.length){list.innerHTML='<div class="empty-state">Nenhuma imagem vinculada a esta carteira.</div>';return;}
+          list.innerHTML=result.objects.map(obj=>{
+            const txs=(obj.transactions||[]).map(tx=>'<div class="visual-history-tx"><div><strong>Compra liquidada</strong><small>'+escapeHtml(tx.seller_name)+' · '+new Date(tx.created_at*1000).toLocaleString("pt-BR")+'</small><small>Compra '+formatNXBR(tx.amount_cents)+' · Taxa vendedor '+formatNXBR(tx.fee_cents)+' · Líquido '+formatNXBR(tx.seller_credit_cents)+'</small></div><b>Sobra '+formatNXBR(tx.remaining_cents)+'</b></div>').join("");
+            const can=obj.status==="ACTIVE"&&Number(obj.balance_cents)>0;
+            return '<section class="visual-history-card"><div class="visual-history-head"><div><small>IMAGEM VINCULADA</small><strong>'+escapeHtml(obj.object_id)+'</strong></div><span class="'+(can?'active':'closed')+'">'+(can?'SALDO ATIVO':obj.status==='REDEEMED'?'RESGATADO':'SEM SALDO')+'</span></div><div class="visual-history-balance"><small>Saldo que continua na imagem</small><strong>'+formatNXBR(obj.balance_cents)+'</strong></div>'+txs+(can?'<button class="cta-btn" type="button" data-redeem-object="'+escapeHtml(obj.object_id)+'">Resgatar '+formatNXBR(obj.balance_cents)+' para carteira</button>':'')+'</section>';
+          }).join("");
+          list.querySelectorAll("[data-redeem-object]").forEach(btn=>btn.onclick=async()=>{
+            const objectId=btn.dataset.redeemObject;btn.disabled=true;btn.textContent="Resgatando...";
+            try{
+              const timestamp=Math.floor(Date.now()/1000),nonce=Ed.bytesToHex(Ed.randomBytes(16));
+              const payload={action:"VISUAL_REDEEM",wallet_id:wallet.walletId,object_id:objectId,nonce,timestamp};
+              const signature_hex=await wallet.signApiRequestUnlocked(payload);
+              const redeemed=await apiFetch("/api/v1/visual/redeem",{method:"POST",body:JSON.stringify({wallet_id:wallet.walletId,object_id:objectId,nonce,timestamp,signature_hex})});
+              wallet.applyVisualReceipt(redeemed.receipt);await window.NxBrWalletStore.saveWallet(wallet,wallet.__nxbrStorageKey);
+              setScreen(slot,"visual-redeemed",{amountCents:redeemed.redeemed_cents,receiptId:redeemed.receipt.receipt_id});
+            }catch(e){btn.disabled=false;btn.textContent=e.message||"Tentar novamente";}
+          });
+        }catch(e){el.querySelector(".visual-history-loading").textContent=e.message||"Falha ao consultar histórico.";}
+      })();return;
+    }
+    if(slot.screen==="visual-redeemed"){
+      el.innerHTML='<div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Carteira</button><span class="screen-title">Resgate concluído</span></div><div class="visual-receipt-card"><div class="visual-receipt-status">✓ RESGATADO</div><h2>Saldo devolvido à carteira</h2><strong class="visual-receipt-main">'+formatNXBR(slot.data.amountCents||0)+'</strong><small>Comprovante: '+escapeHtml(slot.data.receiptId||"")+'</small></div><button class="cta-btn" type="button" data-act="visual-home">Voltar à carteira</button>';
+      (el.querySelector('[data-act="back"]')||{}).onclick=()=>setScreen(slot,"home");(el.querySelector('[data-act="visual-home"]')||{}).onclick=()=>setScreen(slot,"home");return;
     }
 
     // ===================== 2. COBRAR — SÓ O BOX DO VALOR =====================
@@ -1256,7 +1290,7 @@
     // ===================== HISTÓRICO DE TRANSAÇÕES =====================
     if (slot.screen === "history") {
       const rows = wallet.ledger.slice().reverse();
-      const labelMap = { LOAD: "Adição de saldo", CREDIT: "Recebimento", DEBIT: "Pagamento", WITHDRAW: "Saque Pix" };
+      const labelMap = { LOAD: "Adição de saldo", CREDIT: "Recebimento", DEBIT: "Pagamento", WITHDRAW: "Saque Pix", VISUAL_RESERVE: "Saldo reservado em imagem", VISUAL_REDEEM: "Resgate de saldo da imagem", VISUAL_CREDIT: "Recebimento por imagem" };
       el.innerHTML = `
         <div class="screen-nav"><button class="back-btn" type="button" data-act="back">←</button><span class="screen-title">Histórico de Transações</span></div>
         <div class="history-summary"><span>Total de movimentações</span><strong>${rows.length}</strong></div>
