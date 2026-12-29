@@ -608,3 +608,13 @@ O projeto não promete anonimato absoluto, ausência de registros legalmente exi
 A regra funcional aprovada para o pagamento por fotografia está documentada em [docs/ESPECIFICACAO_DINHEIRO_VISUAL.md](docs/ESPECIFICACAO_DINHEIRO_VISUAL.md). O vendedor informa o valor, escolhe Dinheiro Visual e fotografa o objeto apresentado pelo cliente. Após reconhecimento e validação online, o servidor debita o saldo vinculado ao objeto, credita imediatamente a carteira do vendedor e confirma **PAGAMENTO ACEITO**. O saldo residual permanece vinculado ao mesmo objeto (ex.: 100 NXBR − 85 NXBR = 15 NXBR).
 
 **Atenção:** esta é a especificação aprovada, não uma declaração de que o fluxo já esteja implementado. Reconhecimento visual, antifalsificação, liquidação atômica, comprovantes e testes de concorrência ainda precisam ser desenvolvidos e validados. O fluxo exige conexão no momento da compra para impedir gasto duplo entre vendedores.
+
+## Estado de segurança do Dinheiro Visual (ramo de endurecimento)
+
+**O pagamento visual está temporariamente bloqueado no servidor.** A rota legada aceitava o PIN no aparelho do vendedor e liquidava diretamente; esse comportamento foi desativado para impedir débito sem autorização do titular. A prévia pública que podia revelar o nome do titular também foi desativada. As rotas de consulta de carteira e auditoria passaram a exigir autenticação/autorização administrativa.
+
+Isso é uma contenção de risco, não a entrega do novo fluxo de pagamento. Ainda não estão implementados neste ramo: pedido pendente de uso único vinculado a objeto/valor/vendedor, aprovação assinada no aparelho do titular, PIN transacional independente com hash e salt, bloqueio de tentativas desse PIN, liquidação atômica após aprovação, e interface PWA de aprovação no segundo aparelho. Portanto, **não realize pagamentos visuais** até que esses itens sejam concluídos e os testes de concorrência/replay sejam aprovados.
+
+O reconhecimento atual ainda usa âncoras de cor, grade de luminância e histogramas. Não há detecção confiável de foto de tela ou impressão; uma fotografia isolada não prova autenticidade física. O sistema não deve prometer proteção contra cópias, telas ou impressões.
+
+Crédito de teste: a identidade de e-mail pessoal padrão foi removida. O crédito automático fica desativado sem configuração explícita de NXBR_TEST_ACCOUNT_EMAIL e NXBR_ENABLE_TEST_CREDIT=true; use somente contas e saldos descartáveis em testes.
