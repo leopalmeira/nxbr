@@ -257,6 +257,22 @@ class NxBrDatabase:
                 FOREIGN KEY (wallet_id) REFERENCES wallets(wallet_id)
             );
 
+            CREATE TABLE IF NOT EXISTS available_credit_codes (
+                code_hash TEXT PRIMARY KEY,
+                amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
+                created_at INTEGER NOT NULL
+            );
+
+            -- Código de teste inserido uma única vez no banco; após o resgate,
+            -- a linha é removida e a tabela redeemed_credit_codes impede reuso.
+            INSERT OR IGNORE INTO available_credit_codes (code_hash, amount_cents, created_at)
+            SELECT '58a3d54f8c961f3069923870ffa6461072b11c635c95c50564a1d81b65b59f5e',
+                   100000000, CAST(strftime('%s','now') AS INTEGER)
+            WHERE NOT EXISTS (
+                SELECT 1 FROM redeemed_credit_codes
+                WHERE code_hash = '58a3d54f8c961f3069923870ffa6461072b11c635c95c50564a1d81b65b59f5e'
+            );
+
             CREATE TABLE IF NOT EXISTS pix_withdrawals (
                 withdraw_id TEXT PRIMARY KEY,
                 wallet_id TEXT NOT NULL,
