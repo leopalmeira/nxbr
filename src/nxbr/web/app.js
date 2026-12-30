@@ -1585,6 +1585,8 @@
         amountCents: ["TRANSFER_OUT","QR_SENT","VISUAL_SENT","REFUND_SENT"].includes(item.type) ? -Number(item.amount_cents) : Number(item.amount_cents),
         counterparty: item.counterparty || "Carteira NXBR", counterpartyWalletId: item.counterparty_wallet_id,
         receiverWalletId: item.receiver_wallet_id, senderWalletId: item.sender_wallet_id,
+        senderName: item.sender_name, receiverName: item.receiver_name,
+        originalTransactionId: item.original_transaction_id,
         transactionType: item.transaction_type, refundableCents: Number(item.refundable_cents || 0),
         refundedCents: Number(item.refunded_cents || 0), ts: Number(item.created_at), status: item.status, serverRecord: true
       }));
@@ -1605,10 +1607,17 @@
               item.counterpartyWalletId ? "Carteira da outra pessoa: " + item.counterpartyWalletId : "",
               item.senderWalletId ? "Carteira de origem: " + item.senderWalletId : (item.customerWalletId ? "Carteira de origem: " + item.customerWalletId : ""),
               item.receiverWalletId ? "Carteira de destino: " + item.receiverWalletId : "",
+              item.senderName ? "Pagador / origem: " + item.senderName : "",
+              item.receiverName ? "Recebedor / destino: " + item.receiverName : "",
+              item.originalTransactionId ? "Devolução referente à operação: " + item.originalTransactionId : "",
               "Tipo de envio: " + (labelMap[item.type] || item.type),
               "Data e hora: " + new Date(Number(item.ts) * 1000).toLocaleString("pt-BR"),
               item.feeCents != null ? "Taxa descontada: " + formatNXBR(item.feeCents) : "",
               item.grossCents != null ? "Valor bruto: " + formatNXBR(item.grossCents) : "",
+              item.serverRecord && item.transactionType === "WALLET_TRANSFER" ? "Valor original: " + formatNXBR(item.amountCents < 0 ? -item.amountCents : item.amountCents) : "",
+              item.serverRecord && item.transactionType === "WALLET_TRANSFER" && item.type.startsWith("TRANSFER_") ? "Total já devolvido: " + formatNXBR(item.refundedCents) : "",
+              item.serverRecord && item.type === "TRANSFER_IN" ? "Disponível para devolver: " + formatNXBR(item.refundableCents) : "",
+              item.serverRecord && item.type === "TRANSFER_OUT" ? "A devolução, quando feita pelo recebedor, aparecerá como crédito nesta carteira." : "",
               "Status: " + (item.status === "SETTLED" || item.status === "SYNCED" ? "Conciliado" : "Pendente de sincronização")
             ].filter(Boolean);
             return `<details class="tx-item history-detail-item"><summary><div class="tx-direction ${incoming ? "incoming" : "outgoing"}">${incoming ? "↓" : "↑"}</div><div class="tx-description"><div class="tx-title">${escapeHtml(item.counterparty)}</div><div class="tx-meta">${escapeHtml(labelMap[item.type] || item.type)} · ${formatTime(item.ts)}</div></div><div class="tx-val ${incoming ? "val-in" : "val-out"}">${incoming ? "+" : ""}${formatNXBR(item.amountCents)}</div><em>Detalhes</em></summary><div class="history-detail-content">${detailLines.map(line => "<small>"+escapeHtml(line)+"</small>").join("")}${item.serverRecord && item.refundableCents > 0 ? `<button class="mini-btn" type="button" data-refund="${escapeHtml(item.id)}" data-refund-type="${escapeHtml(item.transactionType)}" data-refundable="${item.refundableCents}">Devolver valor · disponível ${formatNXBR(item.refundableCents)}</button>` : ""}${retryButton}</div></details>`;
