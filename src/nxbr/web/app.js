@@ -468,8 +468,12 @@
       const formatted = totalReais.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
       const comma = formatted.lastIndexOf(",");
       const fraction = comma >= 0 ? formatted.slice(comma + 1).padEnd(4, "0") : "0000";
-      // Keep cents in the main balance; animate only two sub-cent digits.
-      node.textContent = fraction.slice(2, 4);
+      // Smooth odometer: both green wheels rotate continuously; the main cents stay readable.
+      const wheelUnits = (totalReais * 10000) % 100;
+      const tens = node.querySelector('[data-wheel="tens"]');
+      const ones = node.querySelector('[data-wheel="ones"]');
+      if (tens) tens.style.transform = `translate3d(0, -${(wheelUnits / 10) * 10}%, 0)`;
+      if (ones) ones.style.transform = `translate3d(0, -${(wheelUnits % 10) * 10}%, 0)`;
       const baseNode = node.previousElementSibling;
       if (baseNode) baseNode.textContent = comma >= 0 ? formatted.slice(0, comma + 3) : formatted;
     });
@@ -552,7 +556,7 @@
             <span>Meu Saldo</span>
             <button class="eye-btn" type="button" data-act="toggle-eye">${slot.hideBalance ? "Mostrar" : "Ocultar"}</button>
           </div>
-          <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : `<span>${formatNXBR(wallet.balanceCents)}</span><span class="wallet-yield-wrap" aria-label="estimativa visual de rendimento"><span class="wallet-yield-digits" data-base-cents="${wallet.balanceCents}" data-start-ms="${getWalletYieldStart(wallet.walletId)}">,0000</span><span class="wallet-yield-arrow" aria-hidden="true">↑</span></span>`}</div>
+          <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : `<span>${formatNXBR(wallet.balanceCents)}</span><span class="wallet-yield-wrap" aria-label="estimativa visual de rendimento"><span class="wallet-yield-digits" data-base-cents="${wallet.balanceCents}" data-start-ms="${getWalletYieldStart(wallet.walletId)}" aria-label="dígitos animados de rendimento"><span class="wallet-yield-wheel" data-wheel="tens">0<br>1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>0</span><span class="wallet-yield-wheel" data-wheel="ones">0<br>1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>0</span></span></span>`}</div>
           <div class="wallet-equivalent">${slot.hideBalance ? "≈ R$ •••••" : formatEquivalentBRL(wallet.balanceCents)}</div>
           <div class="wallet-code-line">Usuário: <strong>${escapeHtml(slot.data.numericCode || "carregando código...")}</strong>${slot.data.numericCode ? '<button type="button" class="copy-mini" data-act="copy-user-number">Copiar</button>' : ""}</div>
           <div class="wallet-code-line" style="opacity:.58;font-size:.68rem;">Identificador técnico: ${escapeHtml(wallet.walletId)}</div>
