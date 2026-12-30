@@ -38,7 +38,9 @@ class MainActivity : Activity() {
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.allowFileAccess = false
-        webView.settings.allowContentAccess = false
+        // O seletor/captura nativa devolve content:// URI; permitir leitura controlada pelo WebView.
+        // Sem isto, a câmera pode salvar no MediaStore, mas o HTML não consegue ler a foto escolhida.
+        webView.settings.allowContentAccess = true
         val url = BuildConfig.NXBR_WEB_URL.trim()
         trustedWebHost = runCatching { android.net.Uri.parse(url).host }.getOrNull()
         webView.webChromeClient = object : WebChromeClient() {
