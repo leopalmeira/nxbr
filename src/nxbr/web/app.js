@@ -591,9 +591,6 @@
     if (!wallet.pendingSyncTokens || typeof wallet.pendingSyncTokens !== "object") wallet.pendingSyncTokens = {};
     if (!wallet.receiptTokens || typeof wallet.receiptTokens !== "object") wallet.receiptTokens = { ...wallet.pendingSyncTokens };
     if (!Array.isArray(wallet.ledger)) wallet.ledger = [];
-    const displayKey = wallet.walletId || slot.walletKey;
-    const previousBalanceText = state.displayedWalletBalances[displayKey] || null;
-    state.displayedWalletBalances[displayKey] = formatNXBR(wallet.balanceCents);
     const frame = document.createElement("div");
     frame.className = "device-frame";
 
@@ -634,6 +631,12 @@
     const errHtml = slot.data.error ? `<div class="error-toast">${escapeHtml(slot.data.error)}</div>` : "";
     const pendingCount = Object.keys(wallet.pendingSyncTokens).length;
     const roleLabel = { CLIENT: "Conta Pessoal", MERCHANT: "Conta Comercial", SUPPLIER: "Conta Fornecedor" }[wallet.role] || wallet.role;
+    // O texto anterior pertence ao render da tela da carteira, pois é aqui
+    // que os dois odômetros (NXBR e BRL) são construídos.
+    if (!state.displayedWalletBalances) state.displayedWalletBalances = {};
+    const displayKey = wallet.walletId || slot.walletKey;
+    const previousBalanceText = state.displayedWalletBalances[displayKey] || null;
+    state.displayedWalletBalances[displayKey] = formatNXBR(wallet.balanceCents);
 
     // ===================== 1. TELA INICIAL (HOME) =====================
     if (slot.screen === "home") {
