@@ -462,16 +462,33 @@
       const baseCents = Number(node.dataset.baseCents);
       const startMs = Number(node.dataset.startMs);
       if (!Number.isFinite(baseCents) || baseCents < 0 || !Number.isFinite(startMs)) return;
+
       const elapsed = Math.max(0, Math.min(Date.now() - startMs, 30 * 24 * 60 * 60 * 1000));
       const accruedCents = baseCents * 0.002 * elapsed / (30 * 24 * 60 * 60 * 1000);
-      const totalReais = baseCents / 100 + accruedCents / 100;
-      const formatted = totalReais.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
-      const comma = formatted.lastIndexOf(",");
-      const fraction = comma >= 0 ? formatted.slice(comma + 1).padEnd(4, "0") : "0000";
-      // Os dígitos verdes são animados por CSS (odômetro contínuo).
-      // Não aplicar transform inline aqui: isso sobrescrevia/interrompia a animação.
+
+      // O odômetro verde representa frações de centavo. Ao completar 99/100,
+      // carrega 1 centavo para o saldo principal e reinicia as casas em 00.
+      const completedCents = Math.floor(accruedCents + 1e-9);
+      const fractionalHundredths = Math.min(99, Math.floor((accruedCents - completedCents) * 100 + 1e-7));
+      const displayedCents = baseCents + completedCents;
       const baseNode = node.previousElementSibling;
-      if (baseNode) baseNode.textContent = comma >= 0 ? formatted.slice(0, comma + 3) : formatted;
+      if (baseNode) {
+        baseNode.textContent = (displayedCents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      const formattedBalance = (displayedCents / 100).toLocaleString("pt-BR", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+      if (baseNode) baseNode.textContent = formattedBalance;
+
+      const tens = Math.floor(fractionalHundredths / 10);
+      const ones = fractionalHundredths % 10;
+      const tensStrip = node.querySelector('[data-wheel="tens"] .wallet-yield-strip');
+      const onesStrip = node.querySelector('[data-wheel="ones"] .wallet-yield-strip');
+      if (tensStrip) tensStrip.style.setProperty("--digit-position", String(tens));
+      if (onesStrip) onesStrip.style.setProperty("--digit-position", String(ones));
+      node.setAttribute("aria-label", "fração de centavo " + String(fractionalHundredths).padStart(2, "0"));
     });
   }
   setInterval(updateWalletYieldDisplay, 250);
