@@ -490,15 +490,19 @@
         equivalentNode.dataset.yieldWholeCents = String(displayedCents);
       }
 
-      const tens = Math.floor(fractionalHundredths / 10);
-      const ones = fractionalHundredths % 10;
+      // Use posições fracionárias para as rodas se deslocarem continuamente,
+      // em vez de saltarem apenas quando muda cada algarismo.
+      const rollingHundredths = Math.max(0, Math.min(99.999, (accruedCents - completedCents) * 100));
+      const tensPosition = rollingHundredths / 10;
+      const onesPosition = rollingHundredths % 10;
       const tensStrip = node.querySelector('[data-wheel="tens"] .wallet-yield-strip');
       const onesStrip = node.querySelector('[data-wheel="ones"] .wallet-yield-strip');
-      if (tensStrip) tensStrip.style.setProperty("--digit-position", String(tens));
-      if (onesStrip) onesStrip.style.setProperty("--digit-position", String(ones));
+      if (tensStrip) tensStrip.style.setProperty("--digit-position", tensPosition.toFixed(4));
+      if (onesStrip) onesStrip.style.setProperty("--digit-position", onesPosition.toFixed(4));
       node.setAttribute("aria-label", "fração de centavo " + String(fractionalHundredths).padStart(2, "0"));
     });
-  }  setInterval(updateWalletYieldDisplay, 250);
+  }
+  setInterval(updateWalletYieldDisplay, 100);
 
   function renderStage() {
     document.body.classList.remove("nxbr-locked");
