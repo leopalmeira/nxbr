@@ -53,16 +53,17 @@
   function rollingAmountHTML(value, className, previousValue = null) {
     const targetDigits = (String(value).match(/\d/g) || []).map(Number);
     const previousDigits = previousValue == null ? [] : (String(previousValue).match(/\d/g) || []).map(Number);
-    const offset = Math.max(0, targetDigits.length - previousDigits.length);
+    const hasChanged = previousValue != null && targetDigits.join("") !== previousDigits.join("");
+    const previousOffset = previousDigits.length - targetDigits.length;
     let digitIndex = 0;
     const html = Array.from(String(value)).map(char => {
       if (/\d/.test(char)) {
         const index = digitIndex++;
         const target = Number(char);
-        const previousIndex = index - offset;
-        const hasPrevious = previousIndex >= 0 && previousDigits[previousIndex] !== undefined;
-        const start = hasPrevious ? 10 + previousDigits[previousIndex] : 20 + target;
-        const finish = hasPrevious ? 20 + target : start;
+        const previousIndex = index + previousOffset;
+        const hasPrevious = hasChanged && previousIndex >= 0 && previousDigits[previousIndex] !== undefined;
+        const start = hasPrevious ? 10 + previousDigits[previousIndex] : (hasChanged ? 10 : 20) + (hasChanged ? 0 : target);
+        const finish = hasChanged ? 20 + target : start;
         return '<span class="wallet-odometer-digit" data-roll-target="' + finish + '" data-roll-index="' + index + '"><span class="wallet-odometer-strip" style="--digit-position:' + start + '">' +
           Array.from({length: 30}, (_, i) => '<span>' + (i % 10) + '</span>').join("") +
           '</span></span>';
@@ -71,7 +72,6 @@
     }).join("");
     return '<span class="' + className + '" data-rolling-value="' + escapeHtml(String(value)) + '">' + html + '</span>';
   }
-
   function animateWalletOdometers(root = document) {
     root.querySelectorAll(".wallet-odometer-digit").forEach(digit => {
       const strip = digit.querySelector(".wallet-odometer-strip");
