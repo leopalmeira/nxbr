@@ -1723,38 +1723,35 @@
         <div class="screen-nav"><button class="back-btn" type="button" data-act="back">← Voltar</button></div>
         ${errHtml}
         <div class="amount-stage" style="padding-top:1.5rem;">
-          <input id="credit-code-${slot.id}" class="code-entry-input" type="text" maxlength="4096" value="" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Código de crédito" placeholder="Digite o código" />
+          <input id="credit-code-${slot.id}" class="code-entry-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="32" value="" autocomplete="off" aria-label="Código numérico de crédito" placeholder="Digite o código numérico" />
           <button class="cta-btn" type="button" data-act="redeem-credit-code">VALIDAR CÓDIGO</button>
         </div>`;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
+      const codeInput = el.querySelector("#credit-code-" + slot.id);
+      codeInput?.addEventListener("input", () => { codeInput.value = codeInput.value.replace(/\D/g, "").slice(0, 32); });
       (el.querySelector('[data-act="redeem-credit-code"]') || {}).onclick = async () => {
         const button = el.querySelector('[data-act="redeem-credit-code"]');
         const input = el.querySelector("#credit-code-" + slot.id);
         const code = (input?.value || "").trim();
         try {
           if (!wallet.__nxbrStorageKey) throw new Error("Cofre local não desbloqueado.");
-          if (!code) throw new Error("Digite o código.");
-          if (!code.startsWith("NXBR1.")) throw new Error("Código de crédito offline inválido.");
+          if (!navigator.onLine || state.airplaneMode) throw new Error("Conecte-se à internet para validar o código no servidor NXBR.");
+          if (!/^\d{12,32}$/.test(code)) throw new Error("O código deve conter somente números.");
           button.disabled = true;
-          button.textContent = "VALIDANDO...";
-          const encoded = code.slice(6).replace(/-/g, "+").replace(/_/g, "/");
-          const padded = encoded + "=".repeat((4 - encoded.length % 4) % 4);
-          const bytes = Uint8Array.from(atob(padded), ch => ch.charCodeAt(0));
-          const voucher = JSON.parse(new TextDecoder().decode(bytes));
-          wallet.applyLoadVoucher(voucher);
+          button.textContent = "VALIDANDO NO SERVIDOR...";
+          const result = await apiFetch("/api/v1/credits/redeem", { method: "POST", body: JSON.stringify({ wallet_id: wallet.walletId, code }) });
+          if (!result || result.status !== "ISSUED" || !result.load_voucher) throw new Error("O servidor não confirmou a emissão do crédito.");
+          wallet.applyLoadVoucher(result.load_voucher);
           await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
           slot.data.code = "";
-          setScreen(slot, "success", {
-            title: "Crédito validado!",
-            amount: formatNXBR(voucher.amount_cents),
-            subtitle: "Crédito aplicado e salvo nesta carteira, sem conexão com a internet."
-          });
+          slot.data.error = "";
+          setScreen(slot, "success", { title: "Crédito validado!", amount: formatNXBR(result.load_voucher.amount_cents), subtitle: "Código registrado como utilizado no servidor e crédito aplicado nesta carteira." });
         } catch (e) {
-          slot.data.code = code;
+          slot.data.code = "";
           slot.data.error = e.message;
           renderSlotScreen(el, slot, wallet, demoPin);
         } finally {
-          if (button) button.disabled = false;
+          if (button) { button.disabled = false; button.textContent = "VALIDAR CÓDIGO"; }
         }
       };
       return;
