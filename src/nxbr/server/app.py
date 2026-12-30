@@ -632,6 +632,7 @@ def create_app(
                 headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache"},
             )
 
+        @app.get("/nxbr/carteira", include_in_schema=False)
         @app.get("/carteira", include_in_schema=False)
         @app.get("/carteira/", include_in_schema=False)
         def serve_wallet() -> FileResponse:
