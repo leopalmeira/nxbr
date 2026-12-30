@@ -1145,27 +1145,29 @@ class NxBrServerService:
     def redeem_one_time_credit_code(
         self, *, wallet_id: str, code: str, now: int | None = None
     ) -> LoadVoucher:
-        """Resgata o código global de crédito promocional uma única vez no servidor."""
-        configured = os.environ.get("NXBR_ONE_TIME_CREDIT_CODE", "").strip()
-        if not configured or not re.fullmatch(r"\d{12,32}", configured):
-            raise ProtocolError("Código numérico de crédito ainda não foi configurado corretamente no servidor.")
+        """Consome um código previamente provisionado no banco, uma única vez."""
         supplied = code.strip()
-        if not re.fullmatch(r"\d{12,32}", supplied) or not secrets.compare_digest(supplied, configured):
+        if not re.fullmatch(r"\d{12,32}", supplied):
             raise AuthenticationError("Código de crédito inválido ou já utilizado.")
         ts = int(time.time()) if now is None else int(now)
         code_hash = sha256_hex(supplied.encode("utf-8"))
         load_id = "code_" + secrets.token_hex(12)
         pix_txid = "NXBRCODE" + secrets.token_hex(10).upper()
-        amount_cents = 100_000_000  # 1.000.000 NXBR = R$ 1.000.000,00 (voucher experimental de uso único)
 
         with self.db._lock:
             self.db.conn.execute("BEGIN IMMEDIATE")
             try:
-                used = self.db.conn.execute(
-                    "SELECT wallet_id, load_id FROM redeemed_credit_codes WHERE code_hash = ?", (code_hash,)
+                available = self.db.conn.execute(
+                    "SELECT amount_cents FROM available_credit_codes WHERE code_hash = ?", (code_hash,)
                 ).fetchone()
-                if used is not None:
-                    raise ReplayAttackError("Este código de crédito já foi utilizado e está inválido.")
+                if available is None:
+                    used = self.db.conn.execute(
+                        "SELECT 1 FROM redeemed_credit_codes WHERE code_hash = ?", (code_hash,)
+                    ).fetchone()
+                    if used is not None:
+                        raise ReplayAttackError("Este código de crédito já foi utilizado e está inválido.")
+                    raise AuthenticationError("Código de crédito inválido ou já utilizado.")
+                amount_cents = int(available["amount_cents"])
                 wallet = self.db.conn.execute(
                     "SELECT status FROM wallets WHERE wallet_id = ?", (wallet_id,)
                 ).fetchone()
@@ -1179,6 +1181,9 @@ class NxBrServerService:
                     wallet_id=wallet_id,
                     amount_cents=amount_cents,
                     now=ts,
+                )
+                self.db.conn.execute(
+                    "DELETE FROM available_credit_codes WHERE code_hash = ?", (code_hash,)
                 )
                 self.db.conn.execute(
                     """INSERT INTO redeemed_credit_codes
