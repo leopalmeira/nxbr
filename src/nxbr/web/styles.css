@@ -320,12 +320,12 @@ body {
 .wallet-cent-roll-strip>span{display:block;flex:0 0 1em;height:1em;line-height:1em;text-align:center}
 .wallet-yield-strip>span{display:block;flex:0 0 1em;height:1em;line-height:1em}
 .wallet-odometer-digit{display:inline-block;position:relative;vertical-align:baseline;width:.56em;height:1em;line-height:1em;overflow:hidden;text-align:center;font-variant-numeric:tabular-nums}
-.wallet-odometer-strip{display:flex;flex-direction:column;height:21em;line-height:1em;will-change:transform;transform:translate3d(0,calc(var(--digit-position,10) * -1em),0);transition:transform 1.15s cubic-bezier(.18,.72,.22,1);color:#fff;text-shadow:0 0 5px rgba(255,255,255,.16)}
+.wallet-odometer-strip{display:flex;flex-direction:column;height:30em;line-height:1em;will-change:transform;transform:translate3d(0,calc(var(--digit-position,20) * -1em),0);transition:transform 1.9s cubic-bezier(.18,.72,.22,1);color:#fff;text-shadow:0 0 5px rgba(255,255,255,.16)}
 .wallet-odometer-strip>span{display:block;flex:0 0 1em;height:1em;line-height:1em;text-align:center}
 .wallet-odometer-static{display:inline-block;white-space:pre}
 .wallet-amount-rolling,.wallet-equivalent-rolling{display:inline-block;white-space:nowrap;font-variant-numeric:tabular-nums}
 .wallet-equivalent-rolling .wallet-odometer-digit{width:.54em;height:1em;line-height:1em}
-.wallet-equivalent-rolling .wallet-odometer-strip{transition-duration:1.05s}
+.wallet-equivalent-rolling .wallet-odometer-strip{transition-duration:1.9s}
 
 .wallet-balance {
   font-size: 2.15rem;
