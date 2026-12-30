@@ -463,36 +463,27 @@
       const startMs = Number(node.dataset.startMs);
       if (!Number.isFinite(baseCents) || baseCents < 0 || !Number.isFinite(startMs)) return;
 
-      // Taxa visual previamente definida: 0,20% ao mês, proporcional ao tempo.
-      // Três casas verdes representam milésimos de centavo; ao completar 999,
-      // o transporte soma 1 centavo ao saldo branco (NXBR) e ao equivalente em R$.
+      // Taxa visual estimada: 0,20% ao mês, proporcional ao saldo e ao tempo.
+      // As duas casas verdes mostram centésimos de centavo. Ao completar 99,
+      // ocorre o transporte matemático de 1 centavo para o saldo branco.
       const elapsed = Math.max(0, Date.now() - startMs);
       const accruedCents = baseCents * 0.002 * elapsed / (30 * 24 * 60 * 60 * 1000);
-      const totalMilliCents = Math.max(0, Math.floor(accruedCents * 1000 + 1e-7));
-      const completedCents = Math.floor(totalMilliCents / 1000);
-      const fractionalMilliCents = totalMilliCents % 1000;
+      const completedCents = Math.floor(accruedCents + 1e-9);
+      const fractionalHundredths = Math.min(99, Math.floor((accruedCents - completedCents) * 100 + 1e-7));
       const displayedCents = baseCents + completedCents;
       const baseNode = node.previousElementSibling;
       if (baseNode) baseNode.textContent = formatNXBR(displayedCents);
 
       const equivalentNode = node.closest(".wallet-card")?.querySelector(".wallet-equivalent");
-      if (equivalentNode) {
-        const displayedReais = displayedCents / 100 + fractionalMilliCents / 100000;
-        equivalentNode.textContent = "≈ R$ " + displayedReais.toLocaleString("pt-BR", {
-          minimumFractionDigits: 5,
-          maximumFractionDigits: 5
-        });
-      }
+      if (equivalentNode) equivalentNode.textContent = formatEquivalentBRL(displayedCents);
 
-      // O odômetro percorre continuamente 000–999, respeitando a taxa.
-      const hundredsPosition = Math.floor(fractionalMilliCents / 100);
-      const tensPosition = (fractionalMilliCents / 10) % 10;
-      const onesPosition = fractionalMilliCents % 10;
-      for (const [wheel, position] of [["hundreds", hundredsPosition], ["tens", tensPosition], ["ones", onesPosition]]) {
-        const strip = node.querySelector('[data-wheel="' + wheel + '"] .wallet-yield-strip');
-        if (strip) strip.style.setProperty("--digit-position", Number(position).toFixed(5));
-      }
-      node.setAttribute("aria-label", "fração de centavo " + String(fractionalMilliCents).padStart(3, "0"));
+      const tens = Math.floor(fractionalHundredths / 10);
+      const ones = fractionalHundredths % 10;
+      const tensStrip = node.querySelector('[data-wheel="tens"] .wallet-yield-strip');
+      const onesStrip = node.querySelector('[data-wheel="ones"] .wallet-yield-strip');
+      if (tensStrip) tensStrip.style.setProperty("--digit-position", String(tens));
+      if (onesStrip) onesStrip.style.setProperty("--digit-position", String(ones));
+      node.setAttribute("aria-label", "fração de centavo " + String(fractionalHundredths).padStart(2, "0"));
     });
   }
   setInterval(updateWalletYieldDisplay, 250);
@@ -573,7 +564,7 @@
             <span>Meu Saldo</span>
             <button class="eye-btn" type="button" data-act="toggle-eye">${slot.hideBalance ? "Mostrar" : "Ocultar"}</button>
           </div>
-          <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : `<span>${formatNXBR(wallet.balanceCents)}</span><span class="wallet-yield-wrap" aria-label="estimativa visual de rendimento"><span class="wallet-yield-digits" data-base-cents="${wallet.balanceCents}" data-start-ms="${getWalletYieldStart(wallet.walletId)}" aria-label="dígitos animados de rendimento"><span class="wallet-yield-wheel" data-wheel="hundreds"><span class="wallet-yield-strip"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span></span></span><span class="wallet-yield-wheel" data-wheel="tens"><span class="wallet-yield-strip"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span></span></span><span class="wallet-yield-wheel" data-wheel="ones"><span class="wallet-yield-strip"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span></span></span></span></span>`}</div>
+          <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : `<span>${formatNXBR(wallet.balanceCents)}</span><span class="wallet-yield-wrap" aria-label="estimativa visual de rendimento"><span class="wallet-yield-digits" data-base-cents="${wallet.balanceCents}" data-start-ms="${getWalletYieldStart(wallet.walletId)}" aria-label="dígitos animados de rendimento"><span class="wallet-yield-wheel" data-wheel="tens"><span class="wallet-yield-strip"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span></span></span><span class="wallet-yield-wheel" data-wheel="ones"><span class="wallet-yield-strip"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span></span></span></span></span></span>`}</div>
           <div class="wallet-equivalent">${slot.hideBalance ? "≈ R$ •••••" : formatEquivalentBRL(wallet.balanceCents)}</div>
           <div class="wallet-code-line">Usuário: <strong>${escapeHtml(slot.data.numericCode || "carregando código...")}</strong>${slot.data.numericCode ? '<button type="button" class="copy-mini" data-act="copy-user-number">Copiar</button>' : ""}</div>
           <div class="wallet-code-line" style="opacity:.58;font-size:.68rem;">Identificador técnico: ${escapeHtml(wallet.walletId)}</div>
