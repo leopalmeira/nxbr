@@ -1147,11 +1147,11 @@ class NxBrServerService:
     ) -> LoadVoucher:
         """Resgata o código global de crédito promocional uma única vez no servidor."""
         configured = os.environ.get("NXBR_ONE_TIME_CREDIT_CODE", "").strip()
-        if not configured:
-            raise ProtocolError("Resgate por código ainda não foi configurado.")
-        supplied = code.strip().upper()
-        if not supplied or not secrets.compare_digest(supplied, configured.upper()):
-            raise AuthenticationError("Código de crédito inválido.")
+        if not configured or not re.fullmatch(r"\d{12,32}", configured):
+            raise ProtocolError("Código numérico de crédito ainda não foi configurado corretamente no servidor.")
+        supplied = code.strip()
+        if not re.fullmatch(r"\d{12,32}", supplied) or not secrets.compare_digest(supplied, configured):
+            raise AuthenticationError("Código de crédito inválido ou já utilizado.")
         ts = int(time.time()) if now is None else int(now)
         code_hash = sha256_hex(supplied.encode("utf-8"))
         load_id = "code_" + secrets.token_hex(12)
