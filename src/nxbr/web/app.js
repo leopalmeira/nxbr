@@ -445,6 +445,23 @@
   if (resetDemoButton) resetDemoButton.hidden = true;
 
   // -------- Render Phone Stage --------
+  function updateWalletYieldDisplay() {
+    document.querySelectorAll(".wallet-yield-digits").forEach(node => {
+      const baseCents = Number(node.dataset.baseCents);
+      const startMs = Number(node.dataset.startMs);
+      if (!Number.isFinite(baseCents) || baseCents < 0 || !Number.isFinite(startMs)) return;
+      const elapsed = Math.max(0, Math.min(Date.now() - startMs, 30 * 24 * 60 * 60 * 1000));
+      const accruedCents = baseCents * 0.002 * elapsed / (30 * 24 * 60 * 60 * 1000);
+      const totalReais = baseCents / 100 + accruedCents / 100;
+      const formatted = totalReais.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+      const comma = formatted.lastIndexOf(",");
+      node.textContent = "," + (comma >= 0 ? formatted.slice(comma + 1) : "0000");
+      const baseNode = node.previousElementSibling;
+      if (baseNode) baseNode.textContent = (baseCents / 100 + accruedCents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    });
+  }
+  setInterval(updateWalletYieldDisplay, 1000);
+
   function renderStage() {
     document.body.classList.remove("nxbr-locked");
     const stage = document.getElementById("phones-stage");
@@ -521,8 +538,9 @@
             <span>Meu Saldo</span>
             <button class="eye-btn" type="button" data-act="toggle-eye">${slot.hideBalance ? "Mostrar" : "Ocultar"}</button>
           </div>
-          <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : formatNXBR(wallet.balanceCents)}</div>
+          <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : `<span>${formatNXBR(wallet.balanceCents)}</span><span class="wallet-yield-wrap" aria-label="estimativa visual de rendimento"><span class="wallet-yield-digits" data-base-cents="${wallet.balanceCents}" data-start-ms="${slot.data.yieldStartedAt || (slot.data.yieldStartedAt = Date.now())}">,0000</span><span class="wallet-yield-arrow" aria-hidden="true">↑</span></span>`}</div>
           <div class="wallet-equivalent">${slot.hideBalance ? "≈ R$ •••••" : formatEquivalentBRL(wallet.balanceCents)}</div>
+          ${slot.hideBalance ? "" : '<div class="wallet-yield-caption">Estimativa visual · 0,20% em 30 dias · não creditado no saldo</div>'}
           <div class="wallet-code-line">Usuário: <strong>${escapeHtml(slot.data.numericCode || "carregando código...")}</strong>${slot.data.numericCode ? '<button type="button" class="copy-mini" data-act="copy-user-number">Copiar</button>' : ""}</div>
           <div class="wallet-code-line" style="opacity:.58;font-size:.68rem;">Identificador técnico: ${escapeHtml(wallet.walletId)}</div>
           <div class="wallet-card-foot">
