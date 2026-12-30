@@ -530,6 +530,7 @@
       if (onesStrip) onesStrip.style.setProperty("--digit-position", onesPosition.toFixed(4));
       node.setAttribute("aria-label", "fração de centavo " + String(fractionalHundredths).padStart(2, "0"));
     });
+    animateWalletOdometers();
   }
   setInterval(updateWalletYieldDisplay, 100);
 
