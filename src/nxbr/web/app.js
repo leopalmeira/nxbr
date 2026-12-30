@@ -472,10 +472,6 @@
       const fractionalHundredths = Math.min(99, Math.floor((accruedCents - completedCents) * 100 + 1e-7));
       const displayedCents = baseCents + completedCents;
       const baseNode = node.previousElementSibling;
-      if (baseNode) {
-        baseNode.textContent = (displayedCents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      }
-
       const formattedBalance = (displayedCents / 100).toLocaleString("pt-BR", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
