@@ -567,10 +567,8 @@
           <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : `<span>${formatNXBR(wallet.balanceCents)}</span><span class="wallet-yield-wrap" aria-label="estimativa visual de rendimento"><span class="wallet-yield-digits" data-base-cents="${wallet.balanceCents}" data-start-ms="${getWalletYieldStart(wallet.walletId)}" aria-label="dígitos animados de rendimento"><span class="wallet-yield-wheel" data-wheel="tens"><span class="wallet-yield-strip"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span></span></span><span class="wallet-yield-wheel" data-wheel="ones"><span class="wallet-yield-strip"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span></span></span></span></span></span>`}</div>
           <div class="wallet-equivalent">${slot.hideBalance ? "≈ R$ •••••" : formatEquivalentBRL(wallet.balanceCents)}</div>
           <div class="wallet-code-line">Usuário: <strong>${escapeHtml(slot.data.numericCode || "carregando código...")}</strong>${slot.data.numericCode ? '<button type="button" class="copy-mini" data-act="copy-user-number">Copiar</button>' : ""}</div>
-          <div class="wallet-code-line" style="opacity:.58;font-size:.68rem;">Identificador técnico: ${escapeHtml(wallet.walletId)}</div>
           <div class="wallet-card-foot">
             <span>Carteira protegida · Ed25519</span>
-            <span>${state.airplaneMode ? "Pronta offline" : "Sincronizável"}</span>
           </div>
           <div class="wallet-card-actions">
             <button class="mini-btn" type="button" data-act="go-history">Histórico</button>
@@ -602,8 +600,8 @@
         </div>
         <div class="nxbr-bottom-nav">
           <button class="active" type="button" data-nav="home"><span>⌂</span>Início</button>
-          <button type="button" data-nav="history"><span>⇄</span>Transações</button>
-          <button type="button" data-nav="wallet"><span>▣</span>Carteira</button>
+          <button type="button" data-nav="add-balance"><span>＋</span>Adicionar saldo</button>
+          <button type="button" data-nav="history"><span>▣</span>Histórico</button>
           <button type="button" data-nav="settings"><span>☷</span>Mais</button>
         </div>
       `;
@@ -625,8 +623,8 @@
       };
       el.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
         if (b.dataset.nav === "history") setScreen(slot, "history");
+        else if (b.dataset.nav === "add-balance") setScreen(slot, "pix-load", { amount: "100,00" });
         else if (b.dataset.nav === "settings") setScreen(slot, "settings");
-        else if (b.dataset.nav === "wallet") setScreen(slot, "home");
         else setScreen(slot, "home");
       });
       (el.querySelector('[data-act="toggle-eye"]') || {}).onclick = () => {
@@ -1637,7 +1635,7 @@
           }).join("") : '<div class="empty-state">Nenhuma transação registrada ainda.</div>'}
         </div>
         <div class="nxbr-bottom-nav">
-          <button type="button" data-nav="home"><span>⌂</span>Início</button><button class="active" type="button" data-nav="history"><span>⇄</span>Transações</button><button type="button" data-nav="wallet"><span>▣</span>Carteira</button><button type="button" data-nav="settings"><span>☷</span>Mais</button>
+          <button type="button" data-nav="home"><span>⌂</span>Início</button><button type="button" data-nav="add-balance"><span>＋</span>Adicionar saldo</button><button class="active" type="button" data-nav="history"><span>▣</span>Histórico</button><button type="button" data-nav="settings"><span>☷</span>Mais</button>
         </div>`;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
       if (!slot.data.historyLoaded && navigator.onLine && !state.airplaneMode) {
@@ -1695,13 +1693,13 @@
           <button type="button" data-setting="about"><span class="settings-icon">ⓘ</span><span><strong>Sobre o NXBR</strong><small>Carteira digital offline</small></span><b>›</b></button>
         </div>
         <button class="settings-logout" type="button" data-act="lock">Sair da carteira</button>
-        <div class="nxbr-bottom-nav"><button type="button" data-nav="home"><span>⌂</span>Início</button><button type="button" data-nav="history"><span>⇄</span>Transações</button><button type="button" data-nav="wallet"><span>▣</span>Carteira</button><button class="active" type="button" data-nav="settings"><span>☷</span>Mais</button></div>`;
+        <div class="nxbr-bottom-nav"><button type="button" data-nav="home"><span>⌂</span>Início</button><button type="button" data-nav="add-balance"><span>＋</span>Adicionar saldo</button><button type="button" data-nav="history"><span>▣</span>Histórico</button><button class="active" type="button" data-nav="settings"><span>☷</span>Mais</button></div>`;
       (el.querySelector('[data-act="back"]') || {}).onclick = () => setScreen(slot, "home");
       (el.querySelector('[data-act="lock"]') || {}).onclick = () => lockWalletSession();
       el.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
         if (b.dataset.nav === "home") setScreen(slot, "home");
         else if (b.dataset.nav === "history") setScreen(slot, "history");
-        else if (b.dataset.nav === "wallet") setScreen(slot, "home");
+        else if (b.dataset.nav === "add-balance") setScreen(slot, "pix-load", { amount: "100,00" });
       });
       el.querySelectorAll("[data-setting]").forEach(b => b.onclick = () => {
         const messages = {profile:"Os dados de perfil são vinculados à carteira local.",notifications:"As notificações serão exibidas quando o sistema permitir.",language:"O idioma atual é Português (Brasil).",support:"O suporte NXBR estará disponível pelos canais oficiais.",about:"NXBR — carteira digital com pagamentos presenciais offline."};
