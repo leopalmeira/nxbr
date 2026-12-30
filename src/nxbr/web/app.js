@@ -22,6 +22,7 @@
     chargeTimers: {},
     cameraTrackers: {},
     visualHistoryTimers: {},
+    displayedWalletBalances: {},
     latestChargeOnScreen: null, // facilita teste em desktop sem câmera física
     latestPaymentOnScreen: null
   };
@@ -49,13 +50,21 @@
     return `${neg ? "- " : ""}NXBR ${val}`;
   }
   function formatEquivalentBRL(cents) { return `≈ ${formatBRL(cents)}`; }
-  function rollingAmountHTML(value, className) {
+  function rollingAmountHTML(value, className, previousValue = null) {
+    const targetDigits = (String(value).match(/\d/g) || []).map(Number);
+    const previousDigits = previousValue == null ? [] : (String(previousValue).match(/\d/g) || []).map(Number);
+    const offset = Math.max(0, targetDigits.length - previousDigits.length);
     let digitIndex = 0;
     const html = Array.from(String(value)).map(char => {
       if (/\d/.test(char)) {
         const index = digitIndex++;
-        return '<span class="wallet-odometer-digit" data-roll-digit="' + char + '" data-roll-index="' + index + '"><span class="wallet-odometer-strip" style="--digit-position:10">' +
-          Array.from({length: 21}, (_, i) => '<span>' + (i % 10) + '</span>').join("") +
+        const target = Number(char);
+        const previousIndex = index - offset;
+        const hasPrevious = previousIndex >= 0 && previousDigits[previousIndex] !== undefined;
+        const start = hasPrevious ? 10 + previousDigits[previousIndex] : 20 + target;
+        const finish = hasPrevious ? 20 + target : start;
+        return '<span class="wallet-odometer-digit" data-roll-target="' + finish + '" data-roll-index="' + index + '"><span class="wallet-odometer-strip" style="--digit-position:' + start + '">' +
+          Array.from({length: 30}, (_, i) => '<span>' + (i % 10) + '</span>').join("") +
           '</span></span>';
       }
       return '<span class="wallet-odometer-static">' + escapeHtml(char) + '</span>';
@@ -68,11 +77,12 @@
       const strip = digit.querySelector(".wallet-odometer-strip");
       if (!strip || digit.dataset.rolling === "1") return;
       digit.dataset.rolling = "1";
-      const target = Number(digit.dataset.rollDigit);
+      const targetPosition = Number(digit.dataset.rollTarget);
       const index = Number(digit.dataset.rollIndex) || 0;
+      if (!Number.isFinite(targetPosition)) return;
       requestAnimationFrame(() => {
-        strip.style.transitionDelay = Math.min(index * 55, 550) + "ms";
-        strip.style.setProperty("--digit-position", String(20 + target));
+        strip.style.transitionDelay = Math.min(index * 75, 900) + "ms";
+        strip.style.setProperty("--digit-position", String(targetPosition));
       });
     });
   }
@@ -507,14 +517,16 @@
       const displayedCents = baseCents + completedCents;
       const baseNode = node.previousElementSibling;
       if (baseNode && baseNode.dataset.yieldWholeCents !== String(displayedCents)) {
-        baseNode.innerHTML = rollingAmountHTML(formatNXBR(displayedCents), "wallet-amount-rolling");
+        const nextText = formatNXBR(displayedCents);
+        baseNode.innerHTML = rollingAmountHTML(nextText, "wallet-amount-rolling", baseNode.dataset.rollingValue || null);
         baseNode.dataset.yieldWholeCents = String(displayedCents);
         animateWalletOdometers(baseNode);
       }
 
       const equivalentNode = node.closest(".wallet-card")?.querySelector(".wallet-equivalent");
       if (equivalentNode && equivalentNode.dataset.yieldWholeCents !== String(displayedCents)) {
-        equivalentNode.innerHTML = rollingAmountHTML(formatEquivalentBRL(displayedCents), "wallet-equivalent-rolling");
+        const nextText = formatEquivalentBRL(displayedCents);
+        equivalentNode.innerHTML = rollingAmountHTML(nextText, "wallet-equivalent-rolling", equivalentNode.dataset.rollingValue || null);
         equivalentNode.dataset.yieldWholeCents = String(displayedCents);
         animateWalletOdometers(equivalentNode);
       }
@@ -549,6 +561,9 @@
   function buildPhoneElement(slot) {
     const entry = state.wallets[slot.walletKey];
     const { wallet, demoPin } = entry;
+    const displayKey = wallet.walletId || slot.walletKey;
+    const previousBalanceText = state.displayedWalletBalances[displayKey] || null;
+    state.displayedWalletBalances[displayKey] = formatNXBR(wallet.balanceCents);
     const frame = document.createElement("div");
     frame.className = "device-frame";
 
@@ -610,8 +625,8 @@
             <span>Meu Saldo</span>
             <button class="eye-btn" type="button" data-act="toggle-eye">${slot.hideBalance ? "Mostrar" : "Ocultar"}</button>
           </div>
-          <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : `${rollingAmountHTML(formatNXBR(wallet.balanceCents), "wallet-amount-rolling")}<span class="wallet-yield-wrap" aria-label="estimativa visual de rendimento"><span class="wallet-yield-digits" data-base-cents="${Number.isFinite(Number(wallet.yieldBaseBalanceCents)) ? wallet.yieldBaseBalanceCents : wallet.balanceCents}" data-start-ms="${getWalletYieldStart(wallet)}" aria-label="dígitos animados de rendimento"><span class="wallet-yield-wheel" data-wheel="tens"><span class="wallet-yield-strip"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span></span></span><span class="wallet-yield-wheel" data-wheel="ones"><span class="wallet-yield-strip"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span></span></span></span></span></span>`}</div>
-          <div class="wallet-equivalent">${slot.hideBalance ? "≈ R$ •••••" : rollingAmountHTML(formatEquivalentBRL(wallet.balanceCents), "wallet-equivalent-rolling")}</div>
+          <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : `${rollingAmountHTML(formatNXBR(wallet.balanceCents), "wallet-amount-rolling", previousBalanceText)}<span class="wallet-yield-wrap" aria-label="estimativa visual de rendimento"><span class="wallet-yield-digits" data-base-cents="${Number.isFinite(Number(wallet.yieldBaseBalanceCents)) ? wallet.yieldBaseBalanceCents : wallet.balanceCents}" data-start-ms="${getWalletYieldStart(wallet)}" aria-label="dígitos animados de rendimento"><span class="wallet-yield-wheel" data-wheel="tens"><span class="wallet-yield-strip"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span></span></span><span class="wallet-yield-wheel" data-wheel="ones"><span class="wallet-yield-strip"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span></span></span></span></span></span>`}</div>
+          <div class="wallet-equivalent">${slot.hideBalance ? "≈ R$ •••••" : rollingAmountHTML(formatEquivalentBRL(wallet.balanceCents), "wallet-equivalent-rolling", previousBalanceText ? formatEquivalentBRL(Number(previousBalanceText.replace(/[^\d]/g, ""))) : null)}</div>
           <div class="wallet-code-line">Usuário: <strong>${escapeHtml(slot.data.numericCode || "carregando código...")}</strong>${slot.data.numericCode ? '<button type="button" class="copy-mini" data-act="copy-user-number">Copiar</button>' : ""}</div>
           <div class="wallet-card-foot">
             <span>Carteira protegida · Ed25519</span>
