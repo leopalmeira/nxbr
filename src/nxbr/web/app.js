@@ -572,6 +572,10 @@
             <span>Carteira protegida · Ed25519</span>
             <span>${state.airplaneMode ? "Pronta offline" : "Sincronizável"}</span>
           </div>
+          <div class="wallet-card-actions">
+            <button class="mini-btn" type="button" data-act="go-history">Histórico</button>
+            <button class="mini-btn" type="button" data-act="go-sync" ${state.airplaneMode ? "disabled" : ""}>Sincronizar (${pendingCount})</button>
+          </div>
         </div>
 
         <div class="quick-grid">
@@ -595,40 +599,6 @@
 
         <div class="secondary-row">
           <button class="mini-btn" type="button" data-act="go-pix-load">Adicionar saldo / Resgatar código</button>
-          <button class="mini-btn" type="button" data-act="go-history">Histórico</button>
-          <button class="mini-btn" type="button" data-act="go-settings">Configurações</button>
-          <button class="mini-btn" type="button" data-act="go-sync" ${state.airplaneMode ? "disabled" : ""}>Sincronizar (${pendingCount})</button>
-        </div>
-
-        <div class="section-head">
-          <span>Últimas movimentações</span>
-          ${!state.airplaneMode ? '<button class="copy-mini" type="button" data-act="go-withdraw" style="font-size:0.68rem;">Sacar Pix</button>' : ""}
-        </div>
-        <div class="tx-list">
-          ${
-            wallet.ledger.length === 0
-              ? '<div style="text-align:center;color:#64748b;font-size:0.84rem;padding:1.2rem 0;">Nenhuma movimentação ainda.</div>'
-              : wallet.ledger
-                  .slice(0, 6)
-                  .map((item) => {
-                    const isPos = item.amountCents >= 0;
-                    const labelMap = { LOAD: "Carga Pix", CREDIT: "Recebido", DEBIT: "Pago", WITHDRAW: "Saque Pix", VISUAL_RESERVE: "Saldo reservado em imagem", VISUAL_REDEEM: "Resgate de imagem", VISUAL_CREDIT: "Recebido por imagem" };
-                    return `
-                      <div class="tx-item">
-                        <div>
-                          <div class="tx-title">${escapeHtml(item.counterparty)}</div>
-                          <div class="tx-meta">
-                            ${escapeHtml(labelMap[item.type] || item.type)} · ${formatTime(item.ts)} ·
-                            <span style="color:${item.status === "SYNCED" ? "#34d399" : "#fbbf24"}">${item.status === "SYNCED" ? "Conciliado" : "Offline"}</span>
-                          </div>
-                        </div>
-                        <div class="tx-val ${isPos ? "val-in" : "val-out"}">
-                          ${isPos ? "+" : ""}${formatBRL(item.amountCents)}
-                        </div>
-                      </div>`;
-                  })
-                  .join("")
-          }
         </div>
         <div class="nxbr-bottom-nav">
           <button class="active" type="button" data-nav="home"><span>⌂</span>Início</button>
