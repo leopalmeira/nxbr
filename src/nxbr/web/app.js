@@ -445,6 +445,18 @@
   if (resetDemoButton) resetDemoButton.hidden = true;
 
   // -------- Render Phone Stage --------
+  function getWalletYieldStart(walletId) {
+    const key = `nxbr:yield-start:${walletId}`;
+    try {
+      const saved = Number(localStorage.getItem(key));
+      if (Number.isFinite(saved) && saved > 0) return saved;
+      const started = Date.now();
+      localStorage.setItem(key, String(started));
+      return started;
+    } catch (_error) {
+      return Date.now();
+    }
+  }
   function updateWalletYieldDisplay() {
     document.querySelectorAll(".wallet-yield-digits").forEach(node => {
       const baseCents = Number(node.dataset.baseCents);
@@ -540,7 +552,7 @@
             <span>Meu Saldo</span>
             <button class="eye-btn" type="button" data-act="toggle-eye">${slot.hideBalance ? "Mostrar" : "Ocultar"}</button>
           </div>
-          <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : `<span>${formatNXBR(wallet.balanceCents)}</span><span class="wallet-yield-wrap" aria-label="estimativa visual de rendimento"><span class="wallet-yield-digits" data-base-cents="${wallet.balanceCents}" data-start-ms="${slot.data.yieldStartedAt || (slot.data.yieldStartedAt = Date.now())}">,0000</span><span class="wallet-yield-arrow" aria-hidden="true">↑</span></span>`}</div>
+          <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : `<span>${formatNXBR(wallet.balanceCents)}</span><span class="wallet-yield-wrap" aria-label="estimativa visual de rendimento"><span class="wallet-yield-digits" data-base-cents="${wallet.balanceCents}" data-start-ms="${getWalletYieldStart(wallet.walletId)}">,0000</span><span class="wallet-yield-arrow" aria-hidden="true">↑</span></span>`}</div>
           <div class="wallet-equivalent">${slot.hideBalance ? "≈ R$ •••••" : formatEquivalentBRL(wallet.balanceCents)}</div>
           <div class="wallet-code-line">Usuário: <strong>${escapeHtml(slot.data.numericCode || "carregando código...")}</strong>${slot.data.numericCode ? '<button type="button" class="copy-mini" data-act="copy-user-number">Copiar</button>' : ""}</div>
           <div class="wallet-code-line" style="opacity:.58;font-size:.68rem;">Identificador técnico: ${escapeHtml(wallet.walletId)}</div>
