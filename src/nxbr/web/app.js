@@ -455,9 +455,10 @@
       const totalReais = baseCents / 100 + accruedCents / 100;
       const formatted = totalReais.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
       const comma = formatted.lastIndexOf(",");
-      node.textContent = "," + (comma >= 0 ? formatted.slice(comma + 1) : "0000");
+      const decimals = comma >= 0 ? formatted.slice(comma + 1).padEnd(4, "0") : "0000";
+      node.textContent = decimals.slice(2, 4);
       const baseNode = node.previousElementSibling;
-      if (baseNode) baseNode.textContent = (baseCents / 100 + accruedCents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (baseNode) baseNode.textContent = (comma >= 0 ? formatted.slice(0, comma + 3) : formatted);
     });
   }
   setInterval(updateWalletYieldDisplay, 1000);
