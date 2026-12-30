@@ -478,13 +478,17 @@
       });
       if (baseNode) baseNode.textContent = formattedBalance;
 
-      const tens = Math.floor(fractionalHundredths / 10);
-      const ones = fractionalHundredths % 10;
+      // Movimento contínuo proporcional à taxa: cada posição equivale a 1/100
+      // de centavo. Não acelerar a animação por CSS; a velocidade vem do
+      // rendimento linear de 0,20% ao mês (mês comercial de 30 dias).
+      const fractionalUnits = Math.max(0, (accruedCents - completedCents) * 100);
+      const tensPosition = (fractionalUnits / 10) % 10;
+      const onesPosition = fractionalUnits % 10;
       const tensStrip = node.querySelector('[data-wheel="tens"] .wallet-yield-strip');
       const onesStrip = node.querySelector('[data-wheel="ones"] .wallet-yield-strip');
-      if (tensStrip) tensStrip.style.setProperty("--digit-position", String(tens));
-      if (onesStrip) onesStrip.style.setProperty("--digit-position", String(ones));
-      node.setAttribute("aria-label", "fração de centavo " + String(fractionalHundredths).padStart(2, "0"));
+      if (tensStrip) tensStrip.style.setProperty("--digit-position", tensPosition.toFixed(5));
+      if (onesStrip) onesStrip.style.setProperty("--digit-position", onesPosition.toFixed(5));
+      node.setAttribute("aria-label", "fração de centavo " + String(Math.floor(fractionalUnits)).padStart(2, "0"));
     });
   }
   setInterval(updateWalletYieldDisplay, 250);
