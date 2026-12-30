@@ -220,26 +220,49 @@
     stage.innerHTML = '<video class="visual-live-video" autoplay muted playsinline></video><canvas class="visual-contour-overlay" aria-hidden="true"></canvas><div class="visual-crop-guide" aria-hidden="true"><span>CONTORNOS VERMELHOS · FOCO AUTOMÁTICO</span></div><button class="visual-shutter" type="button" aria-label="Fotografar objeto">◎</button>';
     const video = stage.querySelector("video");
     video.srcObject = stream;
-    try { await video.play(); startRedContourTracker(slotId, video, stage.querySelector(".visual-contour-overlay")); } catch (e) { stopCamera(slotId); stage.classList.remove("camera-active"); throw new Error("Não foi possível iniciar a imagem da câmera."); }
+    try {
+      await video.play();
+      if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error("A câmera demorou para fornecer a imagem. Tente novamente.")), 8000);
+          video.addEventListener("loadeddata", () => { clearTimeout(timer); resolve(); }, { once: true });
+          video.addEventListener("error", () => { clearTimeout(timer); reject(new Error("Falha ao receber imagem da câmera.")); }, { once: true });
+        });
+      }
+      startRedContourTracker(slotId, video, stage.querySelector(".visual-contour-overlay"));
+    } catch (e) {
+      stopCamera(slotId); stage.classList.remove("camera-active");
+      if (previewNode) stage.replaceChildren(previewNode);
+      throw new Error(e.message || "Não foi possível iniciar a imagem da câmera.");
+    }
     return await new Promise((resolve, reject) => {
       const shutter = stage.querySelector(".visual-shutter");
       shutter.addEventListener("click", async () => {
         shutter.disabled = true;
         try {
-          const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
-          const sx = Math.round(vw * 0.08), sy = Math.round(vh * 0.12);
-          const sw = Math.round(vw * 0.84), sh = Math.round(vh * 0.76);
+          if (!video.videoWidth || !video.videoHeight || video.readyState < 2) throw new Error("Aguarde a câmera focar e tente fotografar novamente.");
+          const vw = video.videoWidth, vh = video.videoHeight;
+          const sx = Math.round(vw * 0.04), sy = Math.round(vh * 0.06);
+          const sw = Math.max(1, Math.round(vw * 0.92)), sh = Math.max(1, Math.round(vh * 0.88));
           const canvas = document.createElement("canvas");
           canvas.width = sw; canvas.height = sh;
           const ctx = canvas.getContext("2d");
           if (!ctx) throw new Error("Não foi possível preparar a fotografia.");
           ctx.drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
-          const blob = await new Promise((ok, no) => canvas.toBlob(v => v ? ok(v) : no(new Error("Não foi possível capturar a fotografia.")), "image/jpeg", 0.92));
-          const photo = new File([blob], "nxbr-objeto-" + Date.now() + ".jpg", { type: "image/jpeg" });
+          const blob = await new Promise((ok, no) => {
+            const timer = setTimeout(() => no(new Error("A captura demorou demais. Tente novamente.")), 10000);
+            canvas.toBlob(value => { clearTimeout(timer); value ? ok(value) : no(new Error("Não foi possível gerar a fotografia.")); }, "image/jpeg", 0.9);
+          });
+          if (!blob || blob.size < 1000) throw new Error("A fotografia ficou vazia. Limpe a lente e tente novamente.");
+          const photo = new File([blob], "nxbr-objeto-" + Date.now() + ".jpg", { type: "image/jpeg", lastModified: Date.now() });
           stopCamera(slotId); stage.classList.remove("camera-active");
           if (previewNode) stage.replaceChildren(previewNode);
           resolve(photo);
-        } catch (e) { stopCamera(slotId); stage.classList.remove("camera-active"); reject(e); }
+        } catch (e) {
+          stopCamera(slotId); stage.classList.remove("camera-active");
+          if (previewNode) stage.replaceChildren(previewNode);
+          reject(e);
+        }
       }, { once: true });
     });
   }
@@ -707,7 +730,11 @@
           cameraButton.querySelector("strong").textContent = "Fotografar novamente";
           cameraButton.querySelector("small").textContent = "A imagem foi capturada na área marcada";
         } catch (cameraError) {
-          error.textContent = cameraError.message || "Não foi possível fotografar o objeto.";
+          error.textContent = (cameraError.message || "Câmera direta indisponível.") + " Abrindo a câmera do aparelho...";
+          // Fallback nativo: no Android WebView, o seletor de captura é tratado pelo MainActivity.
+          try { file.click(); } catch (_fallbackError) {
+            error.textContent = "Não foi possível abrir a câmera. Verifique a permissão de câmera do NXBR e tente novamente.";
+          }
         } finally { cameraButton.disabled = false; }
       });
       let imageB64 = null;
@@ -817,7 +844,13 @@
           file.files = transfer.files; file.dispatchEvent(new Event("change", { bubbles: true }));
           cameraButton.querySelector("strong").textContent = "Fotografar novamente";
           cameraButton.querySelector("small").textContent = "Objeto capturado para identificação";
-        } catch (cameraError) { error.textContent = cameraError.message || "Não foi possível fotografar o objeto."; }
+        } catch (cameraError) {
+          error.textContent = (cameraError.message || "Câmera direta indisponível.") + " Abrindo a câmera do aparelho...";
+          // Fallback nativo para Android WebView e navegadores sem getUserMedia.
+          try { file.click(); } catch (_fallbackError) {
+            error.textContent = "Não foi possível abrir a câmera. Verifique a permissão de câmera e tente novamente.";
+          }
+        }
         finally { cameraButton.disabled = false; }
       });
       amountInput.addEventListener("input", () => {
