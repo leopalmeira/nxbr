@@ -547,20 +547,50 @@
   setInterval(updateWalletYieldDisplay, 100);
 
   function renderStage() {
-    document.body.classList.remove("nxbr-locked");
     const stage = document.getElementById("phones-stage");
-    if (!Object.keys(state.wallets).length) return;
+    if (!stage) return;
+
+    if (!Object.keys(state.wallets).length) {
+      // Nunca deixe a tela vazia se a sessão ainda não carregou uma carteira.
+      document.body.classList.add("nxbr-locked", "nxbr-splash-home");
+      showWalletGate();
+      return;
+    }
+
+    // O formulário de autenticação precisa sair completamente do estado visual
+    // antes de montar a carteira. Isso evita que regras de tela bloqueada
+    // sobrevivam à transição de login em WebView/PWA.
+    document.body.classList.remove("nxbr-locked", "nxbr-splash-home", "nxbr-auth-form");
     stage.innerHTML = "";
 
     const visibleSlots = state.layoutMode === "single" ? [state.slots[0]] : state.slots;
     for (const slot of visibleSlots) {
-      stage.appendChild(buildPhoneElement(slot));
+      try {
+        stage.appendChild(buildPhoneElement(slot));
+      } catch (error) {
+        // Um dado opcional ausente no backup não pode apagar toda a dashboard.
+        const fallback = document.createElement("section");
+        fallback.className = "wallet-card";
+        fallback.innerHTML = '<strong>Não foi possível montar esta tela da carteira.</strong><div class="error-toast">' +
+          escapeHtml(error && error.message ? error.message : "Falha ao carregar a interface.") +
+          '</div><button class="cta-btn" type="button" data-render-retry>Recarregar carteira</button>';
+        fallback.querySelector("[data-render-retry]").addEventListener("click", () => renderStage());
+        stage.appendChild(fallback);
+      }
     }
   }
 
   function buildPhoneElement(slot) {
     const entry = state.wallets[slot.walletKey];
+    if (!entry || !entry.wallet) throw new Error("A carteira não foi carregada corretamente.");
     const { wallet, demoPin } = entry;
+    // Backups antigos podem não carregar campos de apresentação opcionais.
+    // Recupera-os do certificado assinado sem alterar saldo ou dados financeiros.
+    if (!wallet.holderName) wallet.holderName = wallet.certificate?.holder_name || wallet.holder_name || "Minha carteira";
+    if (!wallet.role) wallet.role = wallet.certificate?.role || "CLIENT";
+    if (!wallet.pendingSyncTokens || typeof wallet.pendingSyncTokens !== "object") wallet.pendingSyncTokens = {};
+    if (!wallet.receiptTokens || typeof wallet.receiptTokens !== "object") wallet.receiptTokens = { ...wallet.pendingSyncTokens };
+    if (!Array.isArray(wallet.ledger)) wallet.ledger = [];
     const displayKey = wallet.walletId || slot.walletKey;
     const previousBalanceText = state.displayedWalletBalances[displayKey] || null;
     state.displayedWalletBalances[displayKey] = formatNXBR(wallet.balanceCents);
