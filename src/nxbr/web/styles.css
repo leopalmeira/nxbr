@@ -311,7 +311,14 @@ body {
   cursor: pointer;
 }
 
-.wallet-yield-wrap{display:inline-flex;align-items:center;gap:1px;margin-left:2px;color:#38ef91;font-variant-numeric:tabular-nums;font-size:.61em;font-weight:850;letter-spacing:-.045em;vertical-align:baseline;white-space:nowrap}.wallet-yield-digits{display:inline-flex;align-items:center;gap:0;overflow:hidden;height:1em;line-height:1em;min-width:1.02em;color:#45e990;text-shadow:0 0 9px rgba(54,230,139,.18)}.wallet-yield-wheel{display:inline-block;flex:0 0 .56em;width:.56em;height:1em;line-height:1em;overflow:hidden;text-align:center;vertical-align:top}.wallet-yield-strip{display:flex;flex-direction:column;height:11em;line-height:1em;will-change:transform;background:linear-gradient(180deg,#aaffd0 0%,#35d77d 34%,#087b43 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 0 8px rgba(54,230,139,.22)}.wallet-yield-strip>span{display:block;flex:0 0 1em;height:1em;line-height:1em}@media(prefers-reduced-motion:reduce){.wallet-yield-strip{will-change:auto}}
+.wallet-yield-wrap{display:inline-flex;align-items:center;gap:1px;margin-left:2px;color:#38ef91;font-variant-numeric:tabular-nums;font-size:.61em;font-weight:850;letter-spacing:-.045em;vertical-align:baseline;white-space:nowrap}
+.wallet-yield-digits{display:inline-flex;align-items:center;gap:0;overflow:hidden;height:1em;line-height:1em;min-width:1.02em;color:#45e990;text-shadow:0 0 9px rgba(54,230,139,.18)}
+.wallet-yield-wheel{display:inline-block;flex:0 0 .56em;width:.56em;height:1em;line-height:1em;overflow:hidden;text-align:center;vertical-align:top}
+.wallet-yield-strip{display:flex;flex-direction:column;height:11em;line-height:1em;will-change:transform;background:linear-gradient(180deg,#aaffd0 0%,#35d77d 34%,#087b43 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 0 8px rgba(54,230,139,.22);animation:nxbr-yield-wheel-roll 72s linear infinite}
+.wallet-yield-wheel[data-wheel="ones"] .wallet-yield-strip{animation-duration:7.2s}
+.wallet-yield-strip>span{display:block;flex:0 0 1em;height:1em;line-height:1em}
+@keyframes nxbr-yield-wheel-roll{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-10em,0)}}
+@media(prefers-reduced-motion:reduce){.wallet-yield-strip{animation-duration:144s}}
 
 .wallet-balance {
   font-size: 2.15rem;
