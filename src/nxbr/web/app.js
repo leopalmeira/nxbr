@@ -463,19 +463,32 @@
       const startMs = Number(node.dataset.startMs);
       if (!Number.isFinite(baseCents) || baseCents < 0 || !Number.isFinite(startMs)) return;
 
-      // Taxa visual estimada: 0,20% ao mês, proporcional ao saldo e ao tempo.
-      // As duas casas verdes mostram centésimos de centavo. Ao completar 99,
-      // ocorre o transporte matemático de 1 centavo para o saldo branco.
+      // 0,20% ao mês: as duas rodas verdes avançam conforme o rendimento
+      // proporcional acumulado. Ao completar 99, o transporte soma 1 centavo
+      // real ao saldo e anima a última casa branca do valor.
       const elapsed = Math.max(0, Date.now() - startMs);
       const accruedCents = baseCents * 0.002 * elapsed / (30 * 24 * 60 * 60 * 1000);
       const completedCents = Math.floor(accruedCents + 1e-9);
       const fractionalHundredths = Math.min(99, Math.floor((accruedCents - completedCents) * 100 + 1e-7));
       const displayedCents = baseCents + completedCents;
       const baseNode = node.previousElementSibling;
-      if (baseNode) baseNode.textContent = formatNXBR(displayedCents);
+      if (baseNode && Number(baseNode.dataset.yieldWholeCents) !== displayedCents) {
+        const formatted = formatNXBR(displayedCents);
+        const lastDigit = Number(formatted.slice(-1));
+        const amountWithoutLastDigit = formatted.slice(0, -1);
+        baseNode.innerHTML = escapeHtml(amountWithoutLastDigit) +
+          '<span class="wallet-cent-roll" aria-label="' + lastDigit + '">' +
+          '<span class="wallet-cent-roll-strip" style="--digit-position:' + lastDigit + '">' +
+          '<span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span>' +
+          '</span></span>';
+        baseNode.dataset.yieldWholeCents = String(displayedCents);
+      }
 
       const equivalentNode = node.closest(".wallet-card")?.querySelector(".wallet-equivalent");
-      if (equivalentNode) equivalentNode.textContent = formatEquivalentBRL(displayedCents);
+      if (equivalentNode && equivalentNode.dataset.yieldWholeCents !== String(displayedCents)) {
+        equivalentNode.textContent = formatEquivalentBRL(displayedCents);
+        equivalentNode.dataset.yieldWholeCents = String(displayedCents);
+      }
 
       const tens = Math.floor(fractionalHundredths / 10);
       const ones = fractionalHundredths % 10;
@@ -485,8 +498,7 @@
       if (onesStrip) onesStrip.style.setProperty("--digit-position", String(ones));
       node.setAttribute("aria-label", "fração de centavo " + String(fractionalHundredths).padStart(2, "0"));
     });
-  }
-  setInterval(updateWalletYieldDisplay, 250);
+  }  setInterval(updateWalletYieldDisplay, 250);
 
   function renderStage() {
     document.body.classList.remove("nxbr-locked");
