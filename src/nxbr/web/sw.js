@@ -1,11 +1,11 @@
 /* NXBR PWA shell cache. APK downloads and financial API responses are never cached. */
-const CACHE_NAME = "nxbr-app-shell-v36-nxbr-visual-public-page";
+const CACHE_NAME = "nxbr-app-shell-v37-nxbr-yield-odometer-v64";
 const APP_SHELL = [
   "/",
   "/carteira",
   "/static/landing.css",
   "/static/handshake-monochrome.svg",
-  "/static/styles.css?v=20261229-nxbr-visual-public-page-v59",
+  "/static/styles.css?v=20261230-nxbr-yield-odometer-v64",
   "/static/manifest.json",
   "/static/icon.svg",
   "/static/ed25519.js",
@@ -14,7 +14,7 @@ const APP_SHELL = [
   "/static/wallet-store.js",
   "/static/nfc-bridge.js",
   "/static/jsQR.js",
-  "/static/app.js?v=20261229-nxbr-visual-public-page-v59"
+  "/static/app.js?v=20261230-nxbr-yield-odometer-v64"
 ];
 
 self.addEventListener("install", event => {
