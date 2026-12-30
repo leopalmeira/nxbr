@@ -455,13 +455,14 @@
       const totalReais = baseCents / 100 + accruedCents / 100;
       const formatted = totalReais.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
       const comma = formatted.lastIndexOf(",");
-      const decimals = comma >= 0 ? formatted.slice(comma + 1).padEnd(4, "0") : "0000";
-      node.textContent = decimals.slice(2, 4);
+      const fraction = comma >= 0 ? formatted.slice(comma + 1).padEnd(4, "0") : "0000";
+      // Keep cents in the main balance; animate only two sub-cent digits.
+      node.textContent = fraction.slice(2, 4);
       const baseNode = node.previousElementSibling;
-      if (baseNode) baseNode.textContent = (comma >= 0 ? formatted.slice(0, comma + 3) : formatted);
+      if (baseNode) baseNode.textContent = comma >= 0 ? formatted.slice(0, comma + 3) : formatted;
     });
   }
-  setInterval(updateWalletYieldDisplay, 1000);
+  setInterval(updateWalletYieldDisplay, 250);
 
   function renderStage() {
     document.body.classList.remove("nxbr-locked");
