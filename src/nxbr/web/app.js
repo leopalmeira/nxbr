@@ -379,6 +379,8 @@
             if (!String(claimError.message || claimError).includes("não está autorizada")) throw claimError;
           }
         }
+        // Consolida a carteira restaurada no cofre local e no backup remoto antes de abrir a dashboard.
+        await window.NxBrWalletStore.saveWallet(wallet, wallet.__nxbrStorageKey);
         state.caPublicKey = wallet.caPublicKey; state.latestCrl = wallet.crl;
         state.wallets = { current: { wallet, demoPin: null } };
         state.slots = [{ id: "slotA", walletKey: "current", screen: "home", data: {}, hideBalance: false }];
@@ -445,16 +447,21 @@
   if (resetDemoButton) resetDemoButton.hidden = true;
 
   // -------- Render Phone Stage --------
-  function getWalletYieldStart(walletId) {
-    const key = `nxbr:yield-start:${walletId}`;
+  function getWalletYieldStart(wallet) {
+    const persisted = Number(wallet.yieldStartedAt);
+    if (Number.isFinite(persisted) && persisted > 0) return persisted;
+    const key = `nxbr:yield-start:${wallet.walletId}`;
     try {
       const saved = Number(localStorage.getItem(key));
-      if (Number.isFinite(saved) && saved > 0) return saved;
-      const started = Date.now();
+      const started = Number.isFinite(saved) && saved > 0 ? saved : Date.now();
+      wallet.yieldStartedAt = started;
+      wallet.yieldBaseBalanceCents = Number(wallet.balanceCents) || 0;
       localStorage.setItem(key, String(started));
       return started;
     } catch (_error) {
-      return Date.now();
+      wallet.yieldStartedAt = Date.now();
+      wallet.yieldBaseBalanceCents = Number(wallet.balanceCents) || 0;
+      return wallet.yieldStartedAt;
     }
   }
   function updateWalletYieldDisplay() {
@@ -580,7 +587,7 @@
             <span>Meu Saldo</span>
             <button class="eye-btn" type="button" data-act="toggle-eye">${slot.hideBalance ? "Mostrar" : "Ocultar"}</button>
           </div>
-          <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : `<span>${formatNXBR(wallet.balanceCents)}</span><span class="wallet-yield-wrap" aria-label="estimativa visual de rendimento"><span class="wallet-yield-digits" data-base-cents="${wallet.balanceCents}" data-start-ms="${getWalletYieldStart(wallet.walletId)}" aria-label="dígitos animados de rendimento"><span class="wallet-yield-wheel" data-wheel="tens"><span class="wallet-yield-strip"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span></span></span><span class="wallet-yield-wheel" data-wheel="ones"><span class="wallet-yield-strip"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span></span></span></span></span></span>`}</div>
+          <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : `<span>${formatNXBR(wallet.balanceCents)}</span><span class="wallet-yield-wrap" aria-label="estimativa visual de rendimento"><span class="wallet-yield-digits" data-base-cents="${Number.isFinite(Number(wallet.yieldBaseBalanceCents)) ? wallet.yieldBaseBalanceCents : wallet.balanceCents}" data-start-ms="${getWalletYieldStart(wallet)}" aria-label="dígitos animados de rendimento"><span class="wallet-yield-wheel" data-wheel="tens"><span class="wallet-yield-strip"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span></span></span><span class="wallet-yield-wheel" data-wheel="ones"><span class="wallet-yield-strip"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>0</span></span></span></span></span></span>`}</div>
           <div class="wallet-equivalent">${slot.hideBalance ? "≈ R$ •••••" : formatEquivalentBRL(wallet.balanceCents)}</div>
           <div class="wallet-code-line">Usuário: <strong>${escapeHtml(slot.data.numericCode || "carregando código...")}</strong>${slot.data.numericCode ? '<button type="button" class="copy-mini" data-act="copy-user-number">Copiar</button>' : ""}</div>
           <div class="wallet-card-foot">
