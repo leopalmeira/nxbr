@@ -1057,7 +1057,7 @@
           <div style="font-size:0.84rem;color:#94a3b8;">Cobrança assinada: confira o recebedor e o valor antes de pagar.</div>
           <div class="qr-recipient-name">${escapeHtml(token.receiver_name || wallet.holderName || "Recebedor NXBR")}</div>
           <div class="qr-amount-big">${formatNXBR(token.amount_cents)}</div>
-          <div class="qr-white-frame" ${expired ? "hidden" : ""}>${expired ? "" : `<img alt="QR Code de cobrança NXBR" style="display:block;width:100%;height:auto;image-rendering:pixelated" src="/api/v1/qr/svg?data=${encodeURIComponent(qr)}">`}</div>
+          <div class="qr-white-frame" ${expired ? "hidden" : ""}>${expired ? "" : `<img alt="QR Code de cobrança NXBR" style="display:block;width:min(100%,240px);height:auto;max-width:240px;image-rendering:pixelated;margin:0 auto" src="/api/v1/qr/svg?data=${encodeURIComponent(qr)}">`}</div>
           <div class="qr-expiry ${expired ? "is-expired" : ""}" data-charge-countdown>${expired ? "QR Code expirado e descartado" : "Expira em " + countdownText(secondsLeft) + " · validade máxima de 5 minutos"}</div>
         </div>
         ${window.NxBrNfc && window.NxBrNfc.available ? '<button class="cta-secondary" type="button" data-act="publish-charge-nfc">Disponibilizar cobrança por NFC</button>' : '<div class="nxbr-pix-status">NFC entre celulares disponível no aplicativo Android NxBr compatível. Sem NFC, use o QR Code — também funciona offline.</div>'}
@@ -1838,7 +1838,7 @@
             let rawValue = null;
             const sourceWidth = videoEl.videoWidth || 640;
             const sourceHeight = videoEl.videoHeight || 480;
-            const width = Math.min(1280, sourceWidth);
+            const width = Math.min(1600, sourceWidth);
             const height = Math.max(1, Math.round(width * sourceHeight / sourceWidth));
             scanCanvas.width = width;
             scanCanvas.height = height;
@@ -2166,14 +2166,15 @@
   }
   function resetInactivityLock() {
     if (inactivityTimer) clearTimeout(inactivityTimer);
-    if (Object.keys(state.wallets).length) inactivityTimer = setTimeout(() => lockWalletSession(), 3 * 60 * 1000);
+    // Alternar de aplicativo ou apagar a tela por alguns minutos não bloqueia a carteira.
+    // O bloqueio automático só ocorre após 15 minutos completos sem interação.
+    if (Object.keys(state.wallets).length) inactivityTimer = setTimeout(() => lockWalletSession(""), 15 * 60 * 1000);
   }
   ["pointerdown", "keydown", "touchstart"].forEach(evt => window.addEventListener(evt, resetInactivityLock, { passive: true }));
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && Object.keys(state.wallets).length) {
-      backgroundLockTimer = setTimeout(() => lockWalletSession("Sessão bloqueada ao sair do aplicativo. Digite seu PIN para continuar."), 30 * 1000);
-    } else if (backgroundLockTimer) {
-      clearTimeout(backgroundLockTimer); backgroundLockTimer = null;
+    if (!document.hidden && backgroundLockTimer) {
+      clearTimeout(backgroundLockTimer);
+      backgroundLockTimer = null;
     }
   });
   const lockButton = document.getElementById("btn-lock-wallet");
