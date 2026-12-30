@@ -472,8 +472,8 @@
       const wheelUnits = (totalReais * 10000) % 100;
       const tens = node.querySelector('[data-wheel="tens"] .wallet-yield-strip');
       const ones = node.querySelector('[data-wheel="ones"] .wallet-yield-strip');
-      if (tens) tens.style.transform = `translate3d(0, -${(wheelUnits / 10) * 10}%, 0)`;
-      if (ones) ones.style.transform = `translate3d(0, -${(wheelUnits % 10) * 10}%, 0)`;
+      if (tens) tens.style.transform = `translate3d(0, -${wheelUnits / 10}em, 0)`;
+      if (ones) ones.style.transform = `translate3d(0, -${wheelUnits % 10}em, 0)`;
       const baseNode = node.previousElementSibling;
       if (baseNode) baseNode.textContent = comma >= 0 ? formatted.slice(0, comma + 3) : formatted;
     });
