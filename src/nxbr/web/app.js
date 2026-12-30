@@ -542,7 +542,6 @@
           </div>
           <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : `<span>${formatNXBR(wallet.balanceCents)}</span><span class="wallet-yield-wrap" aria-label="estimativa visual de rendimento"><span class="wallet-yield-digits" data-base-cents="${wallet.balanceCents}" data-start-ms="${slot.data.yieldStartedAt || (slot.data.yieldStartedAt = Date.now())}">,0000</span><span class="wallet-yield-arrow" aria-hidden="true">↑</span></span>`}</div>
           <div class="wallet-equivalent">${slot.hideBalance ? "≈ R$ •••••" : formatEquivalentBRL(wallet.balanceCents)}</div>
-          ${slot.hideBalance ? "" : '<div class="wallet-yield-caption">Estimativa visual · 0,20% em 30 dias · não creditado no saldo</div>'}
           <div class="wallet-code-line">Usuário: <strong>${escapeHtml(slot.data.numericCode || "carregando código...")}</strong>${slot.data.numericCode ? '<button type="button" class="copy-mini" data-act="copy-user-number">Copiar</button>' : ""}</div>
           <div class="wallet-code-line" style="opacity:.58;font-size:.68rem;">Identificador técnico: ${escapeHtml(wallet.walletId)}</div>
           <div class="wallet-card-foot">
