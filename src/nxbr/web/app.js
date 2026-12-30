@@ -570,10 +570,6 @@
           <div class="wallet-card-foot">
             <span>Carteira protegida · Ed25519</span>
           </div>
-          <div class="wallet-card-actions">
-            <button class="mini-btn" type="button" data-act="go-history">Histórico</button>
-            <button class="mini-btn" type="button" data-act="go-sync" ${state.airplaneMode ? "disabled" : ""}>Sincronizar (${pendingCount})</button>
-          </div>
         </div>
 
         <div class="quick-grid">
@@ -595,9 +591,6 @@
           </button>
         </div>
 
-        <div class="secondary-row">
-          <button class="mini-btn" type="button" data-act="go-pix-load">Adicionar saldo / Resgatar código</button>
-        </div>
         <div class="nxbr-bottom-nav">
           <button class="active" type="button" data-nav="home"><span>⌂</span>Início</button>
           <button type="button" data-nav="add-balance"><span>＋</span>Adicionar saldo</button>
