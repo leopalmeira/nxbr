@@ -79,7 +79,7 @@ class ClaimTestCreditRequest(BaseModel):
 class RedeemCreditCodeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     wallet_id: str = Field(pattern=r"^NXBR-[A-Z0-9_-]{4,40}$")
-    code: str = Field(min_length=8, max_length=80)
+    code: str = Field(min_length=12, max_length=32, pattern=r"^\d{12,32}$")
 
 
 class VisualCreateRequest(BaseModel):
