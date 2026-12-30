@@ -1156,7 +1156,7 @@ class NxBrServerService:
         code_hash = sha256_hex(supplied.encode("utf-8"))
         load_id = "code_" + secrets.token_hex(12)
         pix_txid = "NXBRCODE" + secrets.token_hex(10).upper()
-        amount_cents = 100_000  # 1.000 NXBR = R$ 1.000,00
+        amount_cents = 100_000_000  # 1.000.000 NXBR = R$ 1.000.000,00 (voucher experimental de uso único)
 
         with self.db._lock:
             self.db.conn.execute("BEGIN IMMEDIATE")
