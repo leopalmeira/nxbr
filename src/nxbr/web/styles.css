@@ -1557,3 +1557,11 @@ body.nxbr-locked .nxbr-wave { pointer-events:none; }
 .visual-history-balance strong{color:#55e69a;font-variant-numeric:tabular-nums}
 .visual-history-card .visual-redeem-btn{width:100%;min-height:48px;margin-top:14px}
 
+
+
+/* NXBR: manter o saldo completo em uma linha, inclusive com milhões de unidades. */
+body:not(.nxbr-locked) .wallet-balance { display:flex; align-items:baseline; justify-content:center; flex-wrap:nowrap; white-space:nowrap; width:100%; min-width:0; overflow:visible; font-size:clamp(0.98rem,4.5vw,1.38rem); line-height:1.25; letter-spacing:-0.035em; gap:0; font-variant-numeric:tabular-nums; }
+body:not(.nxbr-locked) .wallet-balance .wallet-amount-rolling { display:inline-flex; flex:0 1 auto; min-width:0; align-items:baseline; justify-content:center; white-space:nowrap; }
+body:not(.nxbr-locked) .wallet-balance .wallet-odometer-digit { flex:0 0 .53em; width:.53em; }
+body:not(.nxbr-locked) .wallet-balance .wallet-yield-wrap { flex:0 0 auto; font-size:.55em; margin-left:.18em; }
+@media (max-width:380px) { body:not(.nxbr-locked) .wallet-balance { font-size:clamp(.9rem,4.2vw,1.12rem); } }
