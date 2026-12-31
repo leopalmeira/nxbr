@@ -45,6 +45,16 @@
     const val = (Math.abs(cents) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return `${neg ? "- " : ""}NXBR ${val}`;
   }
+  function renderRollingNXBR(cents) {
+    const neg = cents < 0;
+    const value = (Math.abs(cents) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const digits = [...value].map((char, index) =>
+      /\d/.test(char)
+        ? `<span class="nxbr-roll-digit" style="--digit-index:${index}">${char}</span>`
+        : `<span class="nxbr-roll-separator">${char}</span>`
+    ).join("");
+    return `<span class="nxbr-balance-prefix">${neg ? "- " : ""}NXBR</span><span class="nxbr-roll-number">${digits}</span>`;
+  }
   function formatEquivalentBRL(cents) { return `≈ ${formatBRL(cents)}`; }
 
   function parseReaisToCents(input) {
@@ -417,7 +427,7 @@
             <span>Meu Saldo</span>
             <button class="eye-btn" type="button" data-act="toggle-eye">${slot.hideBalance ? "Mostrar" : "Ocultar"}</button>
           </div>
-          <div class="wallet-balance">${slot.hideBalance ? "NXBR •••••" : formatNXBR(wallet.balanceCents)}</div>
+          <div class="wallet-balance${slot.hideBalance ? " balance-hidden" : ""}">${slot.hideBalance ? "NXBR •••••" : renderRollingNXBR(wallet.balanceCents)}</div>
           <div class="wallet-equivalent">${slot.hideBalance ? "≈ R$ •••••" : formatEquivalentBRL(wallet.balanceCents)}</div>
           <div class="wallet-card-foot">
             <span>Carteira protegida · Ed25519</span>
